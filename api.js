@@ -1,0 +1,175 @@
+// ============================================================
+// Game actions for agents, in tile coordinates. The same calls back the
+// mouse, touch, gamepad and demo controls (through ui.js), and are offered
+// to AI agents through WebMCP when the browser supports it.
+// ============================================================
+'use strict';
+{
+const K = window.KARDASHEV, { G, ui } = K;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const need = () => { if (!ui.started) K.startGame(false); };
+const fail = msg => ({ ok: false, error: msg });
+const layerOf = z => G.layers[-(z ?? G.player.z)];
+const DIRN = { north: 0, east: 1, south: 2, west: 3, n: 0, e: 1, s: 2, w: 3 };
+const dirOf = d => typeof d === 'number' ? d & 3 : DIRN[String(d || 'north').toLowerCase()] ?? 0;
+const tileName = t => ['grass', 'dry grass', 'sand', 'water', 'deep water', 'sinkhole', 'rock', 'floor'][t];
+function entInfo(e) {
+  const o = { type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, dir: ['north', 'east', 'south', 'west'][e.dir], status: e.status || '' };
+  if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
+  if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
+  if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  return o;
+}
+
+const API = {
+  state() {
+    need();
+    const p = G.player, P = G.planet, g = GOALS[G.goal], cave = P.z < 0 && P.caveAt(Math.floor(p.x), Math.floor(p.y));
+    return { ok: true, player: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), tileX: Math.floor(p.x), tileY: Math.floor(p.y), depth: -p.z, reach: REACH },
+      inventory: G.inv, craftingQueue: G.queue.map(q => ({ recipe: q.id, left: q.left })),
+      goal: g ? { name: g.name, hint: g.hint, progress: g.check(G) } : null,
+      research: { current: G.tech.cur, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
+      power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap) }, age: AGES[G.age].name,
+      cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };
+  },
+  // a text map around the engineer: one character per tile
+  look(radius = 12) {
+    need();
+    const r = Math.max(3, Math.min(30, radius | 0)), P = G.planet, px = Math.floor(G.player.x), py = Math.floor(G.player.y);
+    const rows = [], ents = new Map();
+    for (let y = py - r; y <= py + r; y++) {
+      let row = '';
+      for (let x = px - r; x <= px + r; x++) {
+        if (!P.inb(x, y)) { row += ' '; continue; }
+        if (x === px && y === py) { row += '@'; continue; }
+        const k = P.idx(x, y), e = P.entAt(x, y);
+        if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
+        const t = P.tile[k];
+        if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
+        else if (P.ore[k]) row += t === T_ROCK ? 'IKCS'[P.ore[k] - 1] : 'ikcs'[P.ore[k] - 1];
+        else row += ['.', ',', ':', '~', '~', 'O', '#', '_'][t];
+      }
+      rows.push(row);
+    }
+    return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s iron/copper(k)/coal/stone ore (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
+      map: rows, buildings: [...ents.values()].map(entInfo) };
+  },
+  inspect(x, y) {
+    need(); const P = G.planet; if (!P.inb(x, y)) return fail('off the map');
+    const k = P.idx(x, y), e = P.entAt(x, y), c = P.z < 0 && P.caveAt(x, y);
+    return { ok: true, tile: tileName(P.tile[k]), ore: P.ore[k] ? { type: ORE[P.ore[k]], amount: Math.round(P.amt[k]) } : null,
+      feature: P.feat[k] ? (P.feat[k] === 1 ? 'tree' : 'boulder') : null, building: e ? entInfo(e) : null,
+      cave: c ? { water: +c.level.toFixed(3), strain: +(c.strain / STRAIN_MAX).toFixed(3) } : null };
+  },
+  async walkTo(x, y, { signal, timeoutMs = 8000 } = {}) {
+    need(); const t0 = performance.now();
+    while (performance.now() - t0 < timeoutMs && !(signal && signal.aborted)) {
+      const dx = x + 0.5 - G.player.x, dy = y + 0.5 - G.player.y; if (Math.hypot(dx, dy) < 0.4) break;
+      const l = Math.hypot(dx, dy); analog.x = dx / l; analog.y = dy / l; await sleep(30);
+    }
+    analog.x = analog.y = 0;
+    const arrived = Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) < 0.8;
+    return { ok: arrived, x: +G.player.x.toFixed(2), y: +G.player.y.toFixed(2), ...(arrived ? {} : { error: 'blocked on the way (trees, rock, water or buildings)' }) };
+  },
+  // hold "mine" on a tile: ore, tree, boulder, diggable rock, or a building (picks it up)
+  async mine(x, y, times = 1, { signal } = {}) {
+    need(); const p = G.player;
+    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > REACH) return fail(`out of reach (${REACH} tiles)`);
+    const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = performance.now();
+    p.mining = { x, y, p: 0 };
+    while (!(signal && signal.aborted) && (p.mined || 0) - start < want && performance.now() - t0 < 2500 * want) {
+      if (!p.mining) { if ((p.mined || 0) - start === 0) break; if ((p.mined || 0) - start < want) p.mining = { x, y, p: 0 }; }
+      await sleep(40);
+      if (!p.mining && (p.mined || 0) - start < want && (p.mined || 0) - start > 0) { const P = G.planet, k = P.idx(x, y); if (!P.ore[k] && !P.feat[k] && !P.entAt(x, y) && !(P.tile[k] === T_ROCK && canDig(P, x, y))) break; }
+    }
+    p.mining = null;
+    const done = (p.mined || 0) - start;
+    return done ? { ok: true, mined: done, inventory: G.inv } : fail('nothing to mine there (rock can only be dug next to open floor)');
+  },
+  canPlace(item, x, y, dir) {
+    const P = G.planet, d = dirOf(dir);
+    if (!ITEMS[item]) return 'unknown item';
+    if (ITEMS[item].tile) { const k = P.inb(x, y) ? P.tile[P.idx(x, y)] : -1; return P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) ? '' : 'landfill goes on sinkholes or water at the surface'; }
+    if (!BUILD[item]) return 'not placeable';
+    if (!(G.inv[item] > 0)) return 'none in inventory: craft it first';
+    if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return 'out of reach';
+    const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
+    if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) return 'the engineer is standing there';
+    return P.canPlace(item, x, y, d) ? '' : 'blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)';
+  },
+  // x, y = top-left tile of the building
+  place(item, x, y, dir = 'north') {
+    need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
+    const P = G.planet, d = dirOf(dir);
+    if (ITEMS[item].tile) { const k = P.idx(x, y); P.tile[k] = T_GRASS; P.changed.add(k); if (P.col) P.col[k] = tileColor(P, k); P.dirty = true; invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
+    const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
+    invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
+    return { ok: true, building: entInfo(e), entity: e };
+  },
+  rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; return { ok: true, building: entInfo(e) }; },
+  craft(recipe, count = 1) {
+    need(); const r = RECIPE[recipe]; if (!r) return fail('unknown recipe');
+    if (r.by === 'furnace') return fail('smelted in a furnace, not crafted by hand');
+    if (!recipeUnlocked(r)) return fail('needs research: ' + r.tech);
+    const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials (missing parts are made automatically if the raw plates are there)');
+    return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
+  },
+  recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, seconds: r.t, in: r.by || 'hand or assembler', canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },
+  insert(x, y, item, count = 1) {
+    need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
+    let n = 0; while (n < count && G.inv[item] > 0 && insert(e, item)) { invTake(G.inv, item); n++; }
+    return n ? { ok: true, inserted: n, building: entInfo(e) } : fail('it does not take that item, or it is full');
+  },
+  take(x, y) {
+    need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
+    const got = {}, give = (it, n) => { if (it && n > 0) { invAdd(G.inv, it, n); got[it] = (got[it] || 0) + n; } };
+    if (e.out) { give(e.out.item, e.out.n); e.out = null; }
+    if (e.k === 'chest') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
+    if (e.recv) { for (const k in e.recv) give(k, e.recv[k]); e.recv = {}; }
+    return { ok: true, took: got };
+  },
+  setRecipe(x, y, recipe) {
+    need(); const e = G.planet.entAt(x, y); if (!e || e.k !== 'assembler') return fail('no assembling machine there');
+    const r = RECIPE[recipe]; if (!r || r.by === 'furnace' || !recipeUnlocked(r)) return fail('recipe not available');
+    for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.recipe = recipe;
+    return { ok: true, building: entInfo(e) };
+  },
+  research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
+  stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
+};
+K.api = API;
+
+// ---------- WebMCP: let AI agents in the browser play through the same actions ----------
+const xy = { x: { type: 'integer', description: 'tile column' }, y: { type: 'integer', description: 'tile row' } };
+const strip = o => { const { entity, ...rest } = o; return rest; };
+const TOOLS = [
+  { name: 'kardashev_state', description: 'Read the game state: engineer position and depth, inventory, crafting queue, current milestone, research, power, and cave water/strain when underground. Call this first.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.state() },
+  { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
+  { name: 'kardashev_inspect', description: 'Details of one tile on the current layer: terrain, ore and amount, tree or boulder, building with status and contents, cave water.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, annotations: { readOnlyHint: true }, run: a => API.inspect(a.x, a.y) },
+  { name: 'kardashev_walk', description: 'Walk the engineer toward a tile in a straight line. Stops at obstacles.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.walkTo(a.x, a.y, { signal: s }) },
+  { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, or rock next to dug floor (digs a tunnel). On a building it picks the building up.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
+  { name: 'kardashev_place', description: 'Place a building from the inventory with its top-left corner at x,y. dir is where it faces: drills and inserters output that way, belts move items that way.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => ITEMS[k].place || ITEMS[k].tile) }, ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'], default: 'north' } }, required: ['item', 'x', 'y'] }, run: a => strip(API.place(a.item, a.x, a.y, a.dir)) },
+  { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
+  { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
+  { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => r.by !== 'furnace').map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
+  { name: 'kardashev_insert', description: 'Put items from the inventory into a building (fuel, ore, ingredients, science packs).', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
+  { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest or lift, into the inventory.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.take(a.x, a.y) },
+  { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
+  { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
+  { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
+];
+async function registerWebMCP() {
+  const mc = document.modelContext || navigator.modelContext;
+  if (!mc || !mc.registerTool) return false;
+  for (const t of TOOLS) {
+    const { run, ...def } = t;
+    try {
+      await mc.registerTool({ ...def, execute: async (input, opts) => { try { const r = await run(input || {}, opts && opts.signal); return JSON.stringify(r); } catch (e) { return JSON.stringify({ ok: false, error: String(e && e.message || e) }); } } });
+    } catch (e) { console.warn('WebMCP tool not registered', t.name, e); }
+  }
+  return true;
+}
+K.tools = TOOLS;
+registerWebMCP().then(ok => { K.webmcp = ok; });
+}

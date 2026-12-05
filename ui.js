@@ -62,14 +62,9 @@ function tryPlace(dragDir) {
   updateHover();
   const g = ui.ghost; if (!g) return false;
   if (!g.ok) return false;
-  if (g.tile) { // landfill: fill a sinkhole or water with earth
-    const P = G.planet, k = P.idx(g.x, g.y); P.tile[k] = T_GRASS; P.changed.add(k); if (P.col) P.col[k] = tileColor(P, k); P.dirty = true;
-    invTake(G.inv, g.type); sfx('place'); return { k: 'tile' };
-  }
-  const P = G.planet, e = BUILD[g.type].link ? P.placeLinked(g.type, g.x, g.y, g.dir) : P.place(g.type, g.x, g.y, g.dir);
-  invTake(G.inv, g.type); bump(G.stats.built, g.type);
-  if (!G.inv[g.type]) { const r = RECIPES.find(r => r.out[g.type] && recipeUnlocked(r)); if (!r || !maxCraftable(r.id)) { /* keep cursor so the ghost shows what is missing */ } }
-  sfx('place');
+  const r = window.KARDASHEV.api.place(g.type, g.x, g.y, g.dir); // the shared action layer (api.js)
+  if (!r.ok) return false;
+  const e = r.entity || { k: 'tile' };
   return e;
 }
 

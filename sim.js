@@ -450,7 +450,7 @@ function updatePlayer() {
     const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
     m.p += TICK / dur; m.kind = target;
     if (m.p >= 1) {
-      m.p = 0;
+      m.p = 0; p.mined = (p.mined || 0) + 1;
       if (target === 'ent') { pickUp(ent); p.mining = null; }
       else if (target === 'rock') {
         const got = { stone: 2 }; if (P.ore[k]) got[ORE[P.ore[k]]] = 3;

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Kardashev</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap">
+<style>
+/* VOICE: a working steam-age machine room; terse labels, brass gauges, soot.
+   IDEA: the HUD is the engineer's instrument panel bolted over the planet.
+   PICTURE: the live factory map fills the screen; panels sit at its edges.
+   COLOUR and TYPE: soot brown panels, brass trim, copper accent, steam white. Barlow Condensed for gauges, Barlow for text.
+   LAYOUT: age gauge top left, goal top right, hotbar bottom centre, windows float centre. */
+:root{color-scheme:dark;--soot:#1e1813;--panel:rgba(30,24,19,.93);--brass:#c9973f;--brass2:#e8c272;--copper:#e07b39;--ink:#f3e9d4;--mute:#b4a387;--line:rgba(201,151,63,.45);--ok:#8fd16a;--bad:#e8573c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--soot);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif}
+canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,220,150,.08)}
+.cond{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.01em}
+#tl{position:fixed;left:12px;top:12px;width:260px;padding:12px 14px;cursor:pointer}
+#tl .age{font:700 22px/1.05 "Barlow Condensed",sans-serif;color:var(--brass2)}
+#tl .k{display:flex;align-items:baseline;gap:8px;margin-top:6px}
+#tl .k b{font:700 34px/1 "Barlow Condensed",sans-serif}
+#tl .k span{color:var(--mute);font-size:13px}
+.bar{height:8px;border-radius:5px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--brass),var(--brass2));border-radius:5px;transition:width .2s}
+.row{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute);margin-top:6px}
+.row b{color:var(--ink);font-weight:600;white-space:nowrap}
+#tr{position:fixed;right:12px;top:12px;width:300px;padding:12px 14px}
+#tr h3{margin:0;font:600 13px/1.2 Barlow,sans-serif;color:var(--mute)}
+#tr .g{font:700 21px/1.1 "Barlow Condensed",sans-serif;margin-top:3px}
+#tr p{margin:4px 0 0;font-size:14px;color:#d9ccb2}
+#tr .rw{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--mute)}
+#tr .rw img{width:22px;height:22px}
+#res{margin-top:10px;padding-top:10px;border-top:1px solid rgba(201,151,63,.25);cursor:pointer}
+#hotbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:5px;padding:7px;max-width:calc(100vw - 24px);overflow-x:auto}
+.slot{position:relative;width:50px;height:50px;flex:none;border-radius:7px;background:rgba(0,0,0,.35);border:1px solid rgba(201,151,63,.3);display:grid;place-items:center;cursor:pointer;user-select:none}
+.slot:hover{border-color:var(--brass2);background:rgba(201,151,63,.12)}
+.slot.on{border-color:var(--copper);box-shadow:0 0 0 2px var(--copper) inset}
+.slot img{width:38px;height:38px;pointer-events:none}
+.slot .n{position:absolute;right:3px;bottom:1px;font:600 13px "Barlow Condensed",sans-serif;text-shadow:0 1px 2px #000,0 0 2px #000}
+.slot .key{position:absolute;left:4px;top:1px;font:600 11px "Barlow Condensed",sans-serif;color:var(--mute)}
+.slot.zero img{opacity:.35}
+#queue{position:fixed;left:12px;bottom:12px;display:flex;gap:4px}
+@media(max-width:1300px){#queue{bottom:84px}}
+#queue .slot{width:42px;height:42px}#queue .slot img{width:30px;height:30px}
+#queue .slot .p{position:absolute;left:0;bottom:0;height:3px;background:var(--brass2)}
+#toasts{z-index:6;position:fixed;left:50%;top:14px;transform:translateX(-50%);display:grid;gap:8px;justify-items:center;pointer-events:none}
+.toast{padding:10px 18px;font:600 16px Barlow,sans-serif;animation:pop .35s ease-out;display:flex;gap:10px;align-items:center}
+.toast b{font:700 20px "Barlow Condensed",sans-serif;color:var(--brass2)}
+.toast img{width:26px;height:26px}
+@keyframes pop{from{transform:translateY(-12px) scale(.96);opacity:0}}
+#win{background:rgb(32,26,21);z-index:4;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(860px,calc(100vw - 24px));max-height:calc(100vh - 150px);display:none;flex-direction:column}
+#win.open{display:flex}
+#win header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+#win header h2{margin:0;font:700 24px/1 "Barlow Condensed",sans-serif;color:var(--brass2)}
+#win .x{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
+#wb{padding:14px 16px;overflow:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px}
+@media(max-width:700px){.cols{grid-template-columns:1fr}#tr{display:none}}
+h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
+.grid{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
+.btn{font:600 15px Barlow,sans-serif;color:var(--ink);background:rgba(201,151,63,.16);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}
+.btn:hover{background:rgba(201,151,63,.3)}.btn:focus-visible,.slot:focus-visible{outline:2px solid var(--brass2);outline-offset:2px}
+.btn.primary{background:var(--brass);color:#1d150c;border-color:var(--brass2)}
+.slot.cant img{opacity:.3}
+.slot.lock{opacity:.25;cursor:default}
+.mach{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.box{display:grid;gap:4px;justify-items:center;font-size:12px;color:var(--mute)}
+.stat{font:600 15px Barlow,sans-serif;margin-bottom:10px}
+.stat.bad{color:var(--bad)}.stat.ok{color:var(--ok)}
+.tech{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.tc{padding:12px;border-radius:9px;border:1px solid rgba(201,151,63,.3);background:rgba(0,0,0,.25);cursor:pointer}
+.tc.cur{border-color:var(--copper);box-shadow:0 0 0 1px var(--copper) inset}
+.tc.done{opacity:.55;cursor:default}.tc.locked{opacity:.4;cursor:default}
+.tc b{font:700 19px/1.1 "Barlow Condensed",sans-serif;display:block}
+.tc p{margin:4px 0 8px;font-size:13px;color:#d4c6aa}
+.tc .c{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--mute)}
+.tc .c img{width:22px;height:22px}
+.ladder{display:grid;gap:6px}
+.ladder>div{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.22)}
+.ladder>div.now{background:rgba(201,151,63,.22);border:1px solid var(--line)}
+.ladder i{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute);display:block}
+.ladder .now i{background:var(--brass2);border-color:var(--brass2)}
+.ladder .past i{background:var(--mute)}
+.ladder b{font:700 18px "Barlow Condensed",sans-serif}.ladder span{display:block;font-size:13px;color:var(--mute)}
+#tip{position:fixed;pointer-events:none;padding:8px 11px;font-size:13px;display:none;max-width:280px;z-index:5}
+#tip b{font:700 16px "Barlow Condensed",sans-serif;color:var(--brass2);display:block}
+#intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,24,19,.55),rgba(14,10,8,.94));z-index:10;padding:16px}
+#intro .card{max-width:620px;padding:28px 30px}
+#intro h1{margin:0;font:700 clamp(40px,7vw,64px)/1 "Barlow Condensed",sans-serif;color:var(--brass2);text-wrap:balance}
+#intro .lede{font-size:17px;color:#e6d9bf;margin:10px 0 16px}
+#intro dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0 0 20px;font-size:14px}
+#intro dt{font:600 14px "Barlow Condensed",sans-serif;color:var(--brass2);white-space:nowrap}
+#intro dd{margin:0;color:#d8cbb0}
+#intro .acts{display:flex;gap:10px;flex-wrap:wrap}
+#intro small{display:block;margin-top:14px;color:var(--mute);font-size:13px}
+#menu{position:fixed;right:12px;bottom:12px;display:flex;gap:6px}
+#menu .btn{padding:6px 10px;min-height:36px;font-size:13px}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="Factory map"></canvas>
+
+<div id="tl" class="card" title="Ages and the Kardashev scale">
+  <div class="age" id="ageName">Steam Age</div>
+  <div class="k"><b id="kval">K —</b><span id="planetName">planet Ember</span></div>
+  <div class="bar"><i id="pbar" style="width:0"></i></div>
+  <div class="row"><span>Power in use</span><b id="pnow">0 W</b></div>
+  <div class="row"><span>Capacity</span><b id="pcap">0 W</b></div>
+  <div class="row"><span>Age progress</span><b id="apct">0%</b></div>
+</div>
+
+<div id="tr" class="card">
+  <h3 id="gnum">Milestone 1</h3>
+  <div class="g" id="gname"></div>
+  <p id="ghint"></p>
+  <div class="bar"><i id="gbar" style="width:0"></i></div>
+  <div class="rw" id="grew"></div>
+  <div id="res"><h3>Research <span style="float:right">T</span></h3><div class="g" id="rname" style="font-size:17px">None selected</div><div class="bar"><i id="rbar" style="width:0"></i></div></div>
+</div>
+
+<div id="hotbar" class="card"></div>
+<div id="queue"></div>
+<div id="toasts"></div>
+<div id="menu"><button class="btn" id="bInv">Craft (E)</button><button class="btn" id="bTech">Research (T)</button><button class="btn" id="bMenu">Menu</button></div>
+
+<div id="win" class="card" role="dialog" aria-modal="false">
+  <header><h2 id="wt">Window</h2><button class="x" id="wx" aria-label="Close">×</button></header>
+  <div id="wb"></div>
+</div>
+<div id="tip" class="card"></div>
+
+<div id="intro">
+  <div class="card">
+    <h1>The Kardashev</h1>
+    <p class="lede">You land alone on Ember with a drill, a furnace and eight iron plates. Build the Steam Age, then climb toward the stars. Four other planets hang in the sky; you will reach them in the Space Age.</p>
+    <dl>
+      <dt>W A S D</dt><dd>Walk</dd>
+      <dt>Right mouse (hold)</dt><dd>Mine ore, trees and rocks. On a building: pick it up</dd>
+      <dt>Left mouse</dt><dd>Place the item in hand (drag for belt lines) or open a building</dd>
+      <dt>1 to 0</dt><dd>Take a building from the hotbar</dd>
+      <dt>R / Q / Esc</dt><dd>Rotate / empty hand or copy the building under the cursor / close</dd>
+      <dt>E / T</dt><dd>Crafting and inventory / research</dd>
+      <dt>Mouse wheel</dt><dd>Zoom</dd>
+    </dl>
+    <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button></div>
+    <small>Prototype: Steam Age only. Progress saves in this browser. Needs a keyboard and mouse.</small>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script src="world.js"></script>
+<script src="sim.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

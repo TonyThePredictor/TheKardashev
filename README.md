@@ -1,1 +1,34 @@
-# TheKardashev
+# The Kardashev
+
+A browser factory game: start alone on a planet in the Steam Age and climb the ages (industrial, computer, space, solar system, galactic, beyond) toward the heat death of the universe.
+
+**Status:** playable Steam Age prototype.
+
+## Run it
+
+No build step. Serve the folder and open `index.html`:
+
+```
+npx http-server -p 8123
+```
+
+## Controls
+
+WASD walk · hold right mouse to mine or pick up · left mouse to place or open · R rotate · Q empty hand / copy · 1–0 hotbar · E craft · T research · wheel zoom.
+
+## Code layout
+
+| File | What it holds |
+|---|---|
+| `data.js` | Ages, planets, items, buildings, recipes, research, milestones. New ages add rows here. |
+| `world.js` | `Planet`: terrain and ore generation, entity grid, belt links, power networks. |
+| `sim.js` | 60 tick/s simulation: drills, furnaces, belts, inserters, assemblers, labs, steam power, crafting, goals, save/load. |
+| `render.js` | 2D top-down canvas renderer and procedural sprites. The later 3D interplanetary view will be a separate renderer. |
+| `ui.js` | HUD, windows, input, sound and the main loop. |
+
+## Prototype guesses (to revisit)
+
+- No pipes: offshore pump, boiler and steam engines connect by touching.
+- Belts have a single lane.
+- Player inventory is unlimited.
+- Saves live in the browser's localStorage.

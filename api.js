@@ -18,6 +18,7 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; }
   return o;
 }
 
@@ -25,7 +26,8 @@ const API = {
   state() {
     need();
     const p = G.player, P = G.planet, g = GOALS[G.goal], cave = P.z < 0 && P.caveAt(Math.floor(p.x), Math.floor(p.y));
-    return { ok: true, player: { x: +p.x.toFixed(2), y: +p.y.toFixed(2), tileX: Math.floor(p.x), tileY: Math.floor(p.y), depth: -p.z, reach: REACH },
+    return { ok: true, player: { planet: p.w, x: +p.x.toFixed(2), y: +p.y.toFixed(2), tileX: Math.floor(p.x), tileY: Math.floor(p.y), depth: -p.z, reach: REACH },
+      colonies: G.worlds.map(w => w.id), flight: G.flight ? { kind: G.flight.kind, from: G.flight.from, to: G.flight.dest, secondsLeft: +(FLIGHT.land - G.flight.t).toFixed(1) } : null,
       inventory: G.inv, craftingQueue: G.queue.map(q => ({ recipe: q.id, left: q.left })),
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G) } : null,
       research: { current: G.tech.cur, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
@@ -46,13 +48,13 @@ const API = {
         if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
-        else if (P.ore[k]) row += t === T_ROCK ? 'IKCS'[P.ore[k] - 1] : 'ikcs'[P.ore[k] - 1];
+        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQ'[P.ore[k] - 1] : 'ikcsq'[P.ore[k] - 1];
         else row += ['.', ',', ':', '~', '~', 'O', '#', '_'][t];
       }
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s iron/copper(k)/coal/stone ore (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q iron/copper(k)/coal/stone/quartz ore (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -110,7 +112,7 @@ const API = {
   rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; return { ok: true, building: entInfo(e) }; },
   craft(recipe, count = 1) {
     need(); const r = RECIPE[recipe]; if (!r) return fail('unknown recipe');
-    if (r.by === 'furnace') return fail('smelted in a furnace, not crafted by hand');
+    if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');
     if (!recipeUnlocked(r)) return fail('needs research: ' + r.tech);
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials (missing parts are made automatically if the raw plates are there)');
     return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
@@ -125,17 +127,26 @@ const API = {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
     const got = {}, give = (it, n) => { if (it && n > 0) { invAdd(G.inv, it, n); got[it] = (got[it] || 0) + n; } };
     if (e.out) { give(e.out.item, e.out.n); e.out = null; }
-    if (e.k === 'chest') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
+    if (e.k === 'chest' || e.k === 'hub') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
     if (e.recv) { for (const k in e.recv) give(k, e.recv[k]); e.recv = {}; }
     return { ok: true, took: got };
   },
   setRecipe(x, y, recipe) {
     need(); const e = G.planet.entAt(x, y); if (!e || e.k !== 'assembler') return fail('no assembling machine there');
-    const r = RECIPE[recipe]; if (!r || r.by === 'furnace' || !recipeUnlocked(r)) return fail('recipe not available');
+    const r = RECIPE[recipe]; if (!r || r.by || !recipeUnlocked(r)) return fail('recipe not available');
     for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.recipe = recipe;
     return { ok: true, building: entInfo(e) };
   },
   research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
+  planets() {
+    return { ok: true, here: G.player.w, planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home })),
+      howToColonize: 'Reach the Space Age, research Rocket silo and Colonization, build a rocket silo, feed it 20 low density structures, rocket fuel and rocket control units, put in a colony pod, then launch at a planet.' };
+  },
+  launch(x, y, planet) {
+    need(); const e = G.planet.entAt(x, y); const why = launchRocket(e, planet);
+    return why ? fail(why) : { ok: true, launched: planet, note: `The engineer rides along. The pod lands in about ${FLIGHT.land} seconds and becomes a colony hub.` };
+  },
+  travel(planet) { need(); const why = travel(planet); return why ? fail(why) : { ok: true, travelling: planet, arrivesInSeconds: FLIGHT.land - (FLIGHT.up - 1.5) }; },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -152,11 +163,14 @@ const TOOLS = [
   { name: 'kardashev_place', description: 'Place a building from the inventory with its top-left corner at x,y. dir is where it faces: drills and inserters output that way, belts move items that way.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => ITEMS[k].place || ITEMS[k].tile) }, ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'], default: 'north' } }, required: ['item', 'x', 'y'] }, run: a => strip(API.place(a.item, a.x, a.y, a.dir)) },
   { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
   { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
-  { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => r.by !== 'furnace').map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
+  { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => !r.by).map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
   { name: 'kardashev_insert', description: 'Put items from the inventory into a building (fuel, ore, ingredients, science packs).', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
   { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest or lift, into the inventory.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.take(a.x, a.y) },
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
+  { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, and how to colonize the others.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
+  { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it) toward a planet. The silo needs 20 rocket parts and a colony pod. The engineer rides along and a colony starts there.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: PLANETS.filter(p => !p.home).map(p => p.id) } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
+  { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface).', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: PLANETS.map(p => p.id) } }, required: ['planet'] }, run: a => API.travel(a.planet) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 async function registerWebMCP() {

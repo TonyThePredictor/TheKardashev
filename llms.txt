@@ -1,6 +1,6 @@
 # The Kardashev
 
-> A browser factory game: one engineer builds industry on the planet Ember, from the Steam Age toward the stars. 2D top-down, with three underground layers, flooding mines and cave-ins.
+> A browser factory game: one engineer builds industry on the planet Ember, from the Steam Age through the Industrial and Computer Ages to the Space Age, then launches a colony rocket to another planet. 2D top-down, with three underground layers, flooding mines and cave-ins, and a 3D view of the home system.
 
 ## Playing as an AI agent
 
@@ -11,6 +11,7 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 - `kardashev_inspect`: one tile in detail.
 - `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction.
 - `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
+- `kardashev_planets`, `kardashev_launch`, `kardashev_travel`: see the planets, launch a colony rocket from a silo, and fly the shuttle between colonies.
 
 Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await KARDASHEV.api.look(12)`).
 
@@ -19,6 +20,8 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 - Hand-mine ore, trees and boulders; a burner drill pointed at a stone furnace smelts on its own. Both burn coal or wood.
 - Mine stairs lead underground. Rock is dug where it touches open floor. Keep halls 4 tiles wide or add timber props, and drain water with Newcomen pumps, or the roof caves in and opens a sinkhole on the surface.
 - Steam power: offshore pump at water, touching a boiler, touching steam engines, with a wooden pole beside them.
+- The ages: Industrial Revolution ends the Steam Age; Computing ends the Industrial Age (blue science); Rocketry ends the Computer Age (purple science). Quartz for silicon lies only underground on Ember.
+- Colonization: research Rocket silo and Colonization, build a rocket silo, fill it with 20 each of low density structure, rocket fuel and rocket control unit, add a colony pod, then `kardashev_launch` at a planet such as `velm`. The engineer rides along; the pod becomes a colony hub with machines inside.
 
 ## Source
 

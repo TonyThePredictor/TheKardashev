@@ -5,13 +5,13 @@
 // ============================================================
 'use strict';
 
-// The age ladder. Only 'steam' is playable in this prototype.
+// The age ladder. Steam through Space are playable (the later three in a compressed form).
 // k = Kardashev index the age is themed around (display only for now).
 const AGES = [
   { id: 'steam',      name: 'Steam Age',             blurb: 'Coal, iron and the first engines.', playable: true },
-  { id: 'industrial', name: 'Industrial Age',        blurb: 'Steel, oil and electric everything.' },
-  { id: 'computer',   name: 'Computer Age',          blurb: 'Silicon, logic and self-running factories.' },
-  { id: 'space',      name: 'Space Age',             blurb: 'Rockets. Colonization missions unlock here.' },
+  { id: 'industrial', name: 'Industrial Age',        blurb: 'Steel, engines and faster furnaces.', playable: true },
+  { id: 'computer',   name: 'Computer Age',          blurb: 'Quartz from the deep, silicon, processors and solar power.', playable: true },
+  { id: 'space',      name: 'Space Age',             blurb: 'Rockets. Colonization missions unlock here.', playable: true },
   { id: 'solar',      name: 'Solar System Age',      blurb: 'Industry on every planet of the home system.' },
   { id: 'galactic',   name: 'Galactic Age',          blurb: 'Star lifting and interstellar logistics.' },
   { id: 'beyond',     name: 'Beyond',                blurb: 'Clusters, voids and stranger physics.' },
@@ -20,12 +20,18 @@ const AGES = [
 
 // Bodies visible in the sky from the start. Colonization needs the Space Age.
 const PLANETS = [
-  { id: 'home',   name: 'Ember',   color: '#6f9a4e', r: 9,  orbit: 70,  home: true },
-  { id: 'ashen',  name: 'Ashen',   color: '#c46a3c', r: 6,  orbit: 40 },
-  { id: 'velm',   name: 'Velm',    color: '#7fb5c9', r: 7,  orbit: 100 },
-  { id: 'gorr',   name: 'Gorr',    color: '#c9a86b', r: 13, orbit: 140 },
-  { id: 'nix',    name: 'Nix',     color: '#9aa3c9', r: 5,  orbit: 172 },
+  { id: 'home',   name: 'Ember',   color: '#6f9a4e', r: 9,  orbit: 70,  home: true, about: 'Your home world: temperate, forested, rich in coal.' },
+  { id: 'ashen',  name: 'Ashen',   color: '#c46a3c', r: 6,  orbit: 40,  about: 'A scorched inner world. Copper everywhere, little wood.',
+    ground: [[150, 92, 58], [170, 110, 66], [204, 160, 110]], trees: ['#5a3020', '#7a4128', '#a3562e'], ores: [2, 2, 1, 4, 3, 5] },
+  { id: 'velm',   name: 'Velm',    color: '#7fb5c9', r: 7,  orbit: 100, about: 'A cold blue world of crystal forests and quartz plains.',
+    ground: [[128, 158, 160], [146, 166, 168], [204, 216, 218]], trees: ['#1d4a5a', '#2d7088', '#7fd0e0'], ores: [1, 2, 5, 5, 4, 3] },
+  { id: 'gorr',   name: 'Gorr',    color: '#c9a86b', r: 13, orbit: 140, about: 'A heavy dusty giant. Huge iron and stone fields.',
+    ground: [[150, 128, 86], [166, 142, 96], [196, 176, 130]], trees: ['#4d4a2a', '#6b6636', '#8f8648'], ores: [1, 1, 4, 4, 3, 2] },
+  { id: 'nix',    name: 'Nix',     color: '#9aa3c9', r: 5,  orbit: 172, about: 'A small frozen moon-world at the edge of the system.',
+    ground: [[150, 156, 180], [170, 174, 196], [214, 218, 232]], trees: ['#4a4f70', '#6a72a0', '#b8c0e8'], ores: [5, 1, 2, 3, 4] },
 ];
+const PLANET = Object.fromEntries(PLANETS.map(p => [p.id, p]));
+const ROCKET_PARTS = 20; // parts a silo builds before a rocket can fly
 
 // Items. fuel = joules per item. stack = max per stack.
 const ITEMS = {
@@ -43,6 +49,17 @@ const ITEMS = {
   'circuit':         { name: 'Electronic circuit', stack: 200 },
   'red-science':     { name: 'Automation science', stack: 200 },
   'green-science':   { name: 'Logistic science',   stack: 200 },
+  'blue-science':    { name: 'Industrial science', stack: 200 },
+  'purple-science':  { name: 'Computing science',  stack: 200 },
+  'quartz':          { name: 'Quartz',             stack: 50 },
+  'silicon':         { name: 'Silicon',            stack: 100 },
+  'engine-unit':     { name: 'Engine unit',        stack: 50 },
+  'processor':       { name: 'Processor',          stack: 200 },
+  'concrete':        { name: 'Concrete',           stack: 100 },
+  'low-density-structure': { name: 'Low density structure', stack: 20 },
+  'rocket-fuel':     { name: 'Rocket fuel',        stack: 20, fuel: 100e6 },
+  'rocket-control-unit': { name: 'Rocket control unit', stack: 20 },
+  'colony-pod':      { name: 'Colony pod',         stack: 1 },
   // placeables share their id with the building
   'chest':           { name: 'Wooden chest',       stack: 50,  place: 'chest' },
   'iron-chest':      { name: 'Iron chest',         stack: 50,  place: 'iron-chest' },
@@ -66,6 +83,10 @@ const ITEMS = {
   'newcomen-pump':   { name: 'Newcomen pump',      stack: 10,  place: 'newcomen-pump' },
   'timber-prop':     { name: 'Timber prop',        stack: 50,  place: 'timber-prop' },
   'landfill':        { name: 'Landfill',           stack: 100, tile: true },
+  'steel-furnace':   { name: 'Steel furnace',      stack: 50,  place: 'steel-furnace' },
+  'solar-panel':     { name: 'Solar panel',        stack: 50,  place: 'solar-panel' },
+  'rocket-silo':     { name: 'Rocket silo',        stack: 1,   place: 'rocket-silo' },
+  'colony-hub':      { name: 'Colony hub',         stack: 1,   place: 'colony-hub' },
 };
 
 // Buildings. kind decides behaviour. power: watts drawn when working.
@@ -94,6 +115,12 @@ const BUILD = {
   // a coal-fired beam engine that drains the cave it stands in
   'newcomen-pump':   { kind: 'mpump',    w: 2, h: 2, burner: true, power: 200e3, drain: 1.5 },
   'timber-prop':     { kind: 'prop',     w: 1, h: 1 },
+  'steel-furnace':   { kind: 'furnace',  w: 2, h: 2, speed: 2, burner: true, power: 90e3 },
+  'solar-panel':     { kind: 'solar',    w: 3, h: 3, out: 60e3, surface: true },
+  // builds rocket parts from three ingredients, then flies a payload to another planet
+  'rocket-silo':     { kind: 'silo',     w: 5, h: 5, elec: true, power: 600e3, speed: 1, surface: true },
+  // what a colony pod becomes on landing: storage, a small reactor and a power pole in one
+  'colony-hub':      { kind: 'hub',      w: 3, h: 3, slots: 48, out: 300e3, surface: true },
 };
 
 // Recipes. by: hand / furnace / assembler. Hand recipes also run in assemblers.
@@ -125,11 +152,29 @@ const RECIPES = [
   { id: 'fast-inserter',  out: { 'fast-inserter': 1 },  in: { 'circuit': 2, 'inserter': 1, 'iron-plate': 2 }, t: 0.5, tech: 'fast-inserter' },
   { id: 'green-science',  out: { 'green-science': 1 },  in: { 'inserter': 1, 'belt': 1 }, t: 6, tech: 'logistic-science' },
   { id: 'assembler-2',    out: { 'assembler-2': 1 },    in: { 'steel-plate': 2, 'circuit': 3, 'iron-gear': 5, 'assembler': 1 }, t: 0.5, tech: 'automation-2' },
+  // Industrial Age
+  { id: 'engine-unit',    out: { 'engine-unit': 1 },    in: { 'steel-plate': 1, 'iron-gear': 1, 'iron-plate': 2 }, t: 5, tech: 'engines' },
+  { id: 'blue-science',   out: { 'blue-science': 2 },   in: { 'engine-unit': 1, 'steel-plate': 1, 'circuit': 2 }, t: 10, tech: 'industrial-science' },
+  { id: 'steel-furnace',  out: { 'steel-furnace': 1 },  in: { 'steel-plate': 6, 'stone-brick': 10 }, t: 3, tech: 'advanced-smelting' },
+  { id: 'concrete',       out: { 'concrete': 10 },      in: { 'stone-brick': 5, 'iron-ore': 1 }, t: 5, tech: 'advanced-smelting' },
+  // Computer Age
+  { id: 'processor',      out: { 'processor': 1 },      in: { 'silicon': 2, 'circuit': 2, 'copper-cable': 4 }, t: 6, tech: 'silicon' },
+  { id: 'solar-panel',    out: { 'solar-panel': 1 },    in: { 'steel-plate': 5, 'silicon': 10, 'copper-plate': 5 }, t: 10, tech: 'solar-energy' },
+  { id: 'purple-science', out: { 'purple-science': 2 }, in: { 'processor': 1, 'engine-unit': 1, 'steel-plate': 2 }, t: 12, tech: 'computing-science' },
+  // Space Age
+  { id: 'low-density-structure', out: { 'low-density-structure': 1 }, in: { 'steel-plate': 2, 'copper-plate': 10, 'concrete': 5 }, t: 10, tech: 'rocket-silo' },
+  { id: 'rocket-fuel',    out: { 'rocket-fuel': 1 },    in: { 'coal': 10 }, t: 10, tech: 'rocket-silo' },
+  { id: 'rocket-control-unit', out: { 'rocket-control-unit': 1 }, in: { 'processor': 1, 'circuit': 1 }, t: 10, tech: 'rocket-silo' },
+  { id: 'rocket-silo',    out: { 'rocket-silo': 1 },    in: { 'concrete': 100, 'steel-plate': 50, 'processor': 20, 'engine-unit': 20 }, t: 20, tech: 'rocket-silo' },
+  { id: 'colony-pod',     out: { 'colony-pod': 1 },     in: { 'steel-plate': 20, 'processor': 10, 'electric-drill': 4, 'solar-panel': 4, 'assembler': 2 }, t: 20, tech: 'colonization' },
+  // built inside the rocket silo only
+  { id: 'rocket-part',    out: {},                      in: { 'low-density-structure': 1, 'rocket-fuel': 1, 'rocket-control-unit': 1 }, t: 3, by: 'silo', tech: 'rocket-silo' },
   // furnace recipes
   { id: 'iron-plate',     out: { 'iron-plate': 1 },     in: { 'iron-ore': 1 }, t: 3.2, by: 'furnace' },
   { id: 'copper-plate',   out: { 'copper-plate': 1 },   in: { 'copper-ore': 1 }, t: 3.2, by: 'furnace' },
   { id: 'stone-brick',    out: { 'stone-brick': 1 },    in: { 'stone': 2 }, t: 3.2, by: 'furnace' },
   { id: 'steel-plate',    out: { 'steel-plate': 1 },    in: { 'iron-plate': 5 }, t: 16, by: 'furnace', tech: 'steel' },
+  { id: 'silicon',        out: { 'silicon': 1 },        in: { 'quartz': 1 }, t: 3.2, by: 'furnace', tech: 'silicon' },
 ];
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 
@@ -143,6 +188,21 @@ const TECHS = [
   { id: 'automation-2',     name: 'Automation 2',      cost: { 'red-science': 1, 'green-science': 1 }, units: 40, t: 5, needs: ['logistic-science', 'steel'], text: 'Faster assembling machines.' },
   { id: 'industrial-revolution', name: 'Industrial Revolution', cost: { 'red-science': 1, 'green-science': 1 }, units: 100, t: 10,
     needs: ['automation-2', 'logistics', 'fast-inserter'], age: 'industrial', text: 'Ends the Steam Age. Opens the Industrial Age.' },
+  // Industrial Age
+  { id: 'engines',            name: 'Engines',            cost: { 'red-science': 1, 'green-science': 1 }, units: 50, t: 10, needs: ['industrial-revolution'], text: 'Engine units from steel and gears.' },
+  { id: 'advanced-smelting',  name: 'Advanced smelting',  cost: { 'red-science': 1, 'green-science': 1 }, units: 50, t: 10, needs: ['industrial-revolution'], text: 'Steel furnaces smelt twice as fast. Concrete.' },
+  { id: 'industrial-science', name: 'Industrial science', cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['engines'], text: 'Blue science packs.' },
+  { id: 'computing',          name: 'Computing',          cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 100, t: 10,
+    needs: ['industrial-science', 'advanced-smelting'], age: 'computer', text: 'Ends the Industrial Age. Opens the Computer Age.' },
+  // Computer Age
+  { id: 'silicon',            name: 'Silicon',            cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 75, t: 10, needs: ['computing'], text: 'Smelt quartz from the deep layers into silicon, and make processors.' },
+  { id: 'solar-energy',       name: 'Solar energy',       cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 75, t: 10, needs: ['silicon'], text: 'Solar panels: free power, no fuel.' },
+  { id: 'computing-science',  name: 'Computing science',  cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 100, t: 10, needs: ['silicon'], text: 'Purple science packs.' },
+  { id: 'rocketry',           name: 'Rocketry',           cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 150, t: 10,
+    needs: ['computing-science', 'solar-energy'], age: 'space', text: 'Ends the Computer Age. Opens the Space Age.' },
+  // Space Age
+  { id: 'rocket-silo',        name: 'Rocket silo',        cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 200, t: 10, needs: ['rocketry'], text: 'The silo and the three rocket parts: structure, fuel and control.' },
+  { id: 'colonization',       name: 'Colonization',       cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 150, t: 10, needs: ['rocket-silo'], text: 'Colony pods: a rocket payload that starts industry on another planet.' },
 ];
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
 
@@ -174,13 +234,28 @@ const GOALS = [
   { id: 'mw',      name: 'One megawatt',       hint: 'Run 1 MW at once. That is Kardashev 0.00.',
     check: g => [Math.min(1e6, g.power.peak), 1e6], fmt: 'power', reward: { 'steam-engine': 2 } },
   { id: 'indus',   name: 'Industrial Revolution', hint: 'Research the last steam age technology.',
-    check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: {} },
+    check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: { 'steel-plate': 20 } },
+  { id: 'blue',    name: 'Blue skies',         hint: 'Research Engines and Industrial science, then automate blue science.',
+    check: g => [g.stats.assembled['blue-science'] || 0, 50], reward: { 'assembler-2': 2 } },
+  { id: 'computer', name: 'The Computer Age',  hint: 'Research Computing with red, green and blue science.',
+    check: g => [g.tech.done['computing'] ? 1 : 0, 1], reward: { 'electric-drill': 2 } },
+  { id: 'quartz',  name: 'Crystal seams',      hint: 'Quartz only lies underground. Go down the stairs and mine 50.',
+    check: g => [(g.stats.mined['quartz'] || 0) + (g.stats.hand['quartz'] || 0), 50], reward: { 'mine-lift': 1 } },
+  { id: 'chips',   name: 'Thinking sand',      hint: 'Smelt quartz into silicon and assemble 30 processors.',
+    check: g => [g.stats.assembled['processor'] || 0, 30], reward: { 'solar-panel': 4 } },
+  { id: 'space',   name: 'The Space Age',      hint: 'Research Rocketry with all four science packs.',
+    check: g => [g.tech.done['rocketry'] ? 1 : 0, 1], reward: { 'processor': 20 } },
+  { id: 'rocket',  name: 'Ready on the pad',   hint: 'Build a rocket silo and feed it structures, fuel and control units.',
+    check: g => [Math.min(ROCKET_PARTS, g.stats.rocketParts || 0), ROCKET_PARTS], reward: {} },
+  { id: 'colony',  name: 'A second world',     hint: 'Put a colony pod in the silo and launch it at another planet.',
+    check: g => [g.stats.colonies || 0, 1], reward: {} },
 ];
 
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'fast-inserter', 'iron-chest', 'assembler-2'];
+  'mine-lift', 'newcomen-pump', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'steel-furnace', 'solar-panel', 'rocket-silo'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
 const DESC = {
@@ -220,4 +295,22 @@ const DESC = {
   'newcomen-pump': 'A coal-fired beam engine from 1712 that drains water from the underground cave it stands in. Keep it fuelled or the mine floods.',
   'timber-prop': 'Holds up a cave roof within 2 tiles. Wide halls without props, or flooded ones, cave in.',
   'landfill': 'Fills a sinkhole or a water tile with solid ground.',
+  'blue-science': 'Industrial science pack. Engine units, steel and circuits. Researches the Industrial Age.',
+  'purple-science': 'Computing science pack. Processors and engines. Researches the Computer and Space Ages.',
+  'quartz': 'A crystal found only in the underground layers, richest deep down. Smelts into silicon.',
+  'silicon': 'Quartz smelted in a furnace. The base of processors and solar panels.',
+  'engine-unit': 'Steel, a gear and plates. Goes into blue and purple science, and the rocket silo.',
+  'processor': 'Silicon, circuits and cable. The brains of the Computer Age and of rockets.',
+  'concrete': 'Bricks and a little iron ore. The rocket silo stands on 100 of it.',
+  'low-density-structure': 'A light, strong frame of steel, copper and concrete. One per rocket part.',
+  'rocket-fuel': 'Ten coal refined into dense fuel (100 MJ). One per rocket part.',
+  'rocket-control-unit': 'Guidance for a rocket: a processor and a circuit. One per rocket part.',
+  'colony-pod': 'A rocket payload. It lands on another planet and becomes a colony hub full of machines to start a factory there.',
+  'steel-furnace': 'A furnace that smelts twice as fast as a stone one. Burns coal.',
+  'solar-panel': 'Makes up to 60 kW from sunlight with no fuel. Needs a pole beside it.',
+  'rocket-silo': 'Builds a rocket from 20 parts (structure, fuel and control unit each). Add a colony pod, choose a planet and launch.',
+  'colony-hub': 'A landed colony pod: storage for 48 stacks, a 300 kW reactor and a power pole in one. The start of a new factory.',
 };
+// What a colony pod unpacks into when it lands (the recipe's machines plus a starter kit).
+const COLONY_KIT = { 'electric-drill': 4, 'solar-panel': 4, 'assembler': 2, 'stone-furnace': 6, 'burner-inserter': 10, 'inserter': 10,
+  'belt': 100, 'pole': 20, 'chest': 4, 'iron-plate': 100, 'copper-plate': 50, 'steel-plate': 20, 'coal': 50, 'processor': 10 };

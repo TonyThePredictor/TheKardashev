@@ -16,8 +16,9 @@ const G = {
 function newGame(seed) {
   World.nextId = 1; World.dirty = true; World.nets = new Map();
   G.layers = makeLayers(seed); G.planet = G.layers[0];
+  G.worlds = [{ id: 'home', seed, layers: G.layers, nets: new Map(), land: null }]; G.flight = null;
   const W = G.planet.W, H = G.planet.H;
-  G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, z: 0, face: 2, walk: 0, mining: null };
+  G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, z: 0, w: 'home', face: 2, walk: 0, mining: null };
   G.inv = { ...STARTING_KIT };
   G.queue = []; G.tech = { done: {}, cur: null, prog: {} };
   G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} };
@@ -40,7 +41,8 @@ function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' &&
 function accepts(e, item) {
   const b = BUILD[e.type];
   switch (e.k) {
-    case 'chest': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
+    case 'chest': case 'hub': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
+    case 'silo': if (item === 'colony-pod') return !e.payload; return !!RECIPE['rocket-part'].in[item] && (e.inv[item] || 0) < 20;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50))) return true;
       if (furnaceRecipeFor(item)) { if (!e.inp) return !e.out || e.out.item === furnaceRecipeFor(item).id; return e.inp.item === item && e.inp.n < 50; }
@@ -48,7 +50,7 @@ function accepts(e, item) {
     case 'drill': case 'boiler': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
     case 'inserter': return false;
     case 'assembler': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
-    case 'lab': return (item === 'red-science' || item === 'green-science') && (e.inv[item] || 0) < 20;
+    case 'lab': return item.endsWith('-science') && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
   }
   return false;
@@ -57,7 +59,8 @@ function insert(e, item) {
   if (e.k === 'belt') return beltInsert(e, item, 0.5);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'assembler': case 'lab': case 'lift': invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'assembler': case 'lab': case 'lift': invAdd(e.inv, item); return true;
+    case 'silo': if (item === 'colony-pod') e.payload = item; else invAdd(e.inv, item); return true;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
@@ -69,7 +72,7 @@ function insert(e, item) {
 // items an inserter may take out of e
 function provides(e) {
   switch (e.k) {
-    case 'chest': return Object.keys(e.inv);
+    case 'chest': case 'hub': return Object.keys(e.inv);
     case 'lift': return Object.keys(e.recv);
     case 'furnace': case 'assembler': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
@@ -78,7 +81,7 @@ function provides(e) {
 }
 function takeFrom(e, item) {
   switch (e.k) {
-    case 'chest': return invTake(e.inv, item);
+    case 'chest': case 'hub': return invTake(e.inv, item);
     case 'lift': return invTake(e.recv, item);
     case 'furnace': case 'assembler': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
@@ -98,16 +101,36 @@ function burn(e, joules) {
 }
 
 // ---------- tick ----------
+function curWorld() { return G.worlds.find(w => w.id === G.player.w) || G.worlds[0]; }
+function worldOf(pid) { return G.worlds.find(w => w.id === pid); }
 function tick() {
-  if (World.dirty || G.layers.some(L => L.dirty)) rebuildWorld(G.layers);
+  if (World.dirty || G.worlds.some(w => w.layers.some(L => L.dirty))) rebuildAll();
   G.time += TICK;
-  const NETS = World.nets;
+  // every colonized planet runs at once; G.layers points at the one being ticked
+  let total = 0, cap = 0, dem = 0;
+  const here = G.layers;
+  for (const w of G.worlds) {
+    G.layers = w.layers; World.nets = w.nets;
+    const r = tickWorld(w); total += r.total; cap += r.cap; dem += r.dem;
+  }
+  G.layers = here; World.nets = curWorld().nets;
+  G.power.now = total; G.power.cap = cap; G.power.demand = dem;
+  G.power.smooth += (total - G.power.smooth) * 0.02;
+  if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
+  if (G.flight) tickFlight();
+  updateCrafting();
+  updatePlayer();
+  if (((G.time * 60) | 0) % 30 === 0) checkGoals();
+}
+function tickWorld(w) {
+  const NETS = w.nets;
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
   for (const P of G.layers) { tickLayer(P, sat, want); if (P.z < 0) tickCaves(P); }
-  // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW
+  // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out;
   const boilers = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
     e.cap = 0;
@@ -124,19 +147,15 @@ function tick() {
     n.load = n.cap > 0 ? Math.min(1, n.demand / n.cap) : 0;
     total += Math.min(n.demand, n.cap); cap += n.cap; dem += n.demand;
   }
+  // boilers burn fuel only for the share of the load that steam carries (solar goes first)
   for (const bo of boilers) {
     let use = 0; for (const [net, g] of bo.split) use += g * NETS.get(net).load;
     bo.load = bo.cap ? use / bo.cap : 0;
     if (use > 0) burn(bo, use * TICK);
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
-  G.power.now = total; G.power.cap = cap; G.power.demand = dem;
-  G.power.smooth += (total - G.power.smooth) * 0.02;
-  if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
-
-  updateCrafting();
-  updatePlayer();
-  if (((G.time * 60) | 0) % 30 === 0) checkGoals();
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
+  return { total, cap, dem };
 }
 
 function tickLayer(P, sat, want) {
@@ -237,6 +256,21 @@ function tickLayer(P, sat, want) {
         break;
       }
       case 'inserter': updateInserter(P, e, b, sat, want); break;
+      case 'solar': e.status = e.net < 0 ? 'nopole' : 'working'; break;
+      case 'hub': e.status = 'working'; break;
+      case 'silo': {
+        e.working = false;
+        if (e.parts >= ROCKET_PARTS) { e.status = e.payload ? 'ready' : 'nopayload'; break; }
+        const r = RECIPE['rocket-part'];
+        if (e.prog === 0 && Object.keys(r.in).some(k => (e.inv[k] || 0) < r.in[k])) { e.status = 'noinput'; break; }
+        if (e.prog === 0) { for (const k in r.in) invTake(e.inv, k, r.in[k]); e.prog = 1e-6; }
+        want(e, b.power); const f = sat(e);
+        if (!f) { e.status = 'nopower'; break; }
+        e.status = 'working'; e.working = true;
+        e.prog += TICK * f * b.speed / r.t;
+        if (e.prog >= 1) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= ROCKET_PARTS) G.events.push({ type: 'rocketready' }); }
+        break;
+      }
       case 'boiler': e.status = !e.water ? 'nowater' : (!e.fuel && e.energy <= 0) ? 'nofuel' : !e.engines.length ? 'noengine' : 'working'; break;
       case 'engine': e.status = !e.boiler ? 'noboiler' : e.net < 0 ? 'nopole' : 'working'; break;
       case 'lift': {
@@ -298,7 +332,7 @@ function collapse(P0, cx, cy, r) {
       const k = P.idx(x, y), e = P.entAt(x, y);
       if (e) gone.add(e);
       if (z < 0) { if (P.tile[k] === T_FLOOR) { P.tile[k] = T_ROCK; P.wl[k] = 0; P.changed.add(k); } }
-      else if (P.tile[k] !== T_WATER && P.tile[k] !== T_DEEP) { P.tile[k] = T_PIT; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k); G.changedFeat.add(k); }
+      else if (P.tile[k] !== T_WATER && P.tile[k] !== T_DEEP) { P.tile[k] = T_PIT; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k); P.featGone.add(k); }
       if (P.col) P.col[k] = tileColor(P, k);
       if (Math.random() < 0.5) G.events.push({ type: 'dust', z, x: x + Math.random(), y: y + Math.random() });
     }
@@ -313,7 +347,7 @@ function collapse(P0, cx, cy, r) {
   }
   // get the engineer out of the rubble
   const p = G.player, P = G.planet;
-  if (!walkable(P, p.x, p.y)) {
+  if (P0.id === P.id && !walkable(P, p.x, p.y)) {
     let best = null;
     for (let rad = 1; rad < 30 && !best; rad++) for (let a = 0; a < 24 && !best; a++) { const x = p.x + Math.cos(a / 24 * 6.283) * rad, y = p.y + Math.sin(a / 24 * 6.283) * rad; if (walkable(P, x, y)) best = [x, y]; }
     if (best) { p.x = best[0]; p.y = best[1]; }
@@ -380,11 +414,11 @@ function techAvailable(t) { return !G.tech.done[t.id] && t.needs.every(n => G.te
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {
   const r = RECIPE[recipeId];
-  if (depth > 6 || r.by === 'furnace' || !recipeUnlocked(r)) return false;
+  if (depth > 6 || r.by || !recipeUnlocked(r)) return false;
   for (const k in r.in) {
     const need = r.in[k] * times, have = inv[k] || 0;
     if (have < need) {
-      const sub = RECIPES.find(s => s.out[k] && s.by !== 'furnace' && recipeUnlocked(s));
+      const sub = RECIPES.find(s => s.out[k] && !s.by && recipeUnlocked(s));
       if (!sub) return false;
       const t = Math.ceil((need - have) / sub.out[k]);
       if (!planCraft(sub.id, t, inv, steps, depth + 1)) return false;
@@ -426,6 +460,7 @@ const keys = {};
 const analog = { x: 0, y: 0 }; // on-screen stick or gamepad, -1..1
 function updatePlayer() {
   const p = G.player, P = G.planet;
+  if (G.flight) { p.walk = 0; p.mining = null; return; } // riding the rocket
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
   let mag = 1;
@@ -462,7 +497,7 @@ function updatePlayer() {
         const rock = P.feat[k] === 2; P.feat[k] = 0;
         const got = rock ? { stone: 20, coal: 4 } : { wood: 4 };
         for (const it in got) { invAdd(G.inv, it, got[it]); bump(G.stats.hand, it, got[it]); G.events.push({ type: 'gain', item: it, n: got[it], x: m.x, y: m.y }); }
-        G.changedFeat.add(k); p.mining = null;
+        P.featGone.add(k); p.mining = null;
       } else {
         const it = ORE[P.ore[k]];
         if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
@@ -509,11 +544,88 @@ function pickUp(e, partner) {
   if (e.items) for (const i of e.items) give(i.item, 1);
   if (e.hand) give(e.hand, 1);
   if (e.hold) give(e.hold, 1);
+  if (e.payload) give(e.payload, 1);
   if (e.k === 'assembler' && e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) give(k, RECIPE[e.recipe].in[k]);
   P.remove(e);
   if (e.pair && !partner) { e.pair.pair = null; pickUp(e.pair, true); }
   // anyone standing on the other end of removed stairs is left where they are
   if (!partner) G.events.push({ type: 'pickup', item: e.type });
+}
+
+// ---------- rockets, flights and colonies ----------
+// A flight: liftoff seen from the ground (0-4 s), the trip in the system view (4-14 s),
+// then the pod falls onto the new world (14-18 s). The sim owns the clock; ui.js only draws it.
+const FLIGHT = { up: 4, arrive: 14, land: 18 };
+function colonized(pid) { return !!worldOf(pid); }
+function launchCheck(e, dest) {
+  if (!e || e.k !== 'silo') return 'that is not a rocket silo';
+  if (G.flight) return 'a rocket is already in flight';
+  if (e.parts < ROCKET_PARTS) return `the rocket is not built yet (${e.parts} of ${ROCKET_PARTS} parts)`;
+  if (!e.payload) return 'put a colony pod in the silo first';
+  const p = PLANET[dest]; if (!p) return 'unknown planet';
+  if (p.home || colonized(dest)) return `${p.name} already has a colony`;
+  return '';
+}
+function launchRocket(e, dest) {
+  const why = launchCheck(e, dest); if (why) return why;
+  e.parts = 0; e.payload = null; e.status = 'nopayload';
+  const from = G.player.w; curWorld().dock = { x: G.player.x, y: G.player.y };
+  // the engineer rides along in the capsule
+  G.flight = { kind: 'colony', from, dest, t: 0, x: e.x + e.w / 2, y: e.y + e.h / 2, z: e.z };
+  bump(G.stats, 'launches'); G.events.push({ type: 'launch', dest });
+  return '';
+}
+// travel between colonized planets in a small shuttle (no rocket needed once a colony exists)
+function travelCheck(dest) {
+  if (G.flight) return 'already in flight';
+  const p = PLANET[dest]; if (!p) return 'unknown planet';
+  if (dest === G.player.w) return 'you are already there';
+  if (!colonized(dest)) return `${p.name} has no colony yet: launch a colony pod from a rocket silo`;
+  if (G.player.z !== 0) return 'go up to the surface first';
+  return '';
+}
+function travel(dest) {
+  const why = travelCheck(dest); if (why) return why;
+  curWorld().dock = { x: G.player.x, y: G.player.y };
+  G.flight = { kind: 'shuttle', from: G.player.w, dest, t: FLIGHT.up - 1.5, x: G.player.x, y: G.player.y, z: 0 };
+  G.events.push({ type: 'launch', dest, shuttle: true });
+  return '';
+}
+function landingSite(P) {
+  const cx = P.W >> 1, cy = P.H >> 1;
+  for (let r = 0; r < 40; r++) for (let a = 0; a < Math.max(1, r * 6); a++) {
+    const x = Math.round(cx - 1 + Math.cos(a / Math.max(1, r * 6) * 6.283) * r), y = Math.round(cy - 1 + Math.sin(a / Math.max(1, r * 6) * 6.283) * r);
+    if (P.canPlace('colony-hub', x, y, 0) && P.canPlace('chest', x + 1, y + 4, 0)) return [x, y];
+  }
+  return [cx - 1, cy - 1];
+}
+function seedFor(pid) { let h = G.seed | 0; for (const ch of pid) h = Math.imul(h ^ ch.charCodeAt(0), 2654435761) >>> 0; return h; }
+function makeWorld(pid, seed) {
+  const w = { id: pid, seed, layers: makeLayers(seed, pid), nets: new Map(), land: null };
+  G.worlds.push(w); World.dirty = true; return w;
+}
+function tickFlight() {
+  const f = G.flight; f.t += TICK;
+  if (f.t >= FLIGHT.arrive && !f.arrived) {
+    f.arrived = true;
+    let w = worldOf(f.dest);
+    if (!w) { w = makeWorld(f.dest, seedFor(f.dest)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; }
+    const L = w.land || { x: (w.layers[0].W >> 1) - 1, y: (w.layers[0].H >> 1) - 1 };
+    G.player.w = f.dest; G.player.z = 0; G.layers = w.layers; G.planet = w.layers[0];
+    G.player.x = L.x + 1.5; G.player.y = L.y + 4.5; G.player.mining = null;
+    if (f.kind === 'shuttle' && w.dock) { G.player.x = w.dock.x; G.player.y = w.dock.y; }
+    rebuildAll();
+    G.events.push({ type: 'arrive', dest: f.dest, shuttle: f.kind === 'shuttle' });
+  }
+  if (f.t >= FLIGHT.land) {
+    G.flight = null;
+    if (f.kind === 'colony') {
+      const w = worldOf(f.dest), P = w.layers[0], { x, y } = w.land;
+      if (!P.entAt(x + 1, y + 1)) { const hub = P.place('colony-hub', x, y, 0); for (const k in COLONY_KIT) invAdd(hub.inv, k, COLONY_KIT[k]); }
+      bump(G.stats, 'colonies');
+      G.events.push({ type: 'colony', dest: f.dest });
+    }
+  }
 }
 
 // ---------- goals ----------
@@ -529,42 +641,58 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload'];
+function layerDiffs(layers, fresh) {
+  return layers.map((P, d) => {
+    const ore = [], F = fresh[d];
+    for (let i = 0; i < P.amt.length; i++) if (P.amt[i] !== F.amt[i]) ore.push(i, P.amt[i]);
+    const water = []; for (const c of P.comps || []) if (c.active && (c.level > 0 || c.strain > 0)) water.push([c.tiles[0], +c.level.toFixed(4), +c.strain.toFixed(2)]);
+    return { ore, tiles: [...P.changed].map(k => [k, P.tile[k]]), water };
+  });
+}
+function applyDiffs(layersOut, diffs) {
+  diffs.forEach((L, i) => {
+    const P = layersOut[i];
+    for (const [k, t] of L.tiles) { P.tile[k] = t; P.changed.add(k); }
+    for (let j = 0; j < L.ore.length; j += 2) { P.amt[L.ore[j]] = L.ore[j + 1]; if (L.ore[j + 1] <= 0) P.ore[L.ore[j]] = 0; }
+  });
+}
+function applyWater(layersOut, diffs) {
+  diffs.forEach((L, i) => { const P = layersOut[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
+}
 function saveGame() {
   try {
-    const fresh = G._fresh || (G._fresh = makeLayers(G.seed));
-    const layers = G.layers.map((P, d) => {
-      const ore = [], F = fresh[d];
-      for (let i = 0; i < P.amt.length; i++) if (P.amt[i] !== F.amt[i]) ore.push(i, P.amt[i]);
-      const water = []; for (const c of P.comps || []) if (c.active && (c.level > 0 || c.strain > 0)) water.push([c.tiles[0], +c.level.toFixed(4), +c.strain.toFixed(2)]);
-      return { ore, tiles: [...P.changed].map(k => [k, P.tile[k]]), water };
+    G._fresh = G._fresh || {};
+    const worlds = G.worlds.map(w => {
+      const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
     });
     const ents = [];
-    for (const P of G.layers) for (const e of P.ents.values()) { const o = {}; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
+    for (const w of G.worlds) for (const P of w.layers) for (const e of P.ents.values()) { const o = { w: w.id }; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
     const goalId = GOALS[G.goal] ? GOALS[G.goal].id : 'done';
-    const data = { v: 2, seed: G.seed, player: { ...G.player, mining: null }, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goalId, time: G.time, age: G.age, layers, feat: [...G.changedFeat], ents };
+    // a save made mid-flight lands you at the destination
+    const flight = G.flight && !G.flight.arrived ? { ...G.flight, t: FLIGHT.arrive - TICK } : G.flight;
+    const data = { v: 3, seed: G.seed, player: { ...G.player, mining: null }, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goalId, time: G.time, age: G.age,
+      worlds, ents, flight };
     localStorage.setItem('kardashev-save', JSON.stringify(data));
     return true;
   } catch (err) { return false; }
 }
 function loadGame() {
   let d; try { d = JSON.parse(localStorage.getItem('kardashev-save')); } catch (e) { return false; }
-  if (!d || (d.v !== 1 && d.v !== 2)) return false;
+  if (!d || ![1, 2, 3].includes(d.v)) return false;
   newGame(d.seed);
-  Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0;
+  Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0; G.player.w = G.player.w || 'home';
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
-  const layers = d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers;
-  layers.forEach((L, i) => {
-    const P = G.layers[i];
-    for (const [k, t] of L.tiles) { P.tile[k] = t; P.changed.add(k); }
-    for (let j = 0; j < L.ore.length; j += 2) { P.amt[L.ore[j]] = L.ore[j + 1]; if (L.ore[j + 1] <= 0) P.ore[L.ore[j]] = 0; }
-  });
-  for (const k of d.feat) { G.layers[0].feat[k] = 0; G.changedFeat.add(k); }
-  for (const o of d.ents) { const P = G.layers[-(o.z || 0)]; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, o); e.z = P.z; }
-  linkPairs(G.layers);
-  rebuildWorld(G.layers);
-  layers.forEach((L, i) => { const P = G.layers[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
+  const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
+  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; applyDiffs(w.layers, W.layers); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; }
+  for (const w of G.worlds) linkPairs(w.layers);
+  G.layers = curWorld().layers;
+  rebuildAll();
+  for (const W of worlds) applyWater(worldOf(W.id).layers, W.layers);
+  G.flight = d.flight || null;
   G.planet = G.layers[-G.player.z];
   return true;
 }

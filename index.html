@@ -111,6 +111,16 @@ canvas#world{touch-action:none}
 .pf{outline:3px solid var(--copper)!important;outline-offset:2px}
 #cap{position:fixed;left:50%;top:84px;transform:translateX(-50%);padding:10px 18px;font:600 17px/1.35 Barlow,sans-serif;max-width:min(620px,calc(100vw - 24px));z-index:7;display:none;text-align:center}
 #cap b{color:var(--brass2);font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-right:6px}
+#space{position:fixed;inset:0;width:100%;height:100%;display:none;z-index:8;cursor:grab;touch-action:none}
+#spaceUI{position:fixed;inset:0;display:none;z-index:9;pointer-events:none}
+#spaceUI>*{pointer-events:auto}
+#spaceX{position:absolute;right:14px;top:14px}
+#spaceInfo{position:absolute;left:14px;bottom:14px;width:min(330px,calc(100vw - 28px));padding:12px 14px;font-size:14px}
+#spaceInfo b{font:700 24px/1.1 "Barlow Condensed",sans-serif;color:var(--brass2);display:block}
+#spaceInfo p{margin:6px 0 0;color:#e6d9bf}#spaceInfo .mute{color:var(--mute)}#spaceInfo .ok{color:var(--ok)}#spaceInfo .btn{margin-top:10px}
+#spaceCap{position:absolute;left:50%;top:24px;transform:translateX(-50%);padding:10px 18px;font:600 17px/1.35 Barlow,sans-serif;display:none;max-width:calc(100vw - 24px);width:max-content;text-align:center;pointer-events:none}
+#spaceCap b{color:var(--brass2);font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-right:6px}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9}
 #menu{position:fixed;right:12px;bottom:12px;display:flex;gap:6px}
 #menu .btn{padding:6px 10px;min-height:36px;font-size:13px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -147,8 +157,11 @@ canvas#world{touch-action:none}
 <div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
 <div id="toasts"></div>
 <div id="cap" class="card" aria-live="polite"></div>
-<div id="menu"><button class="btn" id="bInv">Craft (E)</button><button class="btn" id="bTech">Research (T)</button><button class="btn" id="bMenu">Menu</button></div>
+<div id="menu"><button class="btn" id="bInv">Craft (E)</button><button class="btn" id="bTech">Research (T)</button><button class="btn" id="bSys">System (M)</button><button class="btn" id="bMenu">Menu</button></div>
 
+<canvas id="space" aria-label="3D view of the home system"></canvas>
+<div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
+<div id="flash"></div>
 <div id="win" class="card" role="dialog" aria-modal="false">
   <header><h2 id="wt">Window</h2><button class="x" id="wx" aria-label="Close">×</button></header>
   <div id="wb"></div>
@@ -158,7 +171,7 @@ canvas#world{touch-action:none}
 <div id="intro">
   <div class="card">
     <h1>The Kardashev</h1>
-    <p class="lede">You land alone on Ember with a drill, a furnace and eight iron plates. Build the Steam Age, then climb toward the stars. Four other planets hang in the sky; you will reach them in the Space Age.</p>
+    <p class="lede">You land alone on Ember with a drill, a furnace and eight iron plates. Build the Steam Age, then climb through industry and computers to a rocket that carries you to another planet. Four other planets hang in the sky; you will reach them in the Space Age.</p>
     <dl>
       <dt>W A S D</dt><dd>Walk</dd>
       <dt>Right mouse (hold)</dt><dd>Mine ore, trees and rocks. On a building: pick it up</dd>
@@ -167,9 +180,10 @@ canvas#world{touch-action:none}
       <dt>R / Q / Esc</dt><dd>Rotate / empty hand or copy the building under the cursor / close</dd>
       <dt>E / T</dt><dd>Crafting and inventory / research</dd>
       <dt>F</dt><dd>Take the mine stairs you stand next to</dd>
+      <dt>M</dt><dd>The 3D system view: look at the planets, travel between colonies</dd>
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
-    <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button><button class="btn" id="bDemo">Watch Claude play</button></div>
+    <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button><button class="btn" id="bDemo">Watch Claude play</button><button class="btn" id="bDemo2">Watch Claude reach the stars</button></div>
     <small>Prototype: Steam Age only. Progress saves in this browser. Plays with keyboard and mouse, touch (stick to walk, tap to place or open, hold to mine, pinch to zoom) or an Xbox / PlayStation controller.</small>
   </div>
 </div>
@@ -179,6 +193,7 @@ canvas#world{touch-action:none}
 <script src="sim.js"></script>
 <script src="render.js"></script>
 <script src="ui.js"></script>
+<script src="space.js"></script>
 <script src="api.js"></script>
 <script src="demo.js"></script>
 </body>

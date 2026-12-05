@@ -5,8 +5,8 @@
 'use strict';
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
-const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone' };
-const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4 };
+const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz' };
+const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz': 5 };
 const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
 const SOLID = [0, 0, 0, 1, 1, 1, 1, 0]; // tiles nothing can stand or be built on
 const DEPTHS = 3;                       // underground layers below the surface
@@ -27,7 +27,7 @@ function fbm(x, y, s, oct = 4) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0;
 class Planet {
   constructor(id, seed, z = 0, W = 220, H = 220) {
     this.id = id; this.seed = seed; this.z = z; this.W = W; this.H = H;
-    this.above = null; this.below = null; this.changed = new Set(); this.col = null;
+    this.above = null; this.below = null; this.changed = new Set(); this.featGone = new Set(); this.col = null;
     const N = W * H;
     this.tile = new Uint8Array(N);
     this.ore = new Uint8Array(N);
@@ -60,8 +60,9 @@ class Planet {
       if (fbm(x / 11, y / 11, s + 41, 3) > 0.62 - d * 0.04) this.tile[i] = T_FLOOR;
       // ore veins: long winding bands, richer with depth
       let best = 0, bv = 0;
-      for (let o = 1; o <= 4; o++) {
-        const bias = o === 3 ? 0.06 : o === 4 ? -0.08 : d >= 2 && o === 2 ? 0.05 : 0;
+      for (let o = 1; o <= 5; o++) {
+        // quartz is the deep resource of the Computer Age: rare at depth 1, common at 3
+        const bias = o === 3 ? 0.06 : o === 4 ? -0.08 : o === 5 ? (d - 1) * 0.04 : d >= 2 && o === 2 ? 0.05 : 0;
         const v = fbm(x / 14 + o * 31, y / 9 - o * 17, s + o * 13, 3) + bias;
         if (v > 0.34 && v > bv) { bv = v; best = o; }
       }
@@ -88,10 +89,12 @@ class Planet {
     // keep the spawn dry
     this.blob(cx, cy, 7, (i) => { if (this.tile[i] >= T_SAND) this.tile[i] = T_GRASS; });
     // ore patches: four close to spawn, more further out
-    const patches = [[1, -14, -6, 6.5], [2, 14, 5, 5.5], [3, -6, 13, 5.5], [4, 6, 15, 4.5], [3, -17, 8, 4]];
+    // other planets mix their ores differently (Velm has quartz on the surface)
+    const mix = (PLANET[this.id] && PLANET[this.id].ores) || [1, 2, 3, 4];
+    const patches = [[mix[0], -14, -6, 6.5], [mix[1], 14, 5, 5.5], [mix[2], -6, 13, 5.5], [mix[3], 6, 15, 4.5], [mix[4] || 3, -17, 8, 4]];
     for (let k = 0; k < 26; k++) {
       const a = R() * Math.PI * 2, d = 32 + R() * 75;
-      patches.push([1 + Math.floor(R() * 4), Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d), 5 + R() * 8]);
+      patches.push([mix[Math.floor(R() * mix.length)], Math.round(Math.cos(a) * d), Math.round(Math.sin(a) * d), 5 + R() * 8]);
     }
     for (const [o, dx, dy, r] of patches) {
       const px = cx + dx, py = cy + dy, rich = (o === 4 ? 500 : 900) * (1 + Math.hypot(dx, dy) / 40);
@@ -136,6 +139,7 @@ class Planet {
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (B.grid[B.idx(x + i, y + j)]) return false;
     }
     if (BUILD[type].kind === 'pump') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
+    if (BUILD[type].surface && this.z !== 0) return false; // sunlight, sky
     if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)]) any = true; if (!any) return false; }
     return true;
   }
@@ -239,9 +243,9 @@ Planet.prototype.floodAt = function (e) { const c = this.caveAt(e.x + (e.w >> 1)
 
 // ---------- the world: surface plus layers below, and power networks across them ----------
 const World = { nextId: 1, dirty: true };
-function makeLayers(seed) {
-  const L = [new Planet('home', seed, 0)];
-  for (let d = 1; d <= DEPTHS; d++) { const P = new Planet('home', seed, -d); P.above = L[d - 1]; L[d - 1].below = P; L.push(P); }
+function makeLayers(seed, pid = 'home') {
+  const L = [new Planet(pid, seed, 0)];
+  for (let d = 1; d <= DEPTHS; d++) { const P = new Planet(pid, seed, -d); P.above = L[d - 1]; L[d - 1].below = P; L.push(P); }
   return L;
 }
 // pair up stairs/lifts by position (after loading a save)
@@ -256,7 +260,7 @@ function rebuildWorld(layers) {
   for (const P of layers) if (P.dirty) P.rebuild();
   World.dirty = false;
   const poles = [];
-  for (const P of layers) { P.wires = []; for (const e of P.ents.values()) { e.net = -1; if (e.k === 'pole' || e.k === 'lift') poles.push(e); } }
+  for (const P of layers) { P.wires = []; for (const e of P.ents.values()) { e.net = -1; if (e.k === 'pole' || e.k === 'lift' || e.k === 'hub') poles.push(e); } }
   const parent = poles.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
   const ix = new Map(poles.map((p, i) => [p, i]));
   for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
@@ -267,7 +271,7 @@ function rebuildWorld(layers) {
   const nets = new Map();
   poles.forEach((p, i) => { p.net = find(i); });
   for (const P of layers) for (const e of P.ents.values()) {
-    if (!(BUILD[e.type].elec || e.k === 'engine') || e.k === 'lift') continue;
+    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar') || e.k === 'lift') continue;
     for (const p of poles) {
       if (p.z !== e.z) continue;
       const [ax, ay, bx, by] = poleArea(p);
@@ -276,6 +280,13 @@ function rebuildWorld(layers) {
   }
   for (const P of layers) for (const e of P.ents.values()) if (e.net >= 0 && !nets.has(e.net)) nets.set(e.net, { id: e.net, sat: 0, demand: 0, cap: 0, load: 0 });
   World.nets = nets;
+  return nets;
+}
+// every planet's layers, each with its own power networks
+function rebuildAll() {
+  for (const w of G.worlds) w.nets = rebuildWorld(w.layers);
+  World.dirty = false;
+  World.nets = curWorld().nets;
 }
 
 function initEntity(e) {
@@ -283,7 +294,8 @@ function initEntity(e) {
   e.energy = 0; e.fuel = null; // {item,n}
   e.status = '';
   if (e.k === 'belt') e.items = [];        // {item,pos}
-  if (e.k === 'chest') e.inv = {};
+  if (e.k === 'chest' || e.k === 'hub') e.inv = {};
+  if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
   if (e.k === 'lab') { e.inv = {}; e.prog = 0; }

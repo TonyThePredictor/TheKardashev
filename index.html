@@ -88,6 +88,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 .ladder .past i{background:var(--mute)}
 .ladder b{font:700 18px "Barlow Condensed",sans-serif}.ladder span{display:block;font-size:13px;color:var(--mute)}
 #tip{position:fixed;pointer-events:none;padding:8px 11px;font-size:13px;display:none;max-width:280px;z-index:5}
+#tip .desc{margin:2px 0 6px;color:#e6d9bf;font-size:13px;line-height:1.35}
 #tip b{font:700 16px "Barlow Condensed",sans-serif;color:var(--brass2);display:block}
 #intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,24,19,.55),rgba(14,10,8,.94));z-index:10;padding:16px}
 #intro .card{max-width:620px;padding:28px 30px}
@@ -108,12 +109,12 @@ body.touch #queue{bottom:236px}
 body.touch #stairs{bottom:240px}
 canvas#world{touch-action:none}
 .pf{outline:3px solid var(--copper)!important;outline-offset:2px}
-@media(max-width:700px){#tl{width:190px;padding:8px 10px}#tl .k b{font-size:26px}#tl .row{font-size:12px;margin-top:3px}#menu{top:12px;bottom:auto}#menu .btn{min-height:40px}#hotbar{left:8px;right:8px;transform:none;bottom:8px}.slot{width:46px;height:46px}#intro dl{font-size:13px}}
 #cap{position:fixed;left:50%;top:84px;transform:translateX(-50%);padding:10px 18px;font:600 17px/1.35 Barlow,sans-serif;max-width:min(620px,calc(100vw - 24px));z-index:7;display:none;text-align:center}
 #cap b{color:var(--brass2);font-family:"Barlow Condensed",sans-serif;font-size:19px;margin-right:6px}
 #menu{position:fixed;right:12px;bottom:12px;display:flex;gap:6px}
 #menu .btn{padding:6px 10px;min-height:36px;font-size:13px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){#tl{width:190px;padding:8px 10px}#tl .k b{font-size:26px}#tl .row{font-size:12px;margin-top:3px}#menu{top:12px;bottom:auto;flex-direction:column;align-items:stretch}#menu .btn{min-height:40px}#hotbar{left:8px;right:8px;transform:none;bottom:8px}.slot{width:46px;height:46px}#intro dl{font-size:13px}}
 </style>
 </head>
 <body>

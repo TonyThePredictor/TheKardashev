@@ -211,9 +211,21 @@ let hbKey = '';
 function renderHotbar() {
   const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor;
   if (key === hbKey) return; hbKey = key;
-  $('hotbar').innerHTML = list.map((it, i) => `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}" title="${esc(name(it))}">${i < 10 ? `<span class="key">${(i + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`).join('');
+  $('hotbar').innerHTML = list.map((it, i) => `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${i < 10 ? ` data-key="${(i + 1) % 10}"` : ''}>${i < 10 ? `<span class="key">${(i + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`).join('');
 }
-$('hotbar').addEventListener('pointerdown', e => { const s = e.target.closest('[data-hb]'); if (s) hotbarPick(s.dataset.hb); });
+// on touch, a short tap acts and a press-and-hold explains
+function longPress(el, sel, act, explain) {
+  let hold = null;
+  el.addEventListener('pointerdown', e => {
+    const s = e.target.closest(sel); if (!s) return;
+    if (e.pointerType !== 'touch') { act(s, e); return; }
+    const x = e.clientX, y = e.clientY;
+    hold = { s, e, done: false, timer: setTimeout(() => { hold.done = true; const h = explain(s); if (h) { showTip(h, x - 140, y - 170); ui.tipUntil = performance.now() + 3500; setTimeout(() => { $('tip').style.display = 'none'; }, 3500); } }, 450) };
+  });
+  el.addEventListener('pointerup', () => { if (!hold) return; clearTimeout(hold.timer); if (!hold.done) act(hold.s, hold.e); hold = null; });
+  el.addEventListener('pointercancel', () => { if (hold) clearTimeout(hold.timer); hold = null; });
+}
+longPress($('hotbar'), '[data-hb]', s => hotbarPick(s.dataset.hb), s => tipHTML('item', s.dataset.hb));
 
 // ---------- windows ----------
 function toggleWin(w) { if (ui.win === w) closeWin(); else openWin(w); }
@@ -288,7 +300,7 @@ const STATUS = { flooded: ['Flooded: pump the water out with a Newcomen pump', '
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
-  let h = `<div class="stat ${stCls}">${esc(stTxt)}</div>`;
+  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="stat ${stCls}">${esc(stTxt)}</div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
   if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
@@ -343,8 +355,9 @@ function takeOut(e, what) {
   else if (what.startsWith('recv:')) { const it = what.slice(5); give(it, e.recv[it] || 0); delete e.recv[it]; }
   else if (what.startsWith('inv:')) { const it = what.slice(4); give(it, e.inv[it] || 0); delete e.inv[it]; }
 }
-$('wb').addEventListener('pointerdown', ev => {
-  const t = ev.target.closest('[data-craft],[data-tech],[data-take],[data-put],[data-recipe],[data-inv],[data-act]'); if (!t) return;
+longPress($('wb'), '[data-craft],[data-tech],[data-take],[data-put],[data-recipe],[data-inv],[data-act]', (t, ev) => winAction(t, ev), t => { const k = t.dataset.tip; if (!k) return ''; const [a, b] = k.split(':'); return tipHTML(a, b); });
+function winAction(t0, ev) {
+  const t = t0.closest('[data-craft],[data-tech],[data-take],[data-put],[data-recipe],[data-inv],[data-act]'); if (!t) return;
   const d = t.dataset, e = ui.winEnt;
   if (d.craft) { const n = ev.shiftKey ? Math.max(1, maxCraftable(d.craft)) : ev.button === 2 ? 5 : 1; let ok = craft(d.craft, n); if (!ok && n > 1) ok = craft(d.craft, Math.max(1, maxCraftable(d.craft))); sfx(ok ? 'craft' : 'deny'); }
   else if (d.tech) { G.tech.cur = d.tech; sfx('craft'); }
@@ -360,32 +373,43 @@ $('wb').addEventListener('pointerdown', ev => {
   else if (d.act === 'new2') { try { localStorage.removeItem('kardashev-save'); } catch (x) {} startGame(false); closeWin(); return; }
   else if (d.act === 'cancel') { renderWin(true); return; }
   renderWin(true);
-});
+}
 $('wb').addEventListener('contextmenu', e => e.preventDefault());
 // tooltips for recipes and items
 $('wb').addEventListener('mousemove', ev => {
   const t = ev.target.closest('[data-tip]'), tip = $('tip');
   if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
   const [kind, id] = t.dataset.tip.split(':');
-  let h = '';
-  if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
-    h = `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>`; }
-  else h = `<b>${esc(name(id))}</b>${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${ITEMS[id].place ? '<div style="color:var(--mute)">Click to hold and place</div>' : ''}`;
-  tip.innerHTML = h; tip.style.display = 'block';
-  tip.style.left = Math.min(innerWidth - 290, ev.clientX + 16) + 'px'; tip.style.top = Math.min(innerHeight - tip.offsetHeight - 8, ev.clientY + 12) + 'px';
+  showTip(tipHTML(kind, id), ev.clientX, ev.clientY);
 });
+const descHTML = id => DESC[id] ? `<p class="desc">${esc(DESC[id])}</p>` : '';
+function tipHTML(kind, id) {
+  if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
+    return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>`; }
+  return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
+}
+function showTip(h, x, y) {
+  const tip = $('tip'); tip.innerHTML = h; tip.style.display = 'block';
+  tip.style.left = Math.max(8, Math.min(innerWidth - 300, x + 16)) + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, y + 12)) + 'px';
+}
+// hotbar tooltips: hover with a mouse, press and hold on touch
+$('hotbar').addEventListener('mousemove', ev => { const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150); } else $('tip').style.display = 'none'; });
+$('hotbar').addEventListener('mouseenter', () => { ui.overUI = true; });
+$('hotbar').addEventListener('mouseleave', () => { ui.overUI = false; $('tip').style.display = 'none'; });
 $('wb').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
 
 // world hover tooltip
 let worldTipKey = '';
 function worldTip() {
   const tip = $('tip');
+  if (ui.overUI || performance.now() < (ui.tipUntil || 0)) return;
+  if (document.body.classList.contains('touch') && !ui.pad) { if (!ui.win) tip.style.display = 'none'; return; }
   if (ui.win && $('tip').matches(':hover')) return;
   if (ui.win || !ui.hover || ui.cursor || !ui.started) { if (!ui.win) tip.style.display = 'none'; worldTipKey = ''; return; }
   const P = G.planet, { x, y } = ui.hover; if (!P.inb(x, y)) { tip.style.display = 'none'; return; }
   const e = P.entAt(x, y), k = P.idx(x, y);
   let h = '';
-  if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
+  if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${descHTML(e.type)}${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
   else if (P.feat[k]) h = `<b>${P.feat[k] === 1 ? 'Tree' : 'Rock'}</b><div style="color:var(--mute)">Hold right mouse: ${P.feat[k] === 1 ? '4 wood' : '20 stone, 4 coal'}</div>`;
   else if (P.ore[k]) h = `<b>${esc(name(ORE[P.ore[k]]))}</b><div>${Math.round(P.amt[k]).toLocaleString()} left on this tile</div>`;
   else if (P.tile[k] === T_PIT) h = `<b>Sinkhole</b><div style="color:var(--mute)">A cave-in below opened it. Fill it with landfill (20 stone).</div>`;
@@ -465,7 +489,7 @@ function padMoveFocus(dx, dy) {
   }
   if (next) { pad.focus = focusKey(next); next.scrollIntoView({ block: 'nearest' }); markFocus(); }
 }
-function markFocus() { document.querySelectorAll('#wb .pf').forEach(el => el.classList.remove('pf')); const el = padFocusEl(); if (el) el.classList.add('pf'); }
+function markFocus() { document.querySelectorAll('#wb .pf').forEach(el => el.classList.remove('pf')); const el = padFocusEl(); if (el) { el.classList.add('pf'); if (el.dataset.tip) { const r = el.getBoundingClientRect(), [a, b] = el.dataset.tip.split(':'); showTip(tipHTML(a, b), r.right, r.top); } } }
 function pollPad(dt) {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()] : [], gp = gps.find(g => g && g.connected);
   if (!gp) { if (analog.pad) { analog.x = analog.y = 0; analog.pad = false; } return; }

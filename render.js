@@ -491,6 +491,7 @@ function draw(time, ui) {
       }
     }
   }
+  if (ui.pad && ui.started) { ctx.strokeStyle = '#f2d27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ui.mouse.x, ui.mouse.y, 9, 0, 7); ctx.moveTo(ui.mouse.x - 14, ui.mouse.y); ctx.lineTo(ui.mouse.x - 5, ui.mouse.y); ctx.moveTo(ui.mouse.x + 5, ui.mouse.y); ctx.lineTo(ui.mouse.x + 14, ui.mouse.y); ctx.stroke(); }
   // hand-mining progress ring
   const m = G.player.mining;
   if (m && m.p > 0) {

@@ -14,6 +14,10 @@ npx http-server -p 8123
 
 ## Controls
 
+**Touch:** on-screen stick to walk, tap to place or open, press and hold to mine, pinch to zoom.
+**Gamepad (Xbox / PlayStation):** left stick walk · right stick aim · A place/open · X mine · B empty hand · Y stairs · LB/RB hotbar · RT rotate · LT copy · Start craft · Back research · D-pad zoom (and menu navigation).
+
+**Keyboard and mouse:** 
 WASD walk · F take mine stairs · hold right mouse to mine or pick up · left mouse to place or open · R rotate · Q empty hand / copy · 1–0 hotbar · E craft · T research · wheel zoom.
 
 ## Code layout
@@ -24,7 +28,8 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 | `world.js` | `Planet` (one layer: the surface or an underground level), digging, stairs/lift pairs, belt links, and power networks across layers. |
 | `sim.js` | 60 tick/s simulation: drills, furnaces, belts, inserters, assemblers, labs, steam power, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites. The later 3D interplanetary view will be a separate renderer. |
-| `ui.js` | HUD, windows, input, sound and the main loop. |
+| `ui.js` | HUD, windows, input (mouse, keyboard, touch, gamepad), sound and the main loop. |
+| `demo.js` | "Watch Claude play": a scripted run that uses the same actions as a player. |
 
 ## Prototype guesses (to revisit)
 

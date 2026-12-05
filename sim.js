@@ -423,13 +423,16 @@ function updateCrafting() {
 
 // ---------- player ----------
 const keys = {};
+const analog = { x: 0, y: 0 }; // on-screen stick or gamepad, -1..1
 function updatePlayer() {
   const p = G.player, P = G.planet;
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  let mag = 1;
+  if (!mx && !my && (analog.x || analog.y)) { mx = analog.x; my = analog.y; mag = Math.min(1, Math.hypot(mx, my)); }
   if (mx || my) {
     const wet = P.z < 0 ? (P.caveAt(Math.floor(p.x), Math.floor(p.y)) || { level: 0 }).level : 0;
-    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet);
+    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag;
     const nx = p.x + mx / l * sp, ny = p.y + my / l * sp;
     const stuck = !walkable(P, p.x, p.y); // e.g. an old save with a building on the player: let them walk out
     if (stuck || walkable(P, nx, p.y)) p.x = nx;

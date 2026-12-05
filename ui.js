@@ -77,8 +77,9 @@ function tryPlace(dragDir) {
 const cv = $('world');
 window.addEventListener('resize', () => { resize(); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
-cv.addEventListener('mousemove', e => {
-  ui.mouse.x = e.clientX; ui.mouse.y = e.clientY; updateHover();
+// One set of actions, driven by mouse, touch or gamepad.
+function aimAt(x, y) {
+  ui.mouse.x = x; ui.mouse.y = y; updateHover();
   const t = ui.hover;
   if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0 };
   if (ui.mouse.l && ui.cursor && ui.drag) {
@@ -98,28 +99,94 @@ cv.addEventListener('mousemove', e => {
       ui.drag = { x: nx, y: ny, e: placed || G.planet.entAt(nx, ny) };
     }
   }
-});
-cv.addEventListener('mousedown', e => {
+}
+function primaryDown(x, y) {
   if (!ui.started) return;
-  ui.mouse.x = e.clientX; ui.mouse.y = e.clientY; updateHover();
-  const t = ui.hover;
-  if (e.button === 0) {
-    ui.mouse.l = true;
-    if (ui.cursor) {
-      const placed = tryPlace();
-      if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
-      ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
-    } else {
-      const ent = G.planet.entAt(t.x, t.y);
-      if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump'].includes(ent.k)) openEntity(ent);
-    }
-  } else if (e.button === 2) {
-    ui.mouse.r = true;
-    if (t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0 };
+  aimAt(x, y); const t = ui.hover;
+  ui.mouse.l = true;
+  if (ui.cursor) {
+    const placed = tryPlace();
+    if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
+    ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
+  } else {
+    const ent = G.planet.entAt(t.x, t.y);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump'].includes(ent.k)) openEntity(ent);
   }
+}
+function primaryUp() { ui.mouse.l = false; ui.drag = null; }
+function secondaryDown(x, y) { if (!ui.started) return; aimAt(x, y); ui.mouse.r = true; if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 }; }
+function secondaryUp() { ui.mouse.r = false; if (G.player) G.player.mining = null; }
+function rotateAction(back) {
+  if (ui.cursor) { ui.dir = (ui.dir + (back ? 3 : 1)) & 3; updateHover(); }
+  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
+}
+function handAction() {
+  if (ui.cursor) setCursor(null);
+  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en) { setCursor(en.type); ui.dir = en.dir; } }
+}
+const zoomBy = f => { cam.zoom = Math.min(2.6, Math.max(0.35, cam.zoom * f)); updateHover(); };
+
+// mouse and pen
+cv.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { ui.pad = false; aimAt(e.clientX, e.clientY); } });
+cv.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'touch') return;
+  ui.pad = false;
+  if (e.button === 0) primaryDown(e.clientX, e.clientY); else if (e.button === 2) secondaryDown(e.clientX, e.clientY);
 });
-window.addEventListener('mouseup', e => { if (e.button === 0) { ui.mouse.l = false; ui.drag = null; } if (e.button === 2) { ui.mouse.r = false; G.player && (G.player.mining = null); } });
-cv.addEventListener('wheel', e => { e.preventDefault(); cam.zoom = Math.min(2.6, Math.max(0.35, cam.zoom * (e.deltaY > 0 ? 0.88 : 1.14))); updateHover(); }, { passive: false });
+window.addEventListener('pointerup', e => { if (e.pointerType === 'touch') return; if (e.button === 0) primaryUp(); if (e.button === 2) secondaryUp(); });
+
+// touch: tap to place or open, press and hold to mine, two fingers to zoom
+const touches = new Map(); let tGesture = null;
+cv.addEventListener('touchstart', e => {
+  e.preventDefault(); document.body.classList.add('touch');
+  for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  if (touches.size === 2) {
+    if (tGesture) { clearTimeout(tGesture.timer); if (tGesture.mode === 'mine') secondaryUp(); if (tGesture.mode === 'place') primaryUp(); }
+    const [a, b] = [...touches.values()]; tGesture = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; return;
+  }
+  if (touches.size > 1) return;
+  const t = e.changedTouches[0], x = t.clientX, y = t.clientY;
+  if (ui.cursor) { tGesture = { mode: 'place' }; primaryDown(x, y); return; }
+  aimAt(x, y);
+  tGesture = { mode: 'wait', x, y, timer: setTimeout(() => { if (tGesture && tGesture.mode === 'wait') { tGesture.mode = 'mine'; secondaryDown(tGesture.x, tGesture.y); } }, 260) };
+}, { passive: false });
+cv.addEventListener('touchmove', e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) if (touches.has(t.identifier)) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
+  if (!tGesture) return;
+  if (tGesture.mode === 'pinch' && touches.size >= 2) { const [a, b] = [...touches.values()]; cam.zoom = Math.min(2.6, Math.max(0.35, tGesture.z * Math.hypot(a.x - b.x, a.y - b.y) / tGesture.d)); return; }
+  const t = e.changedTouches[0];
+  if (tGesture.mode === 'wait') { tGesture.x = t.clientX; tGesture.y = t.clientY; if (Math.hypot(t.clientX - tGesture.x, t.clientY - tGesture.y) > 14) { clearTimeout(tGesture.timer); tGesture.mode = 'mine'; secondaryDown(t.clientX, t.clientY); } return; }
+  aimAt(t.clientX, t.clientY);
+}, { passive: false });
+function touchEnd(e) {
+  for (const t of e.changedTouches) touches.delete(t.identifier);
+  if (!tGesture || touches.size) return;
+  const g = tGesture; tGesture = null;
+  if (g.mode === 'wait') { clearTimeout(g.timer); primaryDown(g.x, g.y); primaryUp(); }
+  else if (g.mode === 'mine') secondaryUp();
+  else if (g.mode === 'place') primaryUp();
+}
+cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
+
+// on-screen stick
+{
+  const joy = $('joy'), knob = joy.querySelector('i'); let id = null;
+  const set = (x, y) => { const r = joy.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+    let dx = (x - cx) / R, dy = (y - cy) / R; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
+    analog.x = Math.abs(dx) > 0.15 ? dx : 0; analog.y = Math.abs(dy) > 0.15 ? dy : 0; knob.style.transform = `translate(${dx * R * 0.6}px,${dy * R * 0.6}px)`; };
+  joy.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; joy.setPointerCapture(id); set(e.clientX, e.clientY); });
+  joy.addEventListener('pointermove', e => { if (e.pointerId === id) set(e.clientX, e.clientY); });
+  const end = e => { if (e.pointerId !== id) return; id = null; analog.x = analog.y = 0; knob.style.transform = ''; };
+  joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
+  $('tRot').addEventListener('pointerdown', e => { e.preventDefault(); rotateAction(); });
+  $('tHand').addEventListener('pointerdown', e => { e.preventDefault(); handAction(); });
+  $('tZin').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1.2); });
+  $('tZout').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1 / 1.2); });
+}
+if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
+
+cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 0.88 : 1.14); }, { passive: false });
 window.addEventListener('keydown', e => {
   if (!ui.started) return;
   const k = e.key.toLowerCase();
@@ -129,13 +196,8 @@ window.addEventListener('keydown', e => {
   else if (k === 't') toggleWin('tech');
   else if (k === 'escape') { if (ui.win) closeWin(); else setCursor(null); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
-  else if (k === 'r') {
-    if (ui.cursor) { ui.dir = (ui.dir + (e.shiftKey ? 3 : 1)) & 3; updateHover(); }
-    else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
-  } else if (k === 'q') {
-    if (ui.cursor) setCursor(null);
-    else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en) { setCursor(en.type); ui.dir = en.dir; } }
-  } else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
+  else if (k === 'r') rotateAction(e.shiftKey);
+  else if (k === 'q') handAction(); else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
 });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
@@ -391,12 +453,68 @@ function drainEvents() {
   G.events.length = 0;
 }
 
+// ---------- gamepad (Xbox and PlayStation, standard mapping) ----------
+const pad = { prev: [], cx: 1.5, cy: 0, focus: null, rep: 0 };
+const FOCUSABLE = '#wb [data-craft],#wb [data-tech],#wb [data-take],#wb [data-put],#wb [data-recipe],#wb [data-inv],#wb [data-act]';
+function focusKey(el) { for (const k of ['craft', 'tech', 'take', 'put', 'recipe', 'inv', 'act']) if (el.dataset[k]) return `[data-${k}="${el.dataset[k]}"]`; return null; }
+function padFocusEl() { return pad.focus && document.querySelector('#wb ' + pad.focus); }
+function padMoveFocus(dx, dy) {
+  const els = [...document.querySelectorAll(FOCUSABLE)].filter(el => el.offsetParent); if (!els.length) return;
+  const cur = padFocusEl();
+  let next = null;
+  if (!cur) next = els[0];
+  else {
+    const a = cur.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2; let best = 1e9;
+    for (const el of els) { if (el === cur) continue; const r = el.getBoundingClientRect(), vx = r.left + r.width / 2 - ax, vy = r.top + r.height / 2 - ay;
+      const along = vx * dx + vy * dy; if (along <= 4) continue; const off = Math.abs(vx * dy - vy * dx), sc = along + off * 2.5; if (sc < best) { best = sc; next = el; } }
+  }
+  if (next) { pad.focus = focusKey(next); next.scrollIntoView({ block: 'nearest' }); markFocus(); }
+}
+function markFocus() { document.querySelectorAll('#wb .pf').forEach(el => el.classList.remove('pf')); const el = padFocusEl(); if (el) el.classList.add('pf'); }
+function pollPad(dt) {
+  const gps = navigator.getGamepads ? [...navigator.getGamepads()] : [], gp = gps.find(g => g && g.connected);
+  if (!gp) { if (analog.pad) { analog.x = analog.y = 0; analog.pad = false; } return; }
+  const B = i => !!(gp.buttons[i] && gp.buttons[i].pressed), was = i => !!pad.prev[i], hit = i => B(i) && !was(i), rel = i => !B(i) && was(i);
+  const dz = v => Math.abs(v) < 0.18 ? 0 : v, ax = i => dz(gp.axes[i] || 0);
+  const any = gp.buttons.some(b => b.pressed) || gp.axes.some(v => Math.abs(v) > 0.3);
+  if (any && !ui.pad) { ui.pad = true; }
+  if (!ui.started) { if (hit(0)) $(!$('bCont').hidden ? 'bCont' : 'bStart').click(); pad.prev = gp.buttons.map(b => b.pressed); return; }
+  if (ui.win) {
+    pad.rep -= dt;
+    const dx = (B(15) ? 1 : 0) - (B(14) ? 1 : 0) || Math.sign(ax(0)), dy = (B(13) ? 1 : 0) - (B(12) ? 1 : 0) || Math.sign(ax(1));
+    if ((dx || dy) && pad.rep <= 0) { padMoveFocus(dx, dx ? 0 : dy); pad.rep = 0.18; } else if (!dx && !dy) pad.rep = 0;
+    const el = padFocusEl();
+    if (hit(0) && el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    if (hit(2) && el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+    if (hit(1) || hit(9) && ui.win === 'inv' || hit(8) && ui.win === 'tech') closeWin();
+    analog.x = analog.y = 0;
+  } else {
+    analog.x = ax(0); analog.y = ax(1); analog.pad = true;
+    // right stick aims a cursor around the engineer
+    pad.cx += ax(2) * dt * 14; pad.cy += ax(3) * dt * 14;
+    const l = Math.hypot(pad.cx, pad.cy), m = REACH - 1; if (l > m) { pad.cx *= m / l; pad.cy *= m / l; }
+    if (ui.pad) { const S = 32 * cam.zoom; aimAt((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2); }
+    if (hit(0)) primaryDown(ui.mouse.x, ui.mouse.y); if (rel(0)) primaryUp();
+    if (hit(2)) secondaryDown(ui.mouse.x, ui.mouse.y); if (rel(2)) secondaryUp();
+    if (hit(1)) setCursor(null);
+    if (hit(3)) { if (useStairs()) sfx('place'); }
+    if (hit(7)) rotateAction(); if (hit(6)) handAction();
+    const list = hotbarItems();
+    if ((hit(4) || hit(5)) && list.length) { let i = list.indexOf(ui.cursor); i = i < 0 ? (hit(5) ? 0 : list.length - 1) : (i + (hit(5) ? 1 : -1) + list.length) % list.length; setCursor(list[i]); }
+    if (hit(12)) zoomBy(1.15); if (hit(13)) zoomBy(1 / 1.15);
+    if (hit(9)) openWin('inv'); else if (hit(8)) openWin('tech');
+  }
+  pad.prev = gp.buttons.map(b => b.pressed);
+}
+window.addEventListener('gamepadconnected', () => { toast('<b>Controller connected</b> Left stick walk · right stick aim · A place/open · X mine · Y stairs · LB/RB hotbar · RT rotate · Start craft', 6000); });
+
 // ---------- loop ----------
 let last = performance.now(), acc = 0, uiT = 0, saveT = 0, shake = 0;
 const warnAt = {};
 ui_winEnt = () => ui.winEnt;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  pollPad(dt);
   if (ui.started) {
     acc += dt; let n = 0;
     while (acc >= TICK && n < 8) { tick(); acc -= TICK; n++; }
@@ -406,15 +524,17 @@ function frame(now) {
     drainEvents();
     spawnParticles(dt);
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
-    saveT += dt; if (saveT > 20) { saveT = 0; saveGame(); }
+    saveT += dt; if (saveT > 20 && !ui.demo) { saveT = 0; saveGame(); }
+    for (let i = 0; i < (ui.warp || 0); i++) tick();
     if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+    if (ui.win && ui.pad) markFocus();
   } else { G.time += dt; }
   cam.x += (G.player.x - cam.x) * Math.min(1, dt * 10); cam.y += (G.player.y - cam.y) * Math.min(1, dt * 10);
   if (shake > 0) { cam.x += (Math.random() - .5) * shake * 0.03; cam.y += (Math.random() - .5) * shake * 0.03; shake = Math.max(0, shake - dt * 12); }
   for (let i = falls.length - 1; i >= 0; i--) { falls[i].t += dt; if (falls[i].t > 1.4) falls.splice(i, 1); }
   // a strained cave sheds dust from the roof
   if (ui.started && G.player.z < 0) { const c = G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y)); if (c && c.strain > STRAIN_MAX * 0.5 && Math.random() < dt * 8 * c.strain / STRAIN_MAX) { const i = c.tiles[(Math.random() * c.tiles.length) | 0]; parts.push({ x: i % G.planet.W + Math.random(), y: ((i / G.planet.W) | 0) + Math.random(), vx: 0, vy: .3, r: .06, life: 1, max: 1, col: 'rgba(170,150,120,A)', alpha: .8 }); } }
-  updateHover(); worldTip();
+  if (!ui.pad) updateHover(); worldTip();
   draw(G.time, ui);
   requestAnimationFrame(frame);
 }
@@ -432,7 +552,7 @@ function startGame(cont) {
   if (!(cont && loadGame())) newGame((Math.random() * 1e9) | 0);
   for (const L of G.layers) L.col = null; rebuildWorld(G.layers);
   cam.x = G.player.x; cam.y = G.player.y;
-  ui.started = true; ui.cursor = null; hbKey = '';
+  ui.started = true; ui.cursor = null; hbKey = ''; ui.demo = false;
   $('intro').style.display = 'none'; renderHUD();
 }
 // a live backdrop behind the title card
@@ -442,7 +562,7 @@ let hasSave = false; try { hasSave = !!localStorage.getItem('kardashev-save'); }
 if (hasSave) $('bCont').hidden = false;
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started) saveGame(); });
-window.KARDASHEV = { G, ui, startGame, cam };
+document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
+window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, setCursor, toast, sfx };
 requestAnimationFrame(frame);
 }

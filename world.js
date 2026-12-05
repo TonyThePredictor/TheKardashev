@@ -7,7 +7,9 @@
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
 const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone' };
 const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4 };
-const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4;
+const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
+const SOLID = [0, 0, 0, 1, 1, 1, 1, 0]; // tiles nothing can stand or be built on
+const DEPTHS = 3;                       // underground layers below the surface
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -23,8 +25,9 @@ function vnoise(x, y, s) {
 function fbm(x, y, s, oct = 4) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0; i < oct; i++) { t += vnoise(x * f, y * f, s + i * 17) * a; n += a; a *= 0.5; f *= 2; } return t / n; }
 
 class Planet {
-  constructor(id, seed, W = 220, H = 220) {
-    this.id = id; this.seed = seed; this.W = W; this.H = H;
+  constructor(id, seed, z = 0, W = 220, H = 220) {
+    this.id = id; this.seed = seed; this.z = z; this.W = W; this.H = H;
+    this.above = null; this.below = null; this.changed = new Set(); this.col = null;
     const N = W * H;
     this.tile = new Uint8Array(N);
     this.ore = new Uint8Array(N);
@@ -33,13 +36,37 @@ class Planet {
     this.shade = new Float32Array(N); // per-tile colour jitter
     this.grid = new Int32Array(N);   // entity id + 1, 0 = empty
     this.ents = new Map();
-    this.nextId = 1;
-    this.dirty = true;               // networks need a rebuild
-    this.generate();
+    this.dirty = true;               // links need a rebuild
+    if (z === 0) this.generate(); else this.generateDeep();
   }
   idx(x, y) { return y * this.W + x; }
   inb(x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H; }
-  isWater(x, y) { return this.inb(x, y) && this.tile[this.idx(x, y)] >= T_WATER; }
+  isWater(x, y) { if (!this.inb(x, y)) return false; const t = this.tile[this.idx(x, y)]; return t === T_WATER || t === T_DEEP; }
+  solidAt(x, y) { return !this.inb(x, y) || SOLID[this.tile[this.idx(x, y)]] === 1; }
+  // underground: carve rock into floor, keeping any ore in it
+  dig(x, y) {
+    const k = this.idx(x, y); if (this.tile[k] !== T_ROCK) return false;
+    this.tile[k] = T_FLOOR; this.changed.add(k); if (this.col) this.col[k] = tileColor(this, k); this.dirty = true; return true;
+  }
+  generateDeep() {
+    const { W, H, seed, z } = this, d = -z, s = seed + d * 1000;
+    this.tile.fill(T_ROCK);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = this.idx(x, y);
+      this.shade[i] = fbm(x / 5, y / 5, s + 3, 2) * 0.6 + (hash2(x, y, s) - 0.5) * 0.12;
+      // natural caverns get more common deeper down
+      if (fbm(x / 11, y / 11, s + 41, 3) > 0.62 - d * 0.04) this.tile[i] = T_FLOOR;
+      // ore veins: long winding bands, richer with depth
+      let best = 0, bv = 0;
+      for (let o = 1; o <= 4; o++) {
+        const bias = o === 3 ? 0.06 : o === 4 ? -0.08 : d >= 2 && o === 2 ? 0.05 : 0;
+        const v = fbm(x / 14 + o * 31, y / 9 - o * 17, s + o * 13, 3) + bias;
+        if (v > 0.34 && v > bv) { bv = v; best = o; }
+      }
+      if (best) { this.ore[i] = best; this.amt[i] = Math.round((1200 + 1600 * d) * (0.6 + (bv - 0.34) * 4) * (0.8 + 0.4 * hash2(x, y, s + 5))); }
+    }
+    // keep the area under the landing site solid so the first stairs start in rock
+  }
 
   generate() {
     const { W, H, seed } = this, R = rng(seed);
@@ -100,7 +127,11 @@ class Planet {
       const tx = x + i, ty = y + j;
       if (!this.inb(tx, ty)) return false;
       const k = this.idx(tx, ty);
-      if (this.tile[k] >= T_WATER || this.grid[k] || this.feat[k]) return false;
+      if (SOLID[this.tile[k]] || this.grid[k] || this.feat[k]) return false;
+    }
+    if (BUILD[type].link) { // stairs and lifts need a free spot on the layer below
+      const B = this.below; if (!B) return false;
+      for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (B.grid[B.idx(x + i, y + j)]) return false;
     }
     if (BUILD[type].kind === 'pump') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
     if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)]) any = true; if (!any) return false; }
@@ -108,23 +139,31 @@ class Planet {
   }
   place(type, x, y, dir) {
     const [w, h] = this.dims(type, dir);
-    const e = { id: this.nextId++, type, x, y, w, h, dir: BUILD[type].rot ? dir : 0, k: BUILD[type].kind };
+    const e = { id: World.nextId++, type, x, y, z: this.z, w, h, dir: BUILD[type].rot ? dir : 0, k: BUILD[type].kind };
     initEntity(e);
     this.ents.set(e.id, e);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.grid[this.idx(x + i, y + j)] = e.id + 1;
-    this.dirty = true;
+    this.dirty = true; World.dirty = true;
     return e;
+  }
+  // stairs and lifts come in pairs: the top here, the bottom on the layer below
+  placeLinked(type, x, y, dir) {
+    const top = this.place(type, x, y, dir), B = this.below;
+    for (let j = 0; j < top.h; j++) for (let i = 0; i < top.w; i++) B.dig(x + i, y + j);
+    const bot = B.place(type, x, y, dir);
+    top.down = true; bot.up = true; top.pair = bot; bot.pair = top;
+    return top;
   }
   remove(e) {
     for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) this.grid[this.idx(e.x + i, e.y + j)] = 0;
-    this.ents.delete(e.id); this.dirty = true;
+    this.ents.delete(e.id); this.dirty = true; World.dirty = true;
   }
 
   // Rebuild derived links: belt chains, power networks, boiler/engine groups.
   rebuild() {
     this.dirty = false;
-    const belts = [], poles = [], ents = [...this.ents.values()];
-    for (const e of ents) { if (e.k === 'belt') belts.push(e); if (e.k === 'pole') poles.push(e); }
+    const belts = [], ents = [...this.ents.values()];
+    for (const e of ents) if (e.k === 'belt') belts.push(e);
     // belts: who feeds whom, and curve shape
     for (const b of belts) {
       const [dx, dy] = DIRS[b.dir]; const n = this.entAt(b.x + dx, b.y + dy);
@@ -145,23 +184,6 @@ class Planet {
     const dep = (b) => { if (depth.has(b)) return depth.get(b); depth.set(b, 0); let d = 0, c = b.next, n = 0; while (c && n < 4000) { if (depth.has(c) && c !== b) { d += depth.get(c) + 1; break; } d++; c = c.next; n++; if (c === b) break; } depth.set(b, d); return d; };
     for (const b of belts) dep(b);
     this.beltOrder = belts.sort((a, b) => depth.get(a) - depth.get(b));
-    // power: poles connect within reach; consumers join the net of a pole whose area touches them
-    const parent = poles.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
-    this.wires = [];
-    for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
-      const a = poles[i], b = poles[j];
-      if (Math.hypot(a.x - b.x, a.y - b.y) <= 7.5) { parent[find(i)] = find(j); this.wires.push([a, b]); }
-    }
-    this.nets = new Map();
-    for (const e of ents) e.net = -1;
-    poles.forEach((p, i) => { p.net = find(i); });
-    for (const e of ents) {
-      if (!(BUILD[e.type].elec || e.k === 'engine')) continue;
-      for (const p of poles) {
-        if (p.x + 2.5 > e.x - 0.5 && p.x - 2.5 < e.x + e.w - 0.5 && p.y + 2.5 > e.y - 0.5 && p.y - 2.5 < e.y + e.h - 0.5) { e.net = p.net; break; }
-      }
-    }
-    for (const e of ents) if (e.net >= 0 && !this.nets.has(e.net)) this.nets.set(e.net, { id: e.net, sat: 0, demand: 0, cap: 0, load: 0 });
     // steam: pump -> boiler -> engines (touching)
     const touching = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h &&
       !((a.x === b.x + b.w || b.x === a.x + a.w) && (a.y === b.y + b.h || b.y === a.y + a.h));
@@ -176,6 +198,47 @@ class Planet {
   }
 }
 
+// ---------- the world: surface plus layers below, and power networks across them ----------
+const World = { nextId: 1, dirty: true };
+function makeLayers(seed) {
+  const L = [new Planet('home', seed, 0)];
+  for (let d = 1; d <= DEPTHS; d++) { const P = new Planet('home', seed, -d); P.above = L[d - 1]; L[d - 1].below = P; L.push(P); }
+  return L;
+}
+// pair up stairs/lifts by position (after loading a save)
+function linkPairs(layers) {
+  for (const P of layers) for (const e of P.ents.values()) if (e.down && P.below) {
+    const b = P.below.entAt(e.x, e.y); if (b && b.type === e.type) { e.pair = b; b.pair = e; b.up = true; }
+  }
+}
+// pole-like things: poles, and lifts (which also carry power down the shaft)
+function poleArea(p) { return [p.x - 2, p.y - 2, p.x + p.w + 1, p.y + p.h + 1]; }
+function rebuildWorld(layers) {
+  for (const P of layers) if (P.dirty) P.rebuild();
+  World.dirty = false;
+  const poles = [];
+  for (const P of layers) { P.wires = []; for (const e of P.ents.values()) { e.net = -1; if (e.k === 'pole' || e.k === 'lift') poles.push(e); } }
+  const parent = poles.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
+  const ix = new Map(poles.map((p, i) => [p, i]));
+  for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
+    const a = poles[i], b = poles[j]; if (a.z !== b.z) continue;
+    if (Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) <= 7.5) { parent[find(i)] = find(j); layers[-a.z].wires.push([a, b]); }
+  }
+  for (const p of poles) if (p.k === 'lift' && p.pair && ix.has(p.pair)) parent[find(ix.get(p))] = find(ix.get(p.pair));
+  const nets = new Map();
+  poles.forEach((p, i) => { p.net = find(i); });
+  for (const P of layers) for (const e of P.ents.values()) {
+    if (!(BUILD[e.type].elec || e.k === 'engine') || e.k === 'lift') continue;
+    for (const p of poles) {
+      if (p.z !== e.z) continue;
+      const [ax, ay, bx, by] = poleArea(p);
+      if (ax <= e.x + e.w - 1 && bx >= e.x && ay <= e.y + e.h - 1 && by >= e.y) { e.net = p.net; break; }
+    }
+  }
+  for (const P of layers) for (const e of P.ents.values()) if (e.net >= 0 && !nets.has(e.net)) nets.set(e.net, { id: e.net, sat: 0, demand: 0, cap: 0, load: 0 });
+  World.nets = nets;
+}
+
 function initEntity(e) {
   const b = BUILD[e.type];
   e.energy = 0; e.fuel = null; // {item,n}
@@ -188,5 +251,6 @@ function initEntity(e) {
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }
   if (e.k === 'inserter') { e.hand = null; e.t = 0; e.phase = 0; } // phase 0 idle at pickup, 1 going to drop, 2 returning
   if (e.k === 'boiler' || e.k === 'engine') { e.load = 0; }
+  if (e.k === 'lift') { e.inv = {}; e.recv = {}; e.acc = 0; }
   e.anim = Math.random() * 10;
 }

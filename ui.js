@@ -57,7 +57,7 @@ function tryPlace(dragDir) {
   updateHover();
   const g = ui.ghost; if (!g) return false;
   if (!g.ok) return false;
-  const P = G.planet, e = P.place(g.type, g.x, g.y, g.dir);
+  const P = G.planet, e = BUILD[g.type].link ? P.placeLinked(g.type, g.x, g.y, g.dir) : P.place(g.type, g.x, g.y, g.dir);
   invTake(G.inv, g.type); bump(G.stats.built, g.type);
   if (!G.inv[g.type]) { const r = RECIPES.find(r => r.out[g.type] && recipeUnlocked(r)); if (!r || !maxCraftable(r.id)) { /* keep cursor so the ghost shows what is missing */ } }
   sfx('place');
@@ -102,7 +102,7 @@ cv.addEventListener('mousedown', e => {
       ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
     } else {
       const ent = G.planet.entAt(t.x, t.y);
-      if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump'].includes(ent.k)) openEntity(ent);
+      if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift'].includes(ent.k)) openEntity(ent);
     }
   } else if (e.button === 2) {
     ui.mouse.r = true;
@@ -119,6 +119,7 @@ window.addEventListener('keydown', e => {
   if (k === 'e') toggleWin('inv');
   else if (k === 't') toggleWin('tech');
   else if (k === 'escape') { if (ui.win) closeWin(); else setCursor(null); }
+  else if (k === 'f') { if (useStairs()) sfx('place'); }
   else if (k === 'r') {
     if (ui.cursor) { ui.dir = (ui.dir + (e.shiftKey ? 3 : 1)) & 3; updateHover(); }
     else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
@@ -159,7 +160,7 @@ $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tec
 $('bMenu').onclick = () => toggleWin('menu');
 
 const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
-  ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'offshore-pump', 'boiler', 'steam-engine', 'assembler', 'assembler-2', 'lab']],
+  ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'assembler', 'assembler-2', 'lab']],
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']]];
 let lastWin = '';
 function renderWin(force) {
@@ -215,7 +216,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: place an offshore pump touching it', 'bad'], noengine: ['Place steam engines touching it', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -242,11 +243,17 @@ function entityHTML(e) {
     h += `<div class="mach">${slot('red-science', e.inv['red-science'] || 0, 'inv:red-science', 'Red')}${slot('green-science', e.inv['green-science'] || 0, 'inv:green-science', 'Green')}<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Researching: <b style="color:var(--ink)">${tc ? esc(tc.name) : 'nothing'}</b><span>${tc ? `${G.tech.prog[tc.id] || 0} of ${tc.units} units` : '<button class="btn" data-act="tech">Choose research</button>'}</span></div></div>${prog}`;
   }
   if (e.k === 'engine' || e.k === 'pole' || BUILD[e.type].elec) {
-    const n = e.net >= 0 && G.planet.nets.get(e.net);
+    const n = e.net >= 0 && World.nets.get(e.net);
     h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Network: demand ${fmtW(n.demand)}, capacity ${fmtW(n.cap)}, satisfaction ${Math.round(n.sat * 100)}%.` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
     if (e.k === 'engine') h += `<p style="color:var(--mute);font-size:13px;margin:4px 0 0">One steam engine makes up to 900 kW. One boiler feeds two engines. Chain: offshore pump → boiler → engines, all touching.</p>`;
   }
   if (e.k === 'inserter') h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Moves items from the tile behind it (dashed) to the tile in front (green). Press R over it to turn it.</p>`;
+  if (e.k === 'stairs') h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 10px">${e.down ? `Leads down to depth ${-(e.z - 1)}.` : `Leads up to ${e.z + 1 === 0 ? 'the surface' : 'depth ' + -(e.z + 1)}.`} Stand next to it and press F, or use the button.</p><button class="btn primary" data-act="stairs">${e.down ? 'Go down' : 'Go up'}</button>`;
+  if (e.k === 'lift') {
+    h += `<div class="mach"><div><h4>Sending ${e.down ? 'down' : 'up'}</h4><div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div></div>
+      <div><h4>Arrived from ${e.down ? 'below' : 'above'}</h4><div class="grid">${Object.keys(e.recv).map(it => slot(it, e.recv[it], 'recv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div></div></div>
+      <p style="color:var(--mute);font-size:13px;margin:4px 0 0">Items put in at one end come out at the other, ${BUILD['mine-lift'].rate} per second, while the top has power. The lift also carries power down the shaft like a pole. Inserters can fill it and empty it.</p>`;
+  }
   if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps water to any boiler that touches it.</p>`;
   // insertable items from the player
   const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || (e.k === 'assembler' && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && it.endsWith('science'))));
@@ -266,6 +273,7 @@ function takeOut(e, what) {
   if (what === 'fuel' && e.fuel) { give(e.fuel.item, e.fuel.n); e.fuel = null; }
   else if (what === 'inp' && e.inp) { give(e.inp.item, e.inp.n); e.inp = null; }
   else if (what === 'out' && e.out) { give(e.out.item, e.out.n); e.out = null; }
+  else if (what.startsWith('recv:')) { const it = what.slice(5); give(it, e.recv[it] || 0); delete e.recv[it]; }
   else if (what.startsWith('inv:')) { const it = what.slice(4); give(it, e.inv[it] || 0); delete e.inv[it]; }
 }
 $('wb').addEventListener('pointerdown', ev => {
@@ -279,6 +287,7 @@ $('wb').addEventListener('pointerdown', ev => {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act === 'tech') openWin('tech');
+  else if (d.act === 'stairs' && e) { const p = G.player; p.x = e.x + 0.5; p.y = e.y + 0.5; if (useStairs()) sfx('place'); closeWin(); return; }
   else if (d.act === 'save') { $('mmsg').textContent = saveGame() ? 'Saved.' : 'Could not save in this browser.'; return; }
   else if (d.act === 'new') { $('wb').querySelector('.confirm').innerHTML = `<span>Start over? Your current factory is lost.</span><button class="btn primary" data-act="new2">Yes, new game</button><button class="btn" data-act="cancel">Keep playing</button>`; return; }
   else if (d.act === 'new2') { try { localStorage.removeItem('kardashev-save'); } catch (x) {} startGame(false); closeWin(); return; }
@@ -312,7 +321,8 @@ function worldTip() {
   if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
   else if (P.feat[k]) h = `<b>${P.feat[k] === 1 ? 'Tree' : 'Rock'}</b><div style="color:var(--mute)">Hold right mouse: ${P.feat[k] === 1 ? '4 wood' : '20 stone, 4 coal'}</div>`;
   else if (P.ore[k]) h = `<b>${esc(name(ORE[P.ore[k]]))}</b><div>${Math.round(P.amt[k]).toLocaleString()} left on this tile</div>`;
-  else if (P.tile[k] >= T_WATER) h = `<b>Water</b><div style="color:var(--mute)">Place an offshore pump at the shore</div>`;
+  else if (P.tile[k] === T_ROCK) h = `<b>Rock${P.ore[k] ? ' with ' + esc(name(ORE[P.ore[k]])) : ''}</b><div style="color:var(--mute)">${canDig(P, x, y) ? 'Hold right mouse to dig: 2 stone' + (P.ore[k] ? ' and 3 ore, leaving the rest for drills' : '') : 'Dig toward it from open floor'}</div>`;
+  else if (P.tile[k] === T_WATER || P.tile[k] === T_DEEP) h = `<b>Water</b><div style="color:var(--mute)">Place an offshore pump at the shore</div>`;
   if (!h) { tip.style.display = 'none'; worldTipKey = ''; return; }
   if (h !== worldTipKey) { tip.innerHTML = h; worldTipKey = h; }
   tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 290, ui.mouse.x + 18) + 'px'; tip.style.top = Math.min(innerHeight - 90, ui.mouse.y + 18) + 'px';
@@ -322,6 +332,7 @@ function worldTip() {
 function renderHUD() {
   const k = kIndex(G.power.smooth);
   $('ageName').textContent = AGES[G.age].name;
+  $('depth').textContent = G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS;
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
   $('pbar').style.width = (G.power.cap ? Math.min(100, G.power.demand / G.power.cap * 100) : 0) + '%';
@@ -352,6 +363,8 @@ function drainEvents() {
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
     else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward); toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }
     else if (ev.type === 'research') { const t = TECH[ev.id]; toast(`<b>Researched</b> ${esc(t.name)} ${RECIPES.filter(r => r.tech === ev.id).map(r => img(Object.keys(r.out)[0], 26)).join('')}`, 4500); sfx('research'); }
+    else if (ev.type === 'layer') { parts.length = 0; floats.length = 0; toast(`<b>${ev.z === 0 ? 'Surface' : 'Depth ' + -ev.z}</b>${ev.z === 0 ? 'Back in daylight.' : ev.z === -1 ? 'Dig rock with right mouse. Ore here is richer.' : 'Deeper still: richer seams.'}`, 2600); }
+    else if (ev.type === 'dig') { for (let i = 0; i < 6; i++) parts.push({ x: ev.x + 0.5, y: ev.y + 0.5, vx: (Math.random() - .5) * 1.5, vy: (Math.random() - .5) * 1.5, r: .08, life: .6, max: .6, col: 'rgba(150,130,110,A)', alpha: .8 }); sfx('mine'); }
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> You have outgrown steam. The next age arrives in a later build.`, 8000); openWin('ages'); }
   }
   G.events.length = 0;
@@ -365,7 +378,8 @@ function frame(now) {
     acc += dt; let n = 0;
     while (acc >= TICK && n < 8) { tick(); acc -= TICK; n++; }
     if (n === 8) acc = 0;
-    if (G.planet.dirty) G.planet.rebuild();
+    if (World.dirty || G.layers.some(L => L.dirty)) rebuildWorld(G.layers);
+    stairsHint();
     drainEvents();
     spawnParticles(dt);
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
@@ -378,15 +392,24 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+// a big tap-friendly button when standing by stairs
+let lastHint = '';
+function stairsHint() {
+  const p = G.player; let s = null;
+  for (const e of G.planet.ents.values()) if (e.k === 'stairs' && e.pair && Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y) < 1.3) s = e;
+  const h = s ? (s.down ? 'Go down (F)' : 'Go up (F)') : '';
+  if (h !== lastHint) { lastHint = h; $('stairs').textContent = h; $('stairs').hidden = !h; }
+}
+$('stairs').addEventListener('pointerdown', e => { e.preventDefault(); if (useStairs()) sfx('place'); });
 function startGame(cont) {
   if (!(cont && loadGame())) newGame((Math.random() * 1e9) | 0);
-  buildTileColors(G.planet); G.planet.rebuild();
+  for (const L of G.layers) L.col = null; rebuildWorld(G.layers);
   cam.x = G.player.x; cam.y = G.player.y;
   ui.started = true; ui.cursor = null; hbKey = '';
   $('intro').style.display = 'none'; renderHUD();
 }
 // a live backdrop behind the title card
-newGame(20261205); buildTileColors(G.planet);
+newGame(20261205);
 cam.x = G.player.x; cam.y = G.player.y; resize();
 let hasSave = false; try { hasSave = !!localStorage.getItem('kardashev-save'); } catch (e) {}
 if (hasSave) $('bCont').hidden = false;

@@ -17,15 +17,12 @@ function resize() {
 }
 
 const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'] };
-let tileCol = null;
-function buildTileColors(P) {
-  tileCol = new Array(P.W * P.H);
-  const base = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104]];
-  for (let i = 0; i < tileCol.length; i++) {
-    const b = base[P.tile[i]], s = P.shade[i] * (P.tile[i] >= T_WATER ? 8 : 16);
-    tileCol[i] = `rgb(${b[0] + s | 0},${b[1] + s | 0},${b[2] + s * 0.6 | 0})`;
-  }
+const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35]];
+function tileColor(P, i) {
+  const t = P.tile[i], b = TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
+  return `rgb(${b[0] + s | 0},${b[1] + s | 0},${b[2] + s * 0.6 | 0})`;
 }
+function buildTileColors(P) { P.col = new Array(P.W * P.H); for (let i = 0; i < P.col.length; i++) P.col[i] = tileColor(P, i); }
 
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 function lg(c, x0, y0, x1, y1, a, b) { const g = c.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; }
@@ -219,6 +216,33 @@ function drawEntity(c, e, px, py, S, time) {
       c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.08; c.beginPath(); c.arc(cx, cy, S * 1.0, 0, 7); c.stroke();
       break;
     }
+    case 'stairs': {
+      if (e.up) {
+        c.fillStyle = '#2b231d'; c.fillRect(px + S * 0.05, py + S * 0.05, w - S * 0.1, h - S * 0.1);
+        for (let i = 0; i < 4; i++) { c.fillStyle = `rgb(${120 + i * 25},${104 + i * 22},${86 + i * 18})`; c.fillRect(px + S * 0.1, py + S * (0.1 + i * 0.2), w - S * 0.2, S * 0.16); }
+      } else {
+        c.fillStyle = '#6d5a44'; rr(c, px + S * 0.02, py + S * 0.02, w - S * 0.04, h - S * 0.04, S * 0.1); c.fill();
+        for (let i = 0; i < 4; i++) { c.fillStyle = `rgb(${110 - i * 25},${92 - i * 21},${72 - i * 17})`; c.fillRect(px + S * 0.12, py + S * (0.12 + i * 0.19), w - S * 0.24, S * 0.17); }
+        c.fillStyle = '#c9973f'; c.fillRect(px + S * 0.06, py + S * 0.06, S * 0.06, h - S * 0.12); c.fillRect(px + w - S * 0.12, py + S * 0.06, S * 0.06, h - S * 0.12);
+      }
+      break;
+    }
+    case 'lift': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = '#1a1410'; rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.1); c.fill();
+      const ph = e.icon ? 0.3 : Math.sin(((e.down ? e.anim2 : e.pair && e.pair.anim2) || 0) * 3) * 0.5 + 0.5;
+      c.fillStyle = `rgba(201,151,63,${0.35 + 0.5 * ph})`; rr(c, px + S * 0.35, py + S * 0.35, w - S * 0.7, h - S * 0.7, S * 0.06); c.fill();
+      c.strokeStyle = '#2a1e14'; c.lineWidth = S * 0.05; for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(px + S * (0.35 + i * 0.32), py + S * 0.35); c.lineTo(px + S * (0.35 + i * 0.32), py + h - S * 0.35); c.stroke(); }
+      c.strokeStyle = '#7a5530'; c.lineWidth = S * 0.16; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(px + S * 0.15, py + S * 0.15); c.lineTo(px + w - S * 0.15, py + h - S * 0.15); c.moveTo(px + w - S * 0.15, py + S * 0.15); c.lineTo(px + S * 0.15, py + h - S * 0.15); c.stroke();
+      if (e.down || e.icon) {
+        c.fillStyle = '#3a3532'; c.beginPath(); c.arc(cx, cy, S * 0.42, 0, 7); c.fill();
+        c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.06; const a = (e.anim2 || 0) * 4;
+        for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a + i * 2.09) * S * 0.38, cy + Math.sin(a + i * 2.09) * S * 0.38); c.stroke(); }
+        c.beginPath(); c.arc(cx, cy, S * 0.38, 0, 7); c.stroke();
+      }
+      break;
+    }
     case 'assembler': {
       shadow(c, px, py, w, h, S);
       const two = e.type === 'assembler-2';
@@ -276,13 +300,15 @@ function drawPlayer(c, p, S, time) {
 
 // ---------- main draw ----------
 function draw(time, ui) {
-  const P = G.planet, S = 32 * cam.zoom;
+  const P = G.planet, S = 32 * cam.zoom, deep = P.z < 0;
+  if (!P.col) buildTileColors(P);
+  const tileCol = P.col;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.imageSmoothingEnabled = true;
   const x0 = Math.max(0, Math.floor(cam.x - CW / 2 / S) - 1), y0 = Math.max(0, Math.floor(cam.y - CH / 2 / S) - 1);
   const x1 = Math.min(P.W - 1, Math.ceil(cam.x + CW / 2 / S) + 1), y1 = Math.min(P.H - 1, Math.ceil(cam.y + CH / 2 / S) + 1);
   const ox = CW / 2 - cam.x * S, oy = CH / 2 - cam.y * S;
-  ctx.fillStyle = '#1b2a1a'; ctx.fillRect(0, 0, CW, CH);
+  ctx.fillStyle = deep ? '#120e0b' : '#1b2a1a'; ctx.fillRect(0, 0, CW, CH);
   const S1 = S + 0.6;
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x; ctx.fillStyle = tileCol[i]; ctx.fillRect(ox + x * S, oy + y * S, S1, S1);
@@ -290,19 +316,30 @@ function draw(time, ui) {
   // water shimmer + grass flecks
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x, t = P.tile[i], h = hash2(x, y, 7);
-    if (t >= T_WATER) { const a = Math.sin(time * 1.5 + h * 20 + x * 0.6) * 0.5 + 0.5; if (h < 0.35) { ctx.fillStyle = `rgba(200,230,255,${0.12 * a})`; ctx.fillRect(ox + (x + h * 1.6) * S, oy + (y + 0.3 + h) * S, S * 0.4, S * 0.06); } }
+    if (t === T_ROCK) {
+      ctx.fillStyle = 'rgba(185,165,140,.45)';
+      if (y + 1 < P.H && P.tile[i + P.W] === T_FLOOR) ctx.fillRect(ox + x * S, oy + (y + 0.82) * S, S, S * 0.18);
+      ctx.fillStyle = 'rgba(0,0,0,.25)';
+      if (y > 0 && P.tile[i - P.W] === T_FLOOR) ctx.fillRect(ox + x * S, oy + y * S, S, S * 0.12);
+      if (x > 0 && P.tile[i - 1] === T_FLOOR) ctx.fillRect(ox + x * S, oy + y * S, S * 0.1, S);
+      if (x + 1 < P.W && P.tile[i + 1] === T_FLOOR) ctx.fillRect(ox + (x + 0.9) * S, oy + y * S, S * 0.1, S);
+      if (h < 0.3 && S > 18) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(ox + (x + h * 2) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.25, S * 0.05); }
+    } else if (t === T_FLOOR) { if (h < 0.4 && S > 18) { ctx.fillStyle = 'rgba(40,30,20,.25)'; ctx.beginPath(); ctx.arc(ox + (x + h * 2.2) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.05, 0, 7); ctx.fill(); } }
+    else if (t === T_WATER || t === T_DEEP) { const a = Math.sin(time * 1.5 + h * 20 + x * 0.6) * 0.5 + 0.5; if (h < 0.35) { ctx.fillStyle = `rgba(200,230,255,${0.12 * a})`; ctx.fillRect(ox + (x + h * 1.6) * S, oy + (y + 0.3 + h) * S, S * 0.4, S * 0.06); } }
     else if (t <= T_DRY && h < 0.5 && S > 18) { ctx.fillStyle = h < 0.25 ? 'rgba(160,190,90,.25)' : 'rgba(30,50,20,.22)'; ctx.fillRect(ox + (x + h * 1.7) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.07, S * 0.18); }
   }
   // ore
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x, o = P.ore[i]; if (!o) continue;
     const col = ORE_COL[o], n = P.amt[i] > 600 ? 4 : P.amt[i] > 200 ? 3 : P.amt[i] > 40 ? 2 : 1;
+    if (P.tile[i] === T_ROCK) ctx.globalAlpha = 0.55;
     for (let k = 0; k < n; k++) {
       const rx = ox + (x + 0.15 + hash2(x, y, k * 3 + 1) * 0.7) * S, ry = oy + (y + 0.15 + hash2(x, y, k * 3 + 2) * 0.7) * S, r = S * (0.12 + hash2(x, y, k * 3 + 3) * 0.1);
       ctx.fillStyle = col[0]; ctx.beginPath(); ctx.ellipse(rx, ry + r * 0.25, r, r * 0.8, 0, 0, 7); ctx.fill();
       ctx.fillStyle = col[1]; ctx.beginPath(); ctx.ellipse(rx - r * 0.1, ry, r * 0.85, r * 0.65, 0, 0, 7); ctx.fill();
       ctx.fillStyle = col[2]; ctx.beginPath(); ctx.ellipse(rx - r * 0.35, ry - r * 0.25, r * 0.3, r * 0.2, -0.5, 0, 7); ctx.fill();
     }
+    ctx.globalAlpha = 1;
   }
   // collect visible entities
   const vis = [];
@@ -310,7 +347,7 @@ function draw(time, ui) {
   // power overlay
   if (ui.showPower) {
     ctx.fillStyle = 'rgba(80,170,255,.13)';
-    for (const e of vis) if (e.k === 'pole') ctx.fillRect(ox + (e.x - 2) * S, oy + (e.y - 2) * S, S * 5, S * 5);
+    for (const e of vis) if (e.k === 'pole' || e.k === 'lift') ctx.fillRect(ox + (e.x - 2) * S, oy + (e.y - 2) * S, S * (e.w + 4), S * (e.h + 4));
   }
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
@@ -339,11 +376,13 @@ function draw(time, ui) {
   // wires
   ctx.strokeStyle = 'rgba(40,25,15,.85)'; ctx.lineWidth = Math.max(1, S * 0.04);
   for (const [a, b] of P.wires || []) {
+    if (a.k !== 'pole' || b.k !== 'pole') { const ax = ox + (a.x + a.w / 2) * S, ay = oy + (a.y + 0.2) * S, bx = ox + (b.x + b.w / 2) * S, by = oy + (b.y + 0.2) * S; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke(); continue; }
     for (const o of [-0.3, 0.3]) {
       const ax = ox + (a.x + 0.5 + o) * S, ay = oy + (a.y + 0.17) * S, bx = ox + (b.x + 0.5 + o) * S, by = oy + (b.y + 0.17) * S;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke();
     }
   }
+  if (deep) drawDark(P, vis, ox, oy, S, time);
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {
@@ -422,6 +461,27 @@ function draw(time, ui) {
     ctx.font = '600 15px Barlow, sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(f.text, x + 13, y + 1.5); ctx.fillStyle = '#fff4d6'; ctx.fillText(f.text, x + 12, y);
     ctx.globalAlpha = 1;
   }
+}
+
+let darkCv = null;
+function drawDark(P, vis, ox, oy, S, time) {
+  if (!darkCv) darkCv = document.createElement('canvas');
+  if (darkCv.width !== cv.width || darkCv.height !== cv.height) { darkCv.width = cv.width; darkCv.height = cv.height; }
+  const d = darkCv.getContext('2d');
+  d.setTransform(DPR, 0, 0, DPR, 0, 0); d.globalCompositeOperation = 'source-over';
+  d.clearRect(0, 0, CW, CH); d.fillStyle = 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
+  d.globalCompositeOperation = 'destination-out';
+  const light = (x, y, r, a) => { const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
+  const p = G.player, fl = 1 + Math.sin(time * 9) * 0.02;
+  light(ox + p.x * S, oy + p.y * S, S * 8 * fl, 1);
+  for (const e of vis) {
+    const x = ox + (e.x + e.w / 2) * S, y = oy + (e.y + e.h / 2) * S;
+    if (e.k === 'stairs' && e.up) light(x, y, S * 3.5, 0.8);
+    else if ((e.k === 'furnace' && e.working) || (e.k === 'boiler' && e.load > 0)) light(x, y, S * 4, 0.9);
+    else if (e.k === 'lift' || (e.status === 'working' && BUILD[e.type].elec)) light(x, y, S * 3, 0.75);
+    else if (e.k === 'pole' && e.net >= 0) light(x, y, S * 2.5, 0.5);
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(darkCv, 0, 0); ctx.restore();
 }
 
 function spawnParticles(dt) {

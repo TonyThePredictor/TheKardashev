@@ -14,9 +14,10 @@ const G = {
 };
 
 function newGame(seed) {
-  G.planet = new Planet('home', seed);
+  World.nextId = 1; World.dirty = true; World.nets = new Map();
+  G.layers = makeLayers(seed); G.planet = G.layers[0];
   const W = G.planet.W, H = G.planet.H;
-  G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, face: 2, walk: 0, mining: null };
+  G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, z: 0, face: 2, walk: 0, mining: null };
   G.inv = { ...STARTING_KIT };
   G.queue = []; G.tech = { done: {}, cur: null, prog: {} };
   G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} };
@@ -48,6 +49,7 @@ function accepts(e, item) {
     case 'inserter': return false;
     case 'assembler': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return (item === 'red-science' || item === 'green-science') && (e.inv[item] || 0) < 20;
+    case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
   }
   return false;
 }
@@ -55,7 +57,7 @@ function insert(e, item) {
   if (e.k === 'belt') return beltInsert(e, item, 0.5);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'assembler': case 'lab': invAdd(e.inv, item); return true;
+    case 'chest': case 'assembler': case 'lab': case 'lift': invAdd(e.inv, item); return true;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
@@ -68,6 +70,7 @@ function insert(e, item) {
 function provides(e) {
   switch (e.k) {
     case 'chest': return Object.keys(e.inv);
+    case 'lift': return Object.keys(e.recv);
     case 'furnace': case 'assembler': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
   }
@@ -76,6 +79,7 @@ function provides(e) {
 function takeFrom(e, item) {
   switch (e.k) {
     case 'chest': return invTake(e.inv, item);
+    case 'lift': return invTake(e.recv, item);
     case 'furnace': case 'assembler': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
   }
@@ -95,12 +99,47 @@ function burn(e, joules) {
 
 // ---------- tick ----------
 function tick() {
-  const P = G.planet;
-  if (P.dirty) P.rebuild();
+  if (World.dirty || G.layers.some(L => L.dirty)) rebuildWorld(G.layers);
   G.time += TICK;
-  for (const n of P.nets.values()) n.demand = 0;
-  const sat = e => { if (e.net < 0) return 0; return P.nets.get(e.net).sat; };
-  const want = (e, w) => { if (e.net >= 0) P.nets.get(e.net).demand += w; };
+  const NETS = World.nets;
+  for (const n of NETS.values()) n.demand = 0;
+  const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
+  const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
+  for (const P of G.layers) tickLayer(P, sat, want);
+  // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW
+  for (const n of NETS.values()) n.cap = 0;
+  const boilers = [];
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
+    e.cap = 0;
+    if (!e.water || (!e.fuel && e.energy <= 0)) continue;
+    const per = new Map();
+    for (const en of e.engines) if (en.net >= 0) per.set(en.net, (per.get(en.net) || 0) + BUILD['steam-engine'].out);
+    let left = BUILD.boiler.out; e.split = [];
+    for (const [net, c] of per) { const g = Math.min(c, left); left -= g; NETS.get(net).cap += g; e.split.push([net, g]); e.cap += g; }
+    boilers.push(e);
+  }
+  let total = 0, cap = 0, dem = 0;
+  for (const n of NETS.values()) {
+    n.sat = n.cap <= 0 ? 0 : n.demand <= 0 ? 1 : Math.min(1, n.cap / n.demand);
+    n.load = n.cap > 0 ? Math.min(1, n.demand / n.cap) : 0;
+    total += Math.min(n.demand, n.cap); cap += n.cap; dem += n.demand;
+  }
+  for (const bo of boilers) {
+    let use = 0; for (const [net, g] of bo.split) use += g * NETS.get(net).load;
+    bo.load = bo.cap ? use / bo.cap : 0;
+    if (use > 0) burn(bo, use * TICK);
+    for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
+  }
+  G.power.now = total; G.power.cap = cap; G.power.demand = dem;
+  G.power.smooth += (total - G.power.smooth) * 0.02;
+  if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
+
+  updateCrafting();
+  updatePlayer();
+  if (((G.time * 60) | 0) % 30 === 0) checkGoals();
+}
+
+function tickLayer(P, sat, want) {
 
   // belts, downstream first
   for (const b of P.beltOrder) {
@@ -191,40 +230,26 @@ function tick() {
       case 'inserter': updateInserter(P, e, b, sat, want); break;
       case 'boiler': e.status = !e.water ? 'nowater' : (!e.fuel && e.energy <= 0) ? 'nofuel' : !e.engines.length ? 'noengine' : 'working'; break;
       case 'engine': e.status = !e.boiler ? 'noboiler' : e.net < 0 ? 'nopole' : 'working'; break;
+      case 'lift': {
+        if (!e.down || !e.pair) { e.status = e.up ? 'liftbottom' : ''; break; }
+        const bot = e.pair, busy = stacks(bot.inv) > 0 || stacks(e.inv) > 0;
+        want(e, busy ? b.power : b.power * 0.05); const f = sat(e);
+        if (!f) { e.status = 'nopower'; e.moving = false; break; }
+        e.status = busy ? 'working' : 'waiting'; e.moving = busy;
+        if (!busy) break;
+        e.acc += TICK * b.rate * f;
+        while (e.acc >= 1) {
+          e.acc -= 1;
+          const up = Object.keys(bot.inv)[0], down = Object.keys(e.inv)[0];
+          if (up && stacks(e.recv) < 16) { invTake(bot.inv, up); invAdd(e.recv, up); bump(G.stats, 'lifted'); }
+          if (down && stacks(bot.recv) < 16) { invTake(e.inv, down); invAdd(bot.recv, down); }
+        }
+        e.anim2 = (e.anim2 || 0) + TICK * f;
+        break;
+      }
     }
   }
 
-  // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW
-  for (const n of P.nets.values()) n.cap = 0;
-  const boilers = [];
-  for (const e of P.ents.values()) if (e.k === 'boiler') {
-    e.cap = 0;
-    if (!e.water || (!e.fuel && e.energy <= 0)) continue;
-    const per = new Map();
-    for (const en of e.engines) if (en.net >= 0) per.set(en.net, (per.get(en.net) || 0) + BUILD['steam-engine'].out);
-    let left = BUILD.boiler.out; e.split = [];
-    for (const [net, c] of per) { const g = Math.min(c, left); left -= g; P.nets.get(net).cap += g; e.split.push([net, g]); e.cap += g; }
-    boilers.push(e);
-  }
-  let total = 0, cap = 0, dem = 0;
-  for (const n of P.nets.values()) {
-    n.sat = n.cap <= 0 ? 0 : n.demand <= 0 ? 1 : Math.min(1, n.cap / n.demand);
-    n.load = n.cap > 0 ? Math.min(1, n.demand / n.cap) : 0;
-    total += Math.min(n.demand, n.cap); cap += n.cap; dem += n.demand;
-  }
-  for (const bo of boilers) {
-    let use = 0; for (const [net, g] of bo.split) use += g * P.nets.get(net).load;
-    bo.load = bo.cap ? use / bo.cap : 0;
-    if (use > 0) burn(bo, use * TICK);
-    for (const en of bo.engines) en.load = en.net >= 0 ? P.nets.get(en.net).load : 0;
-  }
-  G.power.now = total; G.power.cap = cap; G.power.demand = dem;
-  G.power.smooth += (total - G.power.smooth) * 0.02;
-  if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
-
-  updateCrafting();
-  updatePlayer();
-  if (((G.time * 60) | 0) % 30 === 0) checkGoals();
 }
 
 function outTarget(P, e) {
@@ -344,13 +369,19 @@ function updatePlayer() {
     const d = Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y);
     if (d > REACH) { p.mining = null; return; }
     const k = P.idx(m.x, m.y), ent = P.entAt(m.x, m.y);
-    const target = ent ? 'ent' : P.feat[k] ? 'feat' : P.ore[k] ? 'ore' : null;
+    const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] ? 'ore' : null;
     if (!target) { p.mining = null; return; }
-    const dur = target === 'ent' ? 0.35 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
+    const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
     m.p += TICK / dur; m.kind = target;
     if (m.p >= 1) {
       m.p = 0;
       if (target === 'ent') { pickUp(ent); p.mining = null; }
+      else if (target === 'rock') {
+        const got = { stone: 2 }; if (P.ore[k]) got[ORE[P.ore[k]]] = 3;
+        P.dig(m.x, m.y);
+        for (const it in got) { invAdd(G.inv, it, got[it]); bump(G.stats.hand, it, got[it]); G.events.push({ type: 'gain', item: it, n: got[it], x: m.x, y: m.y }); }
+        bump(G.stats, 'dug'); G.events.push({ type: 'dig', x: m.x, y: m.y }); p.mining = null;
+      }
       else if (target === 'feat') {
         const rock = P.feat[k] === 2; P.feat[k] = 0;
         const got = rock ? { stone: 20, coal: 4 } : { wood: 4 };
@@ -364,18 +395,37 @@ function updatePlayer() {
     }
   }
 }
+// rock can be dug where it touches open floor (tunnels grow from where you are)
+function canDig(P, x, y) {
+  for (const [dx, dy] of DIRS) { const tx = x + dx, ty = y + dy; if (P.inb(tx, ty) && P.tile[P.idx(tx, ty)] === T_FLOOR) return true; }
+  return false;
+}
+// take the stairs you stand next to; returns true if you moved
+function useStairs() {
+  const p = G.player, P = G.planet;
+  let best = null, bd = 1.3;
+  for (const e of P.ents.values()) if (e.k === 'stairs' && e.pair) { const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y); if (d < bd) { bd = d; best = e; } }
+  if (!best) return false;
+  const to = best.pair;
+  p.z = to.z; p.x = to.x + 0.5; p.y = to.y + 0.5; p.mining = null;
+  G.planet = G.layers[-to.z];
+  G.stats.deepest = Math.max(G.stats.deepest || 0, -to.z);
+  G.events.push({ type: 'layer', z: to.z });
+  return true;
+}
 function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
-    if (!P.inb(tx, ty) || P.tile[P.idx(tx, ty)] >= T_WATER) return false;
-    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'inserter' && e.k !== 'pole') return false;
+    if (!P.inb(tx, ty) || SOLID[P.tile[P.idx(tx, ty)]]) return false;
+    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs') return false;
     if (P.feat[P.idx(tx, ty)]) return false;
   }
   return true;
 }
-function pickUp(e) {
-  const P = G.planet, give = (it, n) => { if (n > 0) invAdd(G.inv, it, n); };
-  give(e.type, 1);
+function pickUp(e, partner) {
+  const P = G.layers[-e.z], give = (it, n) => { if (n > 0) invAdd(G.inv, it, n); };
+  if (!partner) give(e.type, 1);
+  if (e.recv) for (const k in e.recv) give(k, e.recv[k]);
   if (e.fuel) give(e.fuel.item, e.fuel.n);
   if (e.inp) give(e.inp.item, e.inp.n);
   if (e.out) give(e.out.item, e.out.n);
@@ -385,7 +435,9 @@ function pickUp(e) {
   if (e.hold) give(e.hold, 1);
   if (e.k === 'assembler' && e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) give(k, RECIPE[e.recipe].in[k]);
   P.remove(e);
-  G.events.push({ type: 'pickup', item: e.type });
+  if (e.pair && !partner) { e.pair.pair = null; pickUp(e.pair, true); }
+  // anyone standing on the other end of removed stairs is left where they are
+  if (!partner) G.events.push({ type: 'pickup', item: e.type });
 }
 
 // ---------- goals ----------
@@ -401,30 +453,39 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down'];
 function saveGame() {
   try {
-    const P = G.planet, ore = [];
-    // store ore amounts only where they changed from generation
-    const fresh = G._fresh || (G._fresh = new Planet('tmp', G.seed));
-    for (let i = 0; i < P.amt.length; i++) if (P.amt[i] !== fresh.amt[i]) ore.push(i, P.amt[i]);
-    const ents = [...P.ents.values()].map(e => {
-      const o = {}; for (const k of ['type', 'x', 'y', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'items', 'hand', 'phase', 't', 'hold']) if (e[k] !== undefined) o[k] = e[k];
-      return o;
+    const fresh = G._fresh || (G._fresh = makeLayers(G.seed));
+    const layers = G.layers.map((P, d) => {
+      const ore = [], F = fresh[d];
+      for (let i = 0; i < P.amt.length; i++) if (P.amt[i] !== F.amt[i]) ore.push(i, P.amt[i]);
+      return { ore, tiles: [...P.changed].map(k => [k, P.tile[k]]) };
     });
-    const data = { v: 1, seed: G.seed, player: G.player, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goal: G.goal, time: G.time, age: G.age, ore, feat: [...G.changedFeat], ents };
+    const ents = [];
+    for (const P of G.layers) for (const e of P.ents.values()) { const o = {}; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
+    const goalId = GOALS[G.goal] ? GOALS[G.goal].id : 'done';
+    const data = { v: 2, seed: G.seed, player: { ...G.player, mining: null }, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goalId, time: G.time, age: G.age, layers, feat: [...G.changedFeat], ents };
     localStorage.setItem('kardashev-save', JSON.stringify(data));
     return true;
   } catch (err) { return false; }
 }
 function loadGame() {
   let d; try { d = JSON.parse(localStorage.getItem('kardashev-save')); } catch (e) { return false; }
-  if (!d || d.v !== 1) return false;
+  if (!d || (d.v !== 1 && d.v !== 2)) return false;
   newGame(d.seed);
-  const P = G.planet;
-  Object.assign(G.player, d.player); G.player.mining = null;
-  G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.goal = d.goal; G.time = d.time; G.age = d.age || 0;
-  for (let i = 0; i < d.ore.length; i += 2) { P.amt[d.ore[i]] = d.ore[i + 1]; if (d.ore[i + 1] <= 0) P.ore[d.ore[i]] = 0; }
-  for (const k of d.feat) { P.feat[k] = 0; G.changedFeat.add(k); }
-  for (const o of d.ents) { const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, o); }
+  Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0;
+  G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
+  G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
+  const layers = d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers;
+  layers.forEach((L, i) => {
+    const P = G.layers[i];
+    for (const [k, t] of L.tiles) { P.tile[k] = t; P.changed.add(k); }
+    for (let j = 0; j < L.ore.length; j += 2) { P.amt[L.ore[j]] = L.ore[j + 1]; if (L.ore[j + 1] <= 0) P.ore[L.ore[j]] = 0; }
+  });
+  for (const k of d.feat) { G.layers[0].feat[k] = 0; G.changedFeat.add(k); }
+  for (const o of d.ents) { const P = G.layers[-(o.z || 0)]; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, o); e.z = P.z; }
+  linkPairs(G.layers);
+  G.planet = G.layers[-G.player.z];
   return true;
 }

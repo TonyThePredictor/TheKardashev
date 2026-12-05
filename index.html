@@ -96,6 +96,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 #intro dd{margin:0;color:#d8cbb0}
 #intro .acts{display:flex;gap:10px;flex-wrap:wrap}
 #intro small{display:block;margin-top:14px;color:var(--mute);font-size:13px}
+#stairs{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);min-height:48px;padding:10px 22px;font-size:17px}
 #menu{position:fixed;right:12px;bottom:12px;display:flex;gap:6px}
 #menu .btn{padding:6px 10px;min-height:36px;font-size:13px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -111,6 +112,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
   <div class="row"><span>Power in use</span><b id="pnow">0 W</b></div>
   <div class="row"><span>Capacity</span><b id="pcap">0 W</b></div>
   <div class="row"><span>Age progress</span><b id="apct">0%</b></div>
+  <div class="row"><span>Where you are</span><b id="depth">Surface</b></div>
 </div>
 
 <div id="tr" class="card">
@@ -124,6 +126,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 
 <div id="hotbar" class="card"></div>
 <div id="queue"></div>
+<button id="stairs" class="btn primary" hidden></button>
 <div id="toasts"></div>
 <div id="menu"><button class="btn" id="bInv">Craft (E)</button><button class="btn" id="bTech">Research (T)</button><button class="btn" id="bMenu">Menu</button></div>
 
@@ -144,6 +147,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
       <dt>1 to 0</dt><dd>Take a building from the hotbar</dd>
       <dt>R / Q / Esc</dt><dd>Rotate / empty hand or copy the building under the cursor / close</dd>
       <dt>E / T</dt><dd>Crafting and inventory / research</dd>
+      <dt>F</dt><dd>Take the mine stairs you stand next to</dd>
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
     <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button></div>

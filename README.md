@@ -14,14 +14,14 @@ npx http-server -p 8123
 
 ## Controls
 
-WASD walk · hold right mouse to mine or pick up · left mouse to place or open · R rotate · Q empty hand / copy · 1–0 hotbar · E craft · T research · wheel zoom.
+WASD walk · F take mine stairs · hold right mouse to mine or pick up · left mouse to place or open · R rotate · Q empty hand / copy · 1–0 hotbar · E craft · T research · wheel zoom.
 
 ## Code layout
 
 | File | What it holds |
 |---|---|
 | `data.js` | Ages, planets, items, buildings, recipes, research, milestones. New ages add rows here. |
-| `world.js` | `Planet`: terrain and ore generation, entity grid, belt links, power networks. |
+| `world.js` | `Planet` (one layer: the surface or an underground level), digging, stairs/lift pairs, belt links, and power networks across layers. |
 | `sim.js` | 60 tick/s simulation: drills, furnaces, belts, inserters, assemblers, labs, steam power, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites. The later 3D interplanetary view will be a separate renderer. |
 | `ui.js` | HUD, windows, input, sound and the main loop. |
@@ -32,3 +32,4 @@ WASD walk · hold right mouse to mine or pick up · left mouse to place or open 
 - Belts have a single lane.
 - Player inventory is unlimited.
 - Saves live in the browser's localStorage.
+- Three underground layers; rock is dug by hand from open floor; mine lifts carry items and power between layers.

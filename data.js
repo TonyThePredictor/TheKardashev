@@ -61,6 +61,8 @@ const ITEMS = {
   'lab':             { name: 'Lab',                stack: 10,  place: 'lab' },
   'assembler':       { name: 'Assembling machine', stack: 50,  place: 'assembler' },
   'assembler-2':     { name: 'Assembling machine 2', stack: 50, place: 'assembler-2' },
+  'mine-stairs':     { name: 'Mine stairs',        stack: 20,  place: 'mine-stairs' },
+  'mine-lift':       { name: 'Mine lift',          stack: 10,  place: 'mine-lift' },
 };
 
 // Buildings. kind decides behaviour. power: watts drawn when working.
@@ -83,6 +85,9 @@ const BUILD = {
   'lab':             { kind: 'lab',      w: 3, h: 3, elec: true, power: 60e3, speed: 1 },
   'assembler':       { kind: 'assembler',w: 3, h: 3, elec: true, power: 75e3, speed: 0.5 },
   'assembler-2':     { kind: 'assembler',w: 3, h: 3, elec: true, power: 150e3, speed: 0.75 },
+  // link: placed as a pair, this layer and the one below
+  'mine-stairs':     { kind: 'stairs',   w: 1, h: 1, link: true },
+  'mine-lift':       { kind: 'lift',     w: 2, h: 2, link: true, elec: true, power: 40e3, rate: 6 },
 };
 
 // Recipes. by: hand / furnace / assembler. Hand recipes also run in assemblers.
@@ -103,6 +108,8 @@ const RECIPES = [
   { id: 'steam-engine',   out: { 'steam-engine': 1 },   in: { 'iron-gear': 8, 'iron-plate': 15 }, t: 2 },
   { id: 'electric-drill', out: { 'electric-drill': 1 }, in: { 'circuit': 3, 'iron-gear': 5, 'iron-plate': 10 }, t: 2 },
   { id: 'lab',            out: { 'lab': 1 },            in: { 'circuit': 10, 'iron-gear': 10, 'belt': 4 }, t: 2 },
+  { id: 'mine-stairs',    out: { 'mine-stairs': 1 },    in: { 'wood': 6, 'stone': 10 }, t: 1 },
+  { id: 'mine-lift',      out: { 'mine-lift': 1 },      in: { 'wood': 10, 'iron-gear': 10, 'iron-plate': 20, 'circuit': 4 }, t: 2 },
   { id: 'red-science',    out: { 'red-science': 1 },    in: { 'copper-plate': 1, 'iron-gear': 1 }, t: 5 },
   { id: 'assembler',      out: { 'assembler': 1 },      in: { 'circuit': 3, 'iron-gear': 5, 'iron-plate': 9 }, t: 0.5, tech: 'automation' },
   { id: 'fast-belt',      out: { 'fast-belt': 1 },      in: { 'iron-gear': 5, 'belt': 1 }, t: 0.5, tech: 'logistics' },
@@ -141,6 +148,8 @@ const GOALS = [
     check: g => [g.stats.smelted['iron-plate'] || 0, 30], reward: { 'stone-furnace': 2 } },
   { id: 'copper',  name: 'Copper wire',        hint: 'Mine copper and smelt 20 copper plates.',
     check: g => [g.stats.smelted['copper-plate'] || 0, 20], reward: { 'copper-cable': 20 } },
+  { id: 'deep',    name: 'Break ground',       hint: 'Craft mine stairs, place them, stand on them and press F. Dig rock with right mouse.',
+    check: g => [g.stats.deepest || 0, 1], reward: { 'iron-plate': 20 } },
   { id: 'belts',   name: 'Things that move',   hint: 'Place 20 transport belts. Drag to lay a line.',
     check: g => [g.stats.built['belt'] || 0, 20], reward: { 'burner-inserter': 4 } },
   { id: 'steam',   name: 'Steam power',        hint: 'Offshore pump by water, then boiler, then steam engine, then a pole.',
@@ -149,6 +158,8 @@ const GOALS = [
     check: g => [g.tech.done['automation'] ? 1 : 0, 1], reward: { 'red-science': 10 } },
   { id: 'autosci', name: 'Science that makes itself', hint: 'Assembling machines can craft red science.',
     check: g => [g.stats.assembled['red-science'] || 0, 50], reward: { 'assembler': 2 } },
+  { id: 'haul',    name: 'Up the shaft',       hint: 'A powered mine lift carries items between layers. Inserters fill and empty it.',
+    check: g => [g.stats.lifted || 0, 100], reward: { 'electric-drill': 2 } },
   { id: 'green',   name: 'Green light',        hint: 'Research Logistic science and automate it.',
     check: g => [g.stats.assembled['green-science'] || 0, 30], reward: { 'inserter': 10 } },
   { id: 'mw',      name: 'One megawatt',       hint: 'Run 1 MW at once. That is Kardashev 0.00.',
@@ -159,5 +170,5 @@ const GOALS = [
 
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
-const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'chest', 'pole', 'assembler', 'lab',
-  'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'fast-inserter', 'iron-chest', 'assembler-2'];
+const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
+  'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'fast-inserter', 'iron-chest', 'assembler-2'];

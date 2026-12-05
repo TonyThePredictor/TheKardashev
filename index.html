@@ -125,6 +125,48 @@ canvas#world{touch-action:none}
 #menu .btn{padding:6px 10px;min-height:36px;font-size:13px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:700px){#tl{width:190px;padding:8px 10px}#tl .k b{font-size:26px}#tl .row{font-size:12px;margin-top:3px}#menu{top:12px;bottom:auto;flex-direction:column;align-items:stretch}#menu .btn{min-height:40px}#hotbar{left:8px;right:8px;transform:none;bottom:8px}.slot{width:46px;height:46px}#intro dl{font-size:13px}}
+#menu{bottom:84px}
+body.touch #menu{top:12px;bottom:auto;right:324px;display:grid;grid-template-columns:1fr 1fr}
+body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{display:none}body.touch #intro dl.touchkeys{display:grid}
+/* phones and small tablets, portrait and landscape */
+@media (max-width:700px),(max-height:500px){
+  #win{top:8px;left:8px;right:8px;transform:none;width:auto;max-height:calc(100dvh - 16px);z-index:11}
+  #intro{place-items:start center;overflow:auto;padding:10px}
+  #intro .card{padding:18px}
+  #intro h1{font-size:40px}
+  #intro .lede{font-size:15px;margin:6px 0 10px}
+  #hotbar{left:8px;right:8px;transform:none;bottom:8px;padding:5px;gap:4px}
+  #hotbar .slot{width:44px;height:44px}#hotbar .slot img{width:34px;height:34px}
+  #tl{left:8px;top:8px;width:200px;padding:7px 10px}
+  #tl .age{font-size:18px}#tl .k{margin-top:2px}#tl .k b{font-size:24px}
+  #tl .row{display:none}#tl .row.dep,#tl #caveRow .row{display:flex;margin-top:3px;font-size:12px}
+  #tr{display:block;left:8px;right:auto;top:110px;width:200px;padding:6px 10px}
+  #tr #ghint,#tr #grew,#tr #res{display:none}
+  #tr h3{font-size:11px}#tr .g{font-size:16px}#tr .bar{margin-top:4px;height:6px}
+  #menu,body.touch #menu{top:8px;right:8px;bottom:auto;display:grid;grid-template-columns:1fr;gap:5px}
+  #menu .btn{min-height:38px;padding:4px 10px;font-size:13px}
+  #cap{top:auto;bottom:196px;font-size:14px}#cap b{font-size:16px}
+  .toast{font-size:14px}.toast b{font-size:17px}
+  #toasts{top:auto;bottom:196px}
+  body.touch #joy{left:12px;bottom:72px;width:112px;height:112px}
+  body.touch #joy i{width:48px;height:48px;margin:-24px 0 0 -24px}
+  body.touch #tbtns{right:10px;bottom:72px;grid-template-columns:repeat(2,56px);gap:6px}
+  body.touch #tbtns .btn{min-height:46px}
+  body.touch #queue{left:136px;bottom:72px}
+  body.touch #stairs{bottom:192px}
+}
+/* phones held sideways: little height, so the menu goes in two columns */
+@media (max-height:500px){
+  #menu,body.touch #menu{grid-template-columns:1fr 1fr}
+  #spaceInfo{width:min(280px,calc(100vw - 28px));padding:8px 10px;font-size:13px}#spaceInfo b{font-size:19px}#spaceInfo p{margin-top:3px}
+  body.touch #joy{width:96px;height:96px;bottom:66px}
+  body.touch #tbtns{bottom:66px;grid-template-columns:repeat(4,52px)}
+  body.touch #tbtns .btn{min-height:44px}
+  body.touch #queue{bottom:66px;left:118px}
+  body.touch #stairs{bottom:66px;left:auto;right:240px;transform:none}
+  #tr{left:216px;top:8px!important;width:170px}
+  #cap,#toasts{bottom:auto;top:8px}#cap,.toast{max-width:min(440px,calc(100vw - 24px))}
+}
 </style>
 </head>
 <body>
@@ -137,7 +179,7 @@ canvas#world{touch-action:none}
   <div class="row"><span>Power in use</span><b id="pnow">0 W</b></div>
   <div class="row"><span>Capacity</span><b id="pcap">0 W</b></div>
   <div class="row"><span>Age progress</span><b id="apct">0%</b></div>
-  <div class="row"><span>Where you are</span><b id="depth">Surface</b></div>
+  <div class="row dep"><span>Where you are</span><b id="depth">Surface</b></div>
   <div id="caveRow" hidden><div class="row"><span>Cave water</span><b id="wlev">0%</b></div><div class="row"><span>Roof strain</span><b id="strain">0%</b></div></div>
 </div>
 
@@ -157,7 +199,7 @@ canvas#world{touch-action:none}
 <div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
 <div id="toasts"></div>
 <div id="cap" class="card" aria-live="polite"></div>
-<div id="menu"><button class="btn" id="bInv">Craft (E)</button><button class="btn" id="bTech">Research (T)</button><button class="btn" id="bSys">System (M)</button><button class="btn" id="bMenu">Menu</button></div>
+<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn" id="bMenu">Menu</button></div>
 
 <canvas id="space" aria-label="3D view of the home system"></canvas>
 <div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
@@ -172,7 +214,14 @@ canvas#world{touch-action:none}
   <div class="card">
     <h1>The Kardashev</h1>
     <p class="lede">You land alone on Ember with a drill, a furnace and eight iron plates. Build the Steam Age, then climb through industry and computers to a rocket that carries you to another planet. Four other planets hang in the sky; you will reach them in the Space Age.</p>
-    <dl>
+    <dl class="touchkeys">
+      <dt>Stick</dt><dd>Walk</dd>
+      <dt>Tap</dt><dd>Place the item in hand, or open a building</dd>
+      <dt>Press and hold</dt><dd>Mine ore, trees and rocks; on a building, pick it up. On a button: explain it</dd>
+      <dt>Pinch</dt><dd>Zoom</dd>
+      <dt>Controller</dt><dd>Xbox and PlayStation pads work too</dd>
+    </dl>
+    <dl class="keys">
       <dt>W A S D</dt><dd>Walk</dd>
       <dt>Right mouse (hold)</dt><dd>Mine ore, trees and rocks. On a building: pick it up</dd>
       <dt>Left mouse</dt><dd>Place the item in hand (drag for belt lines) or open a building</dd>

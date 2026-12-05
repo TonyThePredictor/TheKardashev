@@ -253,7 +253,7 @@ function renderWin(force) {
     title = 'Inventory and crafting';
     const inv = Object.keys(G.inv).filter(k => G.inv[k] > 0).sort((a, b) => Object.keys(ITEMS).indexOf(a) - Object.keys(ITEMS).indexOf(b));
     html = `<div class="cols"><div><h4>Inventory</h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty. Hold right mouse on resources to gather.</span>'}</div>
-      <h4>Tip</h4><p style="margin:0;font-size:14px;color:#d4c6aa">Click to craft one, right-click for five, shift-click for as many as you can. Missing parts are crafted for you when you have the raw plates.</p></div><div>`;
+      <h4>Tip</h4><p style="margin:0;font-size:14px;color:#d4c6aa">${document.body.classList.contains('touch') ? 'Tap to craft one; press and hold to see what it is.' : 'Click to craft one, right-click for five, shift-click for as many as you can.'} Missing parts are crafted for you when you have the raw plates.</p></div><div>`;
     for (const [g, list] of GROUPS) {
       html += `<h4>${g}</h4><div class="grid">`;
       for (const id of list) {
@@ -446,6 +446,8 @@ function worldTip() {
 
 // ---------- HUD ----------
 function renderHUD() {
+  // on phones the milestone card sits under the age card
+  if (matchMedia('(max-width:700px)').matches && !matchMedia('(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
   const k = kIndex(G.power.smooth);
   $('ageName').textContent = AGES[G.age].name;
   $('depth').textContent = (G.worlds.length > 1 ? PLANET[G.player.w].name + ' · ' : '') + (G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS);

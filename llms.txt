@@ -1,0 +1,25 @@
+# The Kardashev
+
+> A browser factory game: one engineer builds industry on the planet Ember, from the Steam Age toward the stars. 2D top-down, with three underground layers, flooding mines and cave-ins.
+
+## Playing as an AI agent
+
+This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `document.modelContext`) and these tools appear:
+
+- `kardashev_state`: position, depth, inventory, milestone, research, power, cave water and strain. Call first.
+- `kardashev_look`: text map around the engineer, with legend and buildings in view.
+- `kardashev_inspect`: one tile in detail.
+- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction.
+- `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
+
+Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await KARDASHEV.api.look(12)`).
+
+## Tips
+
+- Hand-mine ore, trees and boulders; a burner drill pointed at a stone furnace smelts on its own. Both burn coal or wood.
+- Mine stairs lead underground. Rock is dug where it touches open floor. Keep halls 4 tiles wide or add timber props, and drain water with Newcomen pumps, or the roof caves in and opens a sinkhole on the surface.
+- Steam power: offshore pump at water, touching a boiler, touching steam engines, with a wooden pole beside them.
+
+## Source
+
+https://github.com/TonyThePredictor/TheKardashev

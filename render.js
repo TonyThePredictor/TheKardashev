@@ -8,7 +8,7 @@ const cv = document.getElementById('world');
 const ctx = cv.getContext('2d');
 const cam = { x: 0, y: 0, zoom: 1.15 };
 let CW = 0, CH = 0, DPR = 1;
-const parts = [], floats = [];
+const parts = [], floats = [], falls = [];
 
 function resize() {
   DPR = Math.min(2, window.devicePixelRatio || 1);
@@ -46,6 +46,11 @@ function drawItem(g, item, x, y, s) {
       g.fillStyle = m; g.beginPath(); g.ellipse(ox - 1, oy, r * 0.88, r * 0.7, 0, 0, 7); g.fill();
       g.fillStyle = l; g.beginPath(); g.ellipse(ox - r * 0.3, oy - r * 0.3, r * 0.3, r * 0.2, -0.5, 0, 7); g.fill();
     }
+  } else if (item === 'landfill') {
+    g.fillStyle = '#4e3b28'; g.beginPath(); g.ellipse(0, 10, 26, 13, 0, 0, 7); g.fill();
+    g.fillStyle = '#7a5d3c'; g.beginPath(); g.moveTo(-24, 10); g.quadraticCurveTo(0, -30, 24, 10); g.closePath(); g.fill();
+    g.fillStyle = '#9c7b52'; g.beginPath(); g.ellipse(-6, -6, 8, 4, -0.4, 0, 7); g.fill();
+    g.fillStyle = '#5e8a3a'; g.fillRect(-4, -14, 3, 7); g.fillRect(2, -16, 3, 8);
   } else if (item.endsWith('-plate') || item === 'stone-brick') {
     const col = { 'iron-plate': ['#7c8894', '#c5cfd8'], 'copper-plate': ['#9a5530', '#f0a46c'], 'steel-plate': ['#4d5966', '#a7b6c6'], 'stone-brick': ['#7c3f2a', '#c27455'] }[item];
     for (const o of [8, -4]) {
@@ -216,6 +221,25 @@ function drawEntity(c, e, px, py, S, time) {
       c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.08; c.beginPath(); c.arc(cx, cy, S * 1.0, 0, 7); c.stroke();
       break;
     }
+    case 'prop': {
+      c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.arc(cx + S * 0.08, cy + S * 0.1, S * 0.3, 0, 7); c.fill();
+      c.fillStyle = '#5a3d22'; c.fillRect(cx - S * 0.36, cy - S * 0.1, S * 0.72, S * 0.2);
+      c.fillStyle = '#8a6038'; c.beginPath(); c.arc(cx, cy, S * 0.2, 0, 7); c.fill();
+      c.strokeStyle = '#5a3d22'; c.lineWidth = S * 0.03; c.beginPath(); c.arc(cx, cy, S * 0.12, 0, 7); c.stroke();
+      break;
+    }
+    case 'mpump': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#8f5a3d', '#5a3424'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.12); c.fill();
+      c.strokeStyle = 'rgba(40,20,10,.4)'; c.lineWidth = S * 0.04; for (let j = 1; j < 4; j++) { c.beginPath(); c.moveTo(px + S * 0.12, py + S * 0.45 * j); c.lineTo(px + w - S * 0.12, py + S * 0.45 * j); c.stroke(); }
+      c.fillStyle = '#2a201b'; c.beginPath(); c.arc(px + w - S * 0.55, py + S * 0.55, S * 0.28, 0, 7); c.fill(); // cylinder
+      c.fillStyle = '#3d86b8'; c.beginPath(); c.arc(px + S * 0.5, py + h - S * 0.5, S * 0.22, 0, 7); c.fill(); // pump well
+      // rocking beam
+      const a = e.working ? Math.sin(t * 3) * 0.35 : 0.2;
+      c.save(); c.translate(cx, cy); c.rotate(-0.78 + a); c.fillStyle = '#6b4626'; c.fillRect(-S * 0.95, -S * 0.11, S * 1.9, S * 0.22); c.fillStyle = '#c9973f'; c.beginPath(); c.arc(0, 0, S * 0.13, 0, 7); c.fill(); c.restore();
+      if (e.working) glow(c, px + w - S * 0.55, py + h - S * 0.45, S * 0.35, 0.7);
+      break;
+    }
     case 'stairs': {
       if (e.up) {
         c.fillStyle = '#2b231d'; c.fillRect(px + S * 0.05, py + S * 0.05, w - S * 0.1, h - S * 0.1);
@@ -324,6 +348,10 @@ function draw(time, ui) {
       if (x > 0 && P.tile[i - 1] === T_FLOOR) ctx.fillRect(ox + x * S, oy + y * S, S * 0.1, S);
       if (x + 1 < P.W && P.tile[i + 1] === T_FLOOR) ctx.fillRect(ox + (x + 0.9) * S, oy + y * S, S * 0.1, S);
       if (h < 0.3 && S > 18) { ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(ox + (x + h * 2) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.25, S * 0.05); }
+    } else if (t === T_PIT) {
+      for (let k = 0; k < 3; k++) { const hx = hash2(x, y, k + 40), hy = hash2(x, y, k + 50); ctx.fillStyle = k ? 'rgba(80,64,50,.8)' : 'rgba(10,8,6,.6)'; ctx.beginPath(); ctx.arc(ox + (x + hx) * S, oy + (y + hy) * S, S * (0.08 + hx * 0.1), 0, 7); ctx.fill(); }
+      ctx.fillStyle = 'rgba(120,95,70,.5)';
+      if (y > 0 && P.tile[i - P.W] !== T_PIT) ctx.fillRect(ox + x * S, oy + y * S, S, S * 0.14);
     } else if (t === T_FLOOR) { if (h < 0.4 && S > 18) { ctx.fillStyle = 'rgba(40,30,20,.25)'; ctx.beginPath(); ctx.arc(ox + (x + h * 2.2) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.05, 0, 7); ctx.fill(); } }
     else if (t === T_WATER || t === T_DEEP) { const a = Math.sin(time * 1.5 + h * 20 + x * 0.6) * 0.5 + 0.5; if (h < 0.35) { ctx.fillStyle = `rgba(200,230,255,${0.12 * a})`; ctx.fillRect(ox + (x + h * 1.6) * S, oy + (y + 0.3 + h) * S, S * 0.4, S * 0.06); } }
     else if (t <= T_DRY && h < 0.5 && S > 18) { ctx.fillStyle = h < 0.25 ? 'rgba(160,190,90,.25)' : 'rgba(30,50,20,.22)'; ctx.fillRect(ox + (x + h * 1.7) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.07, S * 0.18); }
@@ -353,7 +381,20 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
   for (const e of vis) if (e.k !== 'belt') drawEntity(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
+  // buildings falling into a cave-in
+  for (const f of falls) {
+    const e = f.e, k = Math.min(1, f.t / 1.2), sc = 1 - k * 0.7, w = e.w * S, h = e.h * S, cx = ox + (e.x + e.w / 2) * S, cy = oy + (e.y + e.h / 2) * S + k * k * S;
+    ctx.save(); ctx.globalAlpha = 1 - k; ctx.translate(cx, cy); ctx.rotate(k * 0.6); ctx.scale(sc, sc);
+    drawEntity(ctx, { ...e, icon: true }, -w / 2, -h / 2, S, time); ctx.restore();
+  }
   drawPlayer(ctx, G.player, S, time);
+  // standing water in caves
+  if (deep) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * P.W + x, c = P.comp[i]; if (c < 0) continue;
+    const lv = P.comps[c].level; if (lv < 0.02) continue;
+    ctx.fillStyle = `rgba(40,95,140,${(0.12 + lv * 0.55).toFixed(3)})`; ctx.fillRect(ox + x * S, oy + y * S, S + 0.6, S + 0.6);
+    const hh = hash2(x, y, 7); if (hh < 0.3) { ctx.fillStyle = `rgba(200,230,255,${0.12 * lv * (Math.sin(time * 2 + hh * 30) * 0.5 + 0.5)})`; ctx.fillRect(ox + (x + hh * 2) * S, oy + (y + 0.4) * S, S * 0.4, S * 0.05); }
+  }
   for (const e of vis) if (e.k === 'inserter') drawInserterArm(ctx, e, ox + e.x * S, oy + e.y * S, S);
   // trees and rocks over everything flat
   for (let y = y0; y <= y1 + 1 && y < P.H; y++) for (let x = x0; x <= x1; x++) {
@@ -389,7 +430,7 @@ function draw(time, ui) {
     const st = e.status; let sym = null;
     if (st === 'nofuel' && (e.k !== 'inserter' || e.phase)) sym = ['#e8772e', 'fuel'];
     else if (st === 'nopower' && e.k !== 'inserter') sym = ['#e8c22e', 'power'];
-    else if (st === 'nowater') sym = ['#3d9be0', 'water'];
+    else if (st === 'nowater' || st === 'flooded') sym = ['#3d9be0', 'water'];
     else if ((st === 'blocked' || st === 'notarget' || st === 'depleted') && e.k === 'drill') sym = ['#e8573c', 'x'];
     else if (st === 'norecipe' || st === 'noresearch') sym = ['#bbb', '?'];
     if (!sym || !blink) continue;
@@ -409,7 +450,10 @@ function draw(time, ui) {
   if (ui.hover) {
     const h = ui.hover;
     if (ui.ghost) {
-      const gh = ui.ghost, [w, hh] = P.dims(gh.type, gh.dir), gx = ox + gh.x * S, gy = oy + gh.y * S;
+      const gh = ui.ghost;
+      if (gh.tile) { ctx.fillStyle = gh.ok ? 'rgba(120,90,60,.75)' : 'rgba(240,70,60,.3)'; ctx.fillRect(ox + gh.x * S, oy + gh.y * S, S, S); }
+      else {
+      const [w, hh] = P.dims(gh.type, gh.dir), gx = ox + gh.x * S, gy = oy + gh.y * S;
       ctx.globalAlpha = 0.6;
       const fake = { type: gh.type, k: BUILD[gh.type].kind, w, h: hh, dir: BUILD[gh.type].rot ? gh.dir : 0, anim: 0, items: [], inFrom: -1, phase: 0, t: 0, load: 0 };
       drawEntity(ctx, fake, gx, gy, S, time); if (fake.k === 'inserter') drawInserterArm(ctx, fake, gx, gy, S);
@@ -431,6 +475,7 @@ function draw(time, ui) {
         ctx.strokeStyle = 'rgba(120,200,255,.6)'; ctx.lineWidth = 2;
         for (const e of vis) if (e.k === 'pole' && Math.hypot(e.x - gh.x, e.y - gh.y) <= 7.5) { ctx.beginPath(); ctx.moveTo(gx + S / 2, gy + S / 2); ctx.lineTo(ox + (e.x + .5) * S, oy + (e.y + .5) * S); ctx.stroke(); }
         ctx.fillStyle = 'rgba(80,170,255,.15)'; ctx.fillRect(gx - 2 * S, gy - 2 * S, 5 * S, 5 * S);
+      }
       }
     } else {
       const e = P.entAt(h.x, h.y), bx = e ? e.x : h.x, by = e ? e.y : h.y, bw = e ? e.w : 1, bh = e ? e.h : 1;

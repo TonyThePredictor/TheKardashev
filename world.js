@@ -35,6 +35,8 @@ class Planet {
     this.feat = new Uint8Array(N);   // 1 = tree, 2 = rock
     this.shade = new Float32Array(N); // per-tile colour jitter
     this.grid = new Int32Array(N);   // entity id + 1, 0 = empty
+    this.wl = new Float32Array(N);   // underground water level per tile, 0..1
+    this.comp = new Int32Array(N).fill(-1); this.comps = [];
     this.ents = new Map();
     this.dirty = true;               // links need a rebuild
     if (z === 0) this.generate(); else this.generateDeep();
@@ -162,6 +164,7 @@ class Planet {
   // Rebuild derived links: belt chains, power networks, boiler/engine groups.
   rebuild() {
     this.dirty = false;
+    if (this.z < 0) this.rebuildCaves();
     const belts = [], ents = [...this.ents.values()];
     for (const e of ents) if (e.k === 'belt') belts.push(e);
     // belts: who feeds whom, and curve shape
@@ -197,6 +200,42 @@ class Planet {
     }
   }
 }
+
+// Underground: open floor splits into connected caves. Each cave floods and
+// strains as one body of water and rock.
+Planet.prototype.rebuildCaves = function () {
+  const { W, H } = this, N = W * H, old = this.comp, oldC = this.comps;
+  for (let i = 0; i < N; i++) if (old[i] >= 0) this.wl[i] = oldC[old[i]].level;
+  const comp = new Int32Array(N).fill(-1), comps = [];
+  const props = new Uint8Array(N);
+  for (const e of this.ents.values()) if (e.k === 'prop') props[this.idx(e.x, e.y)] = 1;
+  const q = new Int32Array(N);
+  for (let s = 0; s < N; s++) {
+    if (this.tile[s] !== T_FLOOR || comp[s] >= 0) continue;
+    const id = comps.length, c = { id, tiles: [], level: 0, strain: 0, active: false, unsup: [], unsupDug: 0, warned: false, wet: false };
+    let h = 0, t = 0; q[t++] = s; comp[s] = id;
+    while (h < t) {
+      const i = q[h++]; c.tiles.push(i);
+      const x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const k = ny * W + nx; if (this.tile[k] === T_FLOOR && comp[k] < 0) { comp[k] = id; q[t++] = k; } }
+    }
+    let wsum = 0;
+    for (const i of c.tiles) {
+      wsum += this.wl[i];
+      if (this.changed.has(i) || this.grid[i]) c.active = true;
+      if (old[i] >= 0 && oldC[old[i]]) { const o = oldC[old[i]]; c.strain = Math.max(c.strain, o.strain); c.warned = c.warned || o.warned; c.wet = c.wet || o.wet; }
+      // supported if rock or a timber prop is within two tiles
+      const x = i % W, y = (i / W) | 0; let sup = false;
+      for (let dy = -2; dy <= 2 && !sup; dy++) for (let dx = -2; dx <= 2; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) { sup = true; break; } const k = ny * W + nx; if (this.tile[k] === T_ROCK || props[k]) { sup = true; break; } }
+      if (!sup) { c.unsup.push(i); if (this.changed.has(i)) c.unsupDug++; }
+    }
+    c.level = wsum / c.tiles.length;
+    comps.push(c);
+  }
+  this.comp = comp; this.comps = comps;
+};
+Planet.prototype.caveAt = function (x, y) { if (!this.inb(x, y)) return null; const c = this.comp[this.idx(x, y)]; return c >= 0 ? this.comps[c] : null; };
+Planet.prototype.floodAt = function (e) { const c = this.caveAt(e.x + (e.w >> 1), e.y + (e.h >> 1)); return c ? c.level : 0; };
 
 // ---------- the world: surface plus layers below, and power networks across them ----------
 const World = { nextId: 1, dirty: true };

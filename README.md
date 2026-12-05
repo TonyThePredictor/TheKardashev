@@ -33,3 +33,4 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 - Player inventory is unlimited.
 - Saves live in the browser's localStorage.
 - Three underground layers; rock is dug by hand from open floor; mine lifts carry items and power between layers.
+- Caves seep water (faster deeper down). Coal-fired Newcomen pumps drain them. Flooded caves, and wide halls without timber props within 2 tiles, build roof strain until they cave in. A cave-in collapses every layer above and opens a sinkhole on the surface that swallows buildings. Landfill fills sinkholes and water.

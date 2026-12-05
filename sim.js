@@ -105,7 +105,7 @@ function tick() {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) tickLayer(P, sat, want);
+  for (const P of G.layers) { tickLayer(P, sat, want); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW
   for (const n of NETS.values()) n.cap = 0;
   const boilers = [];
@@ -159,7 +159,16 @@ function tickLayer(P, sat, want) {
   for (const e of P.ents.values()) {
     const b = BUILD[e.type];
     e.anim += TICK;
+    if (P.z < 0 && !NO_FLOOD[e.k] && P.floodAt(e) > 0.4) { e.status = 'flooded'; e.working = false; continue; }
     switch (e.k) {
+      case 'mpump': {
+        const c = P.caveAt(e.x, e.y); e.working = false;
+        if (!c || c.level <= 0.005) { e.status = 'dry'; break; }
+        const f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; }
+        e.status = 'working'; e.working = true;
+        c.level = Math.max(0, c.level - b.drain * TICK * f / c.tiles.length);
+        break;
+      }
       case 'drill': {
         e.status = 'working';
         if (e.hold) { const t = outTarget(P, e); if (t && insert(t, e.hold)) e.hold = null; else { e.status = t ? 'blocked' : 'notarget'; break; } }
@@ -251,6 +260,69 @@ function tickLayer(P, sat, want) {
   }
 
 }
+
+const NO_FLOOD = { mpump: 1, prop: 1, stairs: 1, lift: 1, pole: 1 };
+const SEEP = [0, 0.0006, 0.0015, 0.003]; // water level per second, by depth
+const STRAIN_MAX = 100;
+
+// flooding and cave-ins
+function tickCaves(P) {
+  const d = -P.z;
+  for (const c of P.comps) {
+    if (!c.active) continue;
+    c.level = Math.min(1, c.level + SEEP[d] * TICK);
+    if (c.level > 0.15 && !c.wet) { c.wet = true; G.events.push({ type: 'wet', z: P.z }); }
+    // strain: dug-out halls with no support creak; floodwater softens everything
+    const u = c.unsup.length;
+    let rate = c.unsupDug * 0.004 + u * 0.25 * c.level * c.level + c.tiles.length * 0.02 * Math.max(0, c.level - 0.5);
+    if (rate < 0.001 && c.strain > 0) rate = -1;
+    c.strain = Math.max(0, c.strain + rate * TICK);
+    if (c.strain > STRAIN_MAX * 0.6 && !c.warned) { c.warned = true; G.events.push({ type: 'creak', z: P.z }); }
+    if (c.strain < STRAIN_MAX * 0.4) c.warned = false;
+    if (c.strain >= STRAIN_MAX) {
+      const pool = c.unsup.length ? c.unsup : c.tiles, i = pool[(Math.random() * pool.length) | 0];
+      collapse(P, i % P.W, (i / P.W) | 0, 2.5 + c.level * 1.5);
+      c.strain = 0; c.warned = false;
+      return; // caves are rebuilt; carry on next tick
+    }
+  }
+}
+// a cave-in: the roof falls here and in every layer above, up to a sinkhole on the surface
+function collapse(P0, cx, cy, r) {
+  const lost = []; let layers = 0;
+  for (let z = P0.z; z <= 0; z++) {
+    const P = G.layers[-z]; layers++;
+    const gone = new Set();
+    for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+      if (!P.inb(x, y) || Math.hypot(x - cx, y - cy) > r + hash2(x, y, z) * 0.8 - 0.4) continue;
+      const k = P.idx(x, y), e = P.entAt(x, y);
+      if (e) gone.add(e);
+      if (z < 0) { if (P.tile[k] === T_FLOOR) { P.tile[k] = T_ROCK; P.wl[k] = 0; P.changed.add(k); } }
+      else if (P.tile[k] !== T_WATER && P.tile[k] !== T_DEEP) { P.tile[k] = T_PIT; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k); G.changedFeat.add(k); }
+      if (P.col) P.col[k] = tileColor(P, k);
+      if (Math.random() < 0.5) G.events.push({ type: 'dust', z, x: x + Math.random(), y: y + Math.random() });
+    }
+    for (const e of gone) {
+      if (!P.ents.has(e.id)) continue;
+      lost.push(e.type); G.events.push({ type: 'fall', z, e: { ...e } });
+      if (ui_winEnt() === e) G.events.push({ type: 'closewin' });
+      P.remove(e);
+      if (e.pair && G.layers[-e.pair.z].ents.has(e.pair.id)) { e.pair.pair = null; G.layers[-e.pair.z].remove(e.pair); lost.push(e.pair.type); }
+    }
+    P.dirty = true;
+  }
+  // get the engineer out of the rubble
+  const p = G.player, P = G.planet;
+  if (!walkable(P, p.x, p.y)) {
+    let best = null;
+    for (let rad = 1; rad < 30 && !best; rad++) for (let a = 0; a < 24 && !best; a++) { const x = p.x + Math.cos(a / 24 * 6.283) * rad, y = p.y + Math.sin(a / 24 * 6.283) * rad; if (walkable(P, x, y)) best = [x, y]; }
+    if (best) { p.x = best[0]; p.y = best[1]; }
+    else { const S = G.layers[0]; p.z = 0; G.planet = S; p.x = S.W / 2 + 0.5; p.y = S.H / 2 + 0.5; G.events.push({ type: 'layer', z: 0 }); }
+  }
+  bump(G.stats, 'caveins');
+  G.events.push({ type: 'cavein', z: P0.z, x: cx, y: cy, lost: lost.length });
+}
+let ui_winEnt = () => null;
 
 function outTarget(P, e) {
   const [dx, dy] = DIRS[e.dir];
@@ -356,7 +428,8 @@ function updatePlayer() {
   let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0);
   let my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
   if (mx || my) {
-    const l = Math.hypot(mx, my), sp = 8.9 * TICK;
+    const wet = P.z < 0 ? (P.caveAt(Math.floor(p.x), Math.floor(p.y)) || { level: 0 }).level : 0;
+    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet);
     const nx = p.x + mx / l * sp, ny = p.y + my / l * sp;
     const stuck = !walkable(P, p.x, p.y); // e.g. an old save with a building on the player: let them walk out
     if (stuck || walkable(P, nx, p.y)) p.x = nx;
@@ -417,7 +490,7 @@ function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
     if (!P.inb(tx, ty) || SOLID[P.tile[P.idx(tx, ty)]]) return false;
-    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs') return false;
+    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
     if (P.feat[P.idx(tx, ty)]) return false;
   }
   return true;
@@ -460,7 +533,8 @@ function saveGame() {
     const layers = G.layers.map((P, d) => {
       const ore = [], F = fresh[d];
       for (let i = 0; i < P.amt.length; i++) if (P.amt[i] !== F.amt[i]) ore.push(i, P.amt[i]);
-      return { ore, tiles: [...P.changed].map(k => [k, P.tile[k]]) };
+      const water = []; for (const c of P.comps || []) if (c.active && (c.level > 0 || c.strain > 0)) water.push([c.tiles[0], +c.level.toFixed(4), +c.strain.toFixed(2)]);
+      return { ore, tiles: [...P.changed].map(k => [k, P.tile[k]]), water };
     });
     const ents = [];
     for (const P of G.layers) for (const e of P.ents.values()) { const o = {}; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
@@ -486,6 +560,8 @@ function loadGame() {
   for (const k of d.feat) { G.layers[0].feat[k] = 0; G.changedFeat.add(k); }
   for (const o of d.ents) { const P = G.layers[-(o.z || 0)]; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, o); e.z = P.z; }
   linkPairs(G.layers);
+  rebuildWorld(G.layers);
+  layers.forEach((L, i) => { const P = G.layers[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
   G.planet = G.layers[-G.player.z];
   return true;
 }

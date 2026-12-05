@@ -17,6 +17,7 @@ function sfx(kind) {
   try {
     if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
     const t = AC.currentTime, notes = { place: [[180, .06, 'square', .05]], pick: [[420, .05, 'triangle', .06]], mine: [[300 + Math.random() * 80, .03, 'triangle', .035]], craft: [[660, .05, 'sine', .05]],
+      creak: [[70, .5, 'sawtooth', .03], [55, .7, 'sawtooth', .025, .3]], cavein: [[45, 1.2, 'sawtooth', .09], [38, 1.4, 'square', .05, .1], [90, .3, 'triangle', .06, .05]],
       goal: [[523, .12, 'triangle', .07], [659, .12, 'triangle', .07, .1], [784, .25, 'triangle', .07, .2]], research: [[392, .1, 'sine', .07], [523, .1, 'sine', .07, .09], [659, .1, 'sine', .07, .18], [1046, .35, 'sine', .06, .27]], deny: [[110, .08, 'sawtooth', .04]] }[kind] || [];
     for (const [f, d, type, v, delay = 0] of notes) {
       const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f;
@@ -43,13 +44,17 @@ function updateHover() {
   if (!G.planet) return;
   const t = tileAt(ui.mouse.x, ui.mouse.y);
   ui.hover = { ...t, inReach: inReach(t.x, t.y) };
-  if (ui.cursor) {
+  if (ui.cursor && ITEMS[ui.cursor].tile) {
+    const P = G.planet, k = P.inb(t.x, t.y) ? P.tile[P.idx(t.x, t.y)] : -1;
+    ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
+  } else if (ui.cursor) {
     const g = ghostPos(t);
     const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
     ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
-  ui.showPower = !!(ui.cursor && (ui.cursor === 'pole' || BUILD[ui.cursor].elec || BUILD[ui.cursor].kind === 'engine'));
+  const B = ui.cursor && BUILD[ui.cursor];
+  ui.showPower = !!(B && (ui.cursor === 'pole' || B.elec || B.kind === 'engine' || B.kind === 'lift'));
 }
 
 // ---------- placing ----------
@@ -57,6 +62,10 @@ function tryPlace(dragDir) {
   updateHover();
   const g = ui.ghost; if (!g) return false;
   if (!g.ok) return false;
+  if (g.tile) { // landfill: fill a sinkhole or water with earth
+    const P = G.planet, k = P.idx(g.x, g.y); P.tile[k] = T_GRASS; P.changed.add(k); if (P.col) P.col[k] = tileColor(P, k); P.dirty = true;
+    invTake(G.inv, g.type); sfx('place'); return { k: 'tile' };
+  }
   const P = G.planet, e = BUILD[g.type].link ? P.placeLinked(g.type, g.x, g.y, g.dir) : P.place(g.type, g.x, g.y, g.dir);
   invTake(G.inv, g.type); bump(G.stats.built, g.type);
   if (!G.inv[g.type]) { const r = RECIPES.find(r => r.out[g.type] && recipeUnlocked(r)); if (!r || !maxCraftable(r.id)) { /* keep cursor so the ghost shows what is missing */ } }
@@ -77,7 +86,7 @@ cv.addEventListener('mousemove', e => {
       const dx = Math.sign(t.x - ui.drag.x), dy = Math.sign(t.y - ui.drag.y);
       // lay lines: follow the main axis of the drag
       const nx = ui.drag.x + (Math.abs(t.x - ui.drag.x) >= Math.abs(t.y - ui.drag.y) ? dx : 0), ny = ui.drag.y + (Math.abs(t.x - ui.drag.x) >= Math.abs(t.y - ui.drag.y) ? 0 : dy);
-      const isBelt = BUILD[ui.cursor].kind === 'belt';
+      const isBelt = BUILD[ui.cursor] && BUILD[ui.cursor].kind === 'belt';
       if (isBelt) {
         const d = DIRS.findIndex(([a, b]) => a === nx - ui.drag.x && b === ny - ui.drag.y);
         if (d >= 0) { ui.dir = d; if (ui.drag.e && ui.drag.e.k === 'belt' && ui.drag.e.dir !== d && G.planet.ents.has(ui.drag.e.id)) { ui.drag.e.dir = d; G.planet.dirty = true; } }
@@ -102,7 +111,7 @@ cv.addEventListener('mousedown', e => {
       ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
     } else {
       const ent = G.planet.entAt(t.x, t.y);
-      if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift'].includes(ent.k)) openEntity(ent);
+      if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump'].includes(ent.k)) openEntity(ent);
     }
   } else if (e.button === 2) {
     ui.mouse.r = true;
@@ -131,7 +140,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
 
-function setCursor(it) { ui.cursor = it; if (it && !BUILD[it].rot) ui.dir = 0; updateHover(); renderHotbar(); }
+function setCursor(it) { ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
 
 // ---------- hotbar ----------
 function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
@@ -216,7 +225,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: place an offshore pump touching it', 'bad'], noengine: ['Place steam engines touching it', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -224,12 +233,13 @@ function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
   let h = `<div class="stat ${stCls}">${esc(stTxt)}</div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
-  if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'inserter' && b.burner) {
+  if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
     if (b.burner) h += slot(e.fuel && e.fuel.item, e.fuel && e.fuel.n, 'fuel', 'Fuel');
     if (e.k === 'furnace') h += slot(e.inp && e.inp.item, e.inp && e.inp.n, 'inp', 'Input') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result');
     if (e.k === 'drill') { let left = 0, tl = []; const P = G.planet; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k]) { left += P.amt[k]; tl.push(ORE[P.ore[k]]); } }
       h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Ore under drill: <b style="color:var(--ink)">${Math.round(left).toLocaleString()}</b><span>${[...new Set(tl)].map(it => esc(name(it))).join(', ') || 'none'}</span><span>Speed ${b.speed}/s</span></div>`; }
+    if (e.k === 'mpump') { const c = G.layers[-e.z].caveAt(e.x, e.y); h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Cave water: <b style="color:var(--ink)">${c ? Math.round(c.level * 100) : 0}%</b><span>Cave size ${c ? c.tiles.length : 0} tiles</span><span>Drains up to ${BUILD['newcomen-pump'].drain} tiles of water a second while it burns coal or wood</span></div>`; }
     if (e.k === 'boiler') h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Water: <b style="color:var(--ink)">${e.water ? 'yes' : 'no'}</b><span>Engines attached: ${e.engines ? e.engines.length : 0} (best is 2)</span><span>Output ${fmtW((e.cap || 0) * (e.load || 0))} of ${fmtW(e.cap || 0)}</span></div>`;
     h += `</div>${prog}`;
   }
@@ -257,7 +267,7 @@ function entityHTML(e) {
   if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps water to any boiler that touches it.</p>`;
   // insertable items from the player
   const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || (e.k === 'assembler' && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && it.endsWith('science'))));
-  if (ins.length && !['pole', 'engine', 'pump'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
+  if (ins.length && !['pole', 'engine', 'pump', 'stairs'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
 function putInto(e, it) {
@@ -321,6 +331,8 @@ function worldTip() {
   if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
   else if (P.feat[k]) h = `<b>${P.feat[k] === 1 ? 'Tree' : 'Rock'}</b><div style="color:var(--mute)">Hold right mouse: ${P.feat[k] === 1 ? '4 wood' : '20 stone, 4 coal'}</div>`;
   else if (P.ore[k]) h = `<b>${esc(name(ORE[P.ore[k]]))}</b><div>${Math.round(P.amt[k]).toLocaleString()} left on this tile</div>`;
+  else if (P.tile[k] === T_PIT) h = `<b>Sinkhole</b><div style="color:var(--mute)">A cave-in below opened it. Fill it with landfill (20 stone).</div>`;
+  else if (P.tile[k] === T_FLOOR && P.z < 0) { const c = P.caveAt(x, y); h = c ? `<b>Cave floor</b><div>Water ${Math.round(c.level * 100)}% · strain ${Math.round(c.strain / STRAIN_MAX * 100)}%</div><div style="color:var(--mute)">${c.unsup.length ? c.unsup.length + ' tiles have no support within 2: add timber props' : 'Well supported'}</div>` : ''; }
   else if (P.tile[k] === T_ROCK) h = `<b>Rock${P.ore[k] ? ' with ' + esc(name(ORE[P.ore[k]])) : ''}</b><div style="color:var(--mute)">${canDig(P, x, y) ? 'Hold right mouse to dig: 2 stone' + (P.ore[k] ? ' and 3 ore, leaving the rest for drills' : '') : 'Dig toward it from open floor'}</div>`;
   else if (P.tile[k] === T_WATER || P.tile[k] === T_DEEP) h = `<b>Water</b><div style="color:var(--mute)">Place an offshore pump at the shore</div>`;
   if (!h) { tip.style.display = 'none'; worldTipKey = ''; return; }
@@ -333,6 +345,9 @@ function renderHUD() {
   const k = kIndex(G.power.smooth);
   $('ageName').textContent = AGES[G.age].name;
   $('depth').textContent = G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS;
+  const cave = G.player.z < 0 && G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y));
+  $('caveRow').hidden = !cave;
+  if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; }
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
   $('pbar').style.width = (G.power.cap ? Math.min(100, G.power.demand / G.power.cap * 100) : 0) + '%';
@@ -365,13 +380,21 @@ function drainEvents() {
     else if (ev.type === 'research') { const t = TECH[ev.id]; toast(`<b>Researched</b> ${esc(t.name)} ${RECIPES.filter(r => r.tech === ev.id).map(r => img(Object.keys(r.out)[0], 26)).join('')}`, 4500); sfx('research'); }
     else if (ev.type === 'layer') { parts.length = 0; floats.length = 0; toast(`<b>${ev.z === 0 ? 'Surface' : 'Depth ' + -ev.z}</b>${ev.z === 0 ? 'Back in daylight.' : ev.z === -1 ? 'Dig rock with right mouse. Ore here is richer.' : 'Deeper still: richer seams.'}`, 2600); }
     else if (ev.type === 'dig') { for (let i = 0; i < 6; i++) parts.push({ x: ev.x + 0.5, y: ev.y + 0.5, vx: (Math.random() - .5) * 1.5, vy: (Math.random() - .5) * 1.5, r: .08, life: .6, max: .6, col: 'rgba(150,130,110,A)', alpha: .8 }); sfx('mine'); }
+    else if (ev.type === 'wet') { if (G.time - (warnAt['w' + ev.z] || -1e9) < 300) continue; warnAt['w' + ev.z] = G.time; toast(`<b>Water</b> is seeping into the mine at depth ${-ev.z}. Build a Newcomen pump down there before it floods.`, 6000); }
+    else if (ev.type === 'creak') { if (G.time - (warnAt['c' + ev.z] || -1e9) < 60) continue; warnAt['c' + ev.z] = G.time; toast(`<b>The mine groans</b> at depth ${-ev.z}. Pump out the water and add timber props, or it will cave in.`, 6000); sfx('creak'); shake = Math.max(shake, 3); }
+    else if (ev.type === 'cavein') { toast(`<b>Cave-in!</b> The roof fell at depth ${-ev.z}${ev.lost ? ` and ${ev.lost} building${ev.lost > 1 ? 's' : ''} fell into the sinkhole` : ''}. The ground above has given way.`, 7000); sfx('cavein'); shake = 14; }
+    else if (ev.type === 'dust') { if (ev.z === G.player.z) for (let i = 0; i < 2; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .2, life: 1.6, max: 1.6, col: 'rgba(120,100,80,A)', alpha: .7 }); }
+    else if (ev.type === 'fall') { if (ev.z === G.player.z) falls.push({ e: ev.e, t: 0 }); }
+    else if (ev.type === 'closewin') closeWin();
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> You have outgrown steam. The next age arrives in a later build.`, 8000); openWin('ages'); }
   }
   G.events.length = 0;
 }
 
 // ---------- loop ----------
-let last = performance.now(), acc = 0, uiT = 0, saveT = 0;
+let last = performance.now(), acc = 0, uiT = 0, saveT = 0, shake = 0;
+const warnAt = {};
+ui_winEnt = () => ui.winEnt;
 function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (ui.started) {
@@ -387,6 +410,10 @@ function frame(now) {
     if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
   } else { G.time += dt; }
   cam.x += (G.player.x - cam.x) * Math.min(1, dt * 10); cam.y += (G.player.y - cam.y) * Math.min(1, dt * 10);
+  if (shake > 0) { cam.x += (Math.random() - .5) * shake * 0.03; cam.y += (Math.random() - .5) * shake * 0.03; shake = Math.max(0, shake - dt * 12); }
+  for (let i = falls.length - 1; i >= 0; i--) { falls[i].t += dt; if (falls[i].t > 1.4) falls.splice(i, 1); }
+  // a strained cave sheds dust from the roof
+  if (ui.started && G.player.z < 0) { const c = G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y)); if (c && c.strain > STRAIN_MAX * 0.5 && Math.random() < dt * 8 * c.strain / STRAIN_MAX) { const i = c.tiles[(Math.random() * c.tiles.length) | 0]; parts.push({ x: i % G.planet.W + Math.random(), y: ((i / G.planet.W) | 0) + Math.random(), vx: 0, vy: .3, r: .06, life: 1, max: 1, col: 'rgba(170,150,120,A)', alpha: .8 }); } }
   updateHover(); worldTip();
   draw(G.time, ui);
   requestAnimationFrame(frame);

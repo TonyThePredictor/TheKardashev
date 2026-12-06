@@ -26,6 +26,10 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 |---|---|
 | `data.js` | Ages, planets, items, buildings, recipes, research, milestones. New ages add rows here. |
 | `world.js` | `Planet` (one layer: the surface or an underground level), digging, stairs/lift pairs, belt links, and power networks across layers. |
+| `fluids.js` | Pipe, pipe-tunnel and tank networks (one fluid per network) and how machines take and give fluid. |
+| `trains.js` | Rails, stations, freight trains, routes and wagon loading. |
+| `logistics.js` | Booster towers (chip effects in range) and drone docks with provider and requester chests. |
+| `program.js` | The space programme: parts per rocket, launch milestones, satellites and orbit packs, cargo routes, the Dyson swarm, mining ships and planet breakers. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. |
@@ -35,12 +39,15 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 
 ## Prototype guesses (to revisit)
 
-- No pipes: offshore pump, boiler and steam engines connect by touching.
-- Belts have a single lane.
-- Player inventory is unlimited.
+- Fluids pool per network (no pressure or flow speed); a network holds one fluid and can be flushed.
+- Belts have two lanes; inserters and drills drop on the far lane.
+- Pockets hold 60 stacks.
 - Saves live in the browser's localStorage.
-- The Industrial, Computer and Space Ages are compressed: a few technologies each, no oil or fluids. Quartz (for silicon) lies only underground on Ember.
-- A rocket is 20 parts; the engineer rides along with the colony pod, which lands as a colony hub (storage, 300 kW reactor, power pole). Once a colony exists, a free shuttle flies between colonies. Every colonized planet keeps running while you are away.
+- Trains have no signals: each freight train is double-headed and reverses at dead ends, so one train per line works best.
+- Rockets need 100 parts (down to 10 with reusable-stage techs). Launch milestones 1, 4, 16, 64, 256 and 1024 gate techs. Colonization needs 4 launches. The engineer rides along with the colony pod, which lands as a colony hub. Once a colony exists, a free shuttle flies between colonies. Every colonized planet keeps running.
+- Trade: a silo's cargo route launches its store to landing pads on another planet. Gorr has tungsten, Nix has ice.
+- Dyson sphere progress is 30% swarm (collectors), 30% belt (asteroid ore from mining ships) and 40% dismantled planets (planet breakers). Its power counts toward the Kardashev rating; finishing it opens the Galactic Age.
+- Quartz (for silicon) lies only underground on Ember.
 - Three underground layers; rock is dug by hand from open floor; mine lifts carry items and power between layers.
 - Caves seep water (faster deeper down). Coal-fired Newcomen pumps drain them. Flooded caves, and wide halls without timber props within 2 tiles, build roof strain until they cave in. A cave-in collapses every layer above and opens a sinkhole on the surface that swallows buildings. Landfill fills sinkholes and water.
 

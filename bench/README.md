@@ -14,7 +14,7 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 | id | seed | actions | game time | what it tests |
 |---|---|---|---|---|
-| `steam-sprint` | 20261205 | 400 | 60 min | A fresh start: hand mining, first automation, steam power, research. |
+| `steam-sprint` | 20261205 | 400 | 60 min | A fresh start: hand mining, first automation, steam power, research. People play it in the browser with `#bench` in the address (`bench-mode.js`). |
 | `smoke` | 20261205 | 40 | 10 min | Checks that a harness works. |
 
 Planned: start-from-save scenarios for later ages (an Industrial Age base, a Space Age base with a silo), so a benchmark can test late-game planning without spending thousands of actions on the early game.
@@ -45,8 +45,10 @@ node bench/play.mjs mine '{"x":105,"y":118,"times":25}'
 node bench/play.mjs wait '{"seconds":60}'
 node bench/play.mjs finish
 
-# compare runs
+# compare runs locally, check a run replays exactly, send it to the public board
 node bench/leaderboard.mjs
+node bench/replay-check.mjs bench/runs/<run>.jsonl
+node bench/submit.mjs bench/runs/<run>.jsonl --player "my-agent"
 ```
 
 Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/results/`.
@@ -61,8 +63,6 @@ That run reached "Two lanes, two ways" and had 14 of 30 mechanism packs made whe
 
 ## Known gaps
 
-- Walking and mining still run on real frames, so two runs with the same actions can differ by a few ticks. Verifying a submitted run by replaying its log needs these to be tick-driven too.
-- The tools do not expose building sizes or rules (offshore pumps face the water, a mine lift only counts items carried up). The game has these as tooltips; an item-info tool would give agents the same help a person gets.
-- The map legend reuses letters: `c` is coal ore and a chest, `o` a boulder and an oil seep, `i` iron ore and an inserter.
-- `insert` and `take` do not check the 14-tile reach that `place` and `mine` check.
-- There is no way to place a line of belts in one call, so 20 belts cost 20 actions.
+- Fixed after the first trial: walking and mining now run on exact game ticks (a 400-action log replays identically), `walk` finds routes, `insert` and `take` check reach, `kardashev_item_info` gives sizes and placement rules, `kardashev_place_line` lays a row in one call, and the map uses letters for ore only.
+- A run replays only on the game version it was played on (`gameVersion` in the log): the tools and the milestone ladder change between versions.
+- Human runs (`#bench`) record results and the milestone curve, not every input, so they cannot be replayed.

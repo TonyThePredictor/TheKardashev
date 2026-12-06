@@ -92,7 +92,7 @@ function insert(e, item) {
 // items an inserter may take out of e
 function provides(e) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return Object.keys(e.inv);
+    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': case 'skimmer': return Object.keys(e.inv);
     case 'farm': return Object.keys(e.inv || {});
     case 'silo': return Object.keys(e.store || {});
     case 'lift': case 'tradepost': return Object.keys(e.recv);
@@ -104,7 +104,7 @@ function provides(e) {
 }
 function takeFrom(e, item) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return invTake(e.inv, item);
+    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': case 'skimmer': return invTake(e.inv, item);
     case 'farm': return !!e.inv && invTake(e.inv, item);
     case 'silo': return invTake(e.store || {}, item);
     case 'lift': case 'tradepost': return invTake(e.recv, item);
@@ -154,7 +154,7 @@ function tick() {
     const r = tickWorld(w); total += r.total; cap += r.cap; dem += r.dem;
   }
   G.layers = here; World.nets = curWorld().nets;
-  for (const w of G.worlds) { tickWeather(w); tickPeople(w); }
+  for (const w of G.worlds) { tickWeather(w); tickTraits(w); tickPeople(w); }
   tickRivalPeople();
   tickAI();
   tickRivals(); tickWar();
@@ -172,11 +172,11 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickTraitMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w) * starSun(w.id);
-  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
@@ -217,7 +217,7 @@ function tickWorld(w) {
     if (use > 0) { burn(bo, use * TICK); if (!bo.pumpTouch) fluidTake(bo, 'water', BUILD.boiler.water * (use / BUILD.boiler.out) * TICK); }
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
-  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub' || e.k === 'wheel') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
   for (const r of reactors) reactorBurn(r, r.cap ? NETS.get(r.net).load : 0, w);
   if (shortcutOn('overclocking', w)) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
   CLIMATE_W = null;
@@ -788,7 +788,7 @@ function tickFlight() {
     G.flight = null;
     if (f.kind === 'colony') {
       const w = worldOf(f.dest), P = w.layers[0], { x, y } = w.land;
-      if (!P.entAt(x + 1, y + 1)) { const hub = P.place('colony-hub', x, y, 0); for (const k in COLONY_KIT) invAdd(hub.inv, k, COLONY_KIT[k]); }
+      if (!P.entAt(x + 1, y + 1)) { const hub = P.place('colony-hub', x, y, 0); const kit = { ...COLONY_KIT, ...(TRAIT_KIT[f.dest] || {}) }; for (const k in kit) invAdd(hub.inv, k, kit[k]); }
       bump(G.stats, 'colonies');
       G.events.push({ type: 'colony', dest: f.dest });
     }
@@ -856,7 +856,7 @@ function loadGame() {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load

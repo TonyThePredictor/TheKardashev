@@ -20,6 +20,7 @@ function computeBoosts(P, sat) {
   }
   peopleBoosts(P);
   for (const e of P.ents.values()) if (e.boost) { e.boost.speed = Math.max(-0.5, e.boost.speed); e.boost.power = Math.max(-0.8, e.boost.power); }
+  traitBoosts(P); // the cold of an ice world
 }
 function boostOf(e) { return e.boost || NO_BOOST; }
 // yield chips: a share of a free extra product on every finished craft

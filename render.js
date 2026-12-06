@@ -19,7 +19,7 @@ function resize() {
 const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'], 6: ['#0d0b09', '#2a2320', '#6a5a80'], 7: ['#3a3f4a', '#6f7a8c', '#c9d2e0'], 8: ['#8fb8d0', '#d8eef8', '#ffffff'], 9: ['#24401a', '#6fc23a', '#d4ff8a'], 10: ['#6a6072', '#cdbfd8', '#fbf4ff'] };
 const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35]];
 function tileColor(P, i) {
-  const t = P.tile[i], pl = PLANET[P.id], b = t <= T_SAND && pl && pl.ground ? pl.ground[t] : TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
+  const t = P.tile[i], pl = PLANET[P.id], b = P.z === 0 && pl && pl.tiles && pl.tiles[t] ? pl.tiles[t] : t <= T_SAND && pl && pl.ground ? pl.ground[t] : TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
   return `rgb(${b[0] + s | 0},${b[1] + s | 0},${b[2] + s * 0.6 | 0})`;
 }
 function buildTileColors(P) { P.col = new Array(P.W * P.H); P.rgb = new Uint8ClampedArray(P.W * P.H * 4); for (let i = 0; i < P.col.length; i++) { P.col[i] = tileColor(P, i); const m = P.col[i].match(/\d+/g); P.rgb[i * 4] = +m[0]; P.rgb[i * 4 + 1] = +m[1]; P.rgb[i * 4 + 2] = +m[2]; P.rgb[i * 4 + 3] = 255; } }
@@ -64,8 +64,18 @@ function contour(P, inside) {
   return { fill, edge };
 }
 function drawShores(P, ox, oy, S, time) {
+  if (traitOf(P.id) === 'gas') return; // all cloud: decks draw their own edges
   if (!P.shore) P.shore = { w: contour(P, t => t === T_WATER || t === T_DEEP), d: contour(P, t => t === T_DEEP) };
-  const pl = PLANET[P.id], sand = pl && pl.ground ? pl.ground[T_SAND] : TILE_BASE[T_SAND];
+  const pl = PLANET[P.id], sand = pl && pl.ground ? pl.ground[T_SAND] : TILE_BASE[T_SAND], L = shoreLook(P);
+  if (L) { // lava: a scorched rim, molten fill, a white-hot core and a crust that breathes
+    ctx.save(); ctx.translate(ox, oy); ctx.scale(S, S); ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.strokeStyle = L.wet; ctx.lineWidth = 0.7; ctx.stroke(P.shore.w.edge);
+    ctx.fillStyle = L.fill; ctx.fill(P.shore.w.fill);
+    ctx.strokeStyle = L.edge; ctx.lineWidth = 0.3; ctx.stroke(P.shore.w.edge);
+    ctx.fillStyle = L.deep; ctx.fill(P.shore.d.fill); ctx.strokeStyle = L.deepEdge; ctx.lineWidth = 0.5; ctx.stroke(P.shore.d.edge);
+    const a = 0.5 + Math.sin(time * 1.1) * 0.2; ctx.strokeStyle = `rgba(${L.foam.join(',')},${a.toFixed(3)})`; ctx.lineWidth = 0.12; ctx.setLineDash([0.35, 0.3]); ctx.lineDashOffset = time * 0.08; ctx.stroke(P.shore.w.edge); ctx.setLineDash([]);
+    ctx.restore(); return;
+  }
   ctx.save(); ctx.translate(ox, oy); ctx.scale(S, S); ctx.lineJoin = ctx.lineCap = 'round';
   // wet sand just outside the water, then the water itself, then the deep shelf
   ctx.strokeStyle = `rgba(${sand[0] * 0.62 | 0},${sand[1] * 0.6 | 0},${sand[2] * 0.55 | 0},.85)`; ctx.lineWidth = 0.62; ctx.stroke(P.shore.w.edge);
@@ -232,6 +242,7 @@ function drawItem(g, item, x, y, s) {
     g.beginPath(); g.moveTo(-7, -26); g.lineTo(-7, -8); g.lineTo(-22, 20); g.quadraticCurveTo(-24, 26, -16, 26); g.lineTo(16, 26); g.quadraticCurveTo(24, 26, 22, 20); g.lineTo(7, -8); g.lineTo(7, -26); g.closePath(); g.fill();
     g.fillStyle = lg(g, 0, 0, 0, 26, liq[1], liq[0]); g.beginPath(); g.moveTo(-13, 4); g.lineTo(13, 4); g.lineTo(21, 20); g.quadraticCurveTo(23, 25, 16, 25); g.lineTo(-16, 25); g.quadraticCurveTo(-23, 25, -21, 20); g.closePath(); g.fill();
     g.stroke(); g.fillStyle = '#8a6a3a'; g.fillRect(-9, -30, 18, 7);
+  } else if (TRAIT_ICONS[item]) { TRAIT_ICONS[item](g);
   } else if (BUILD[item]) {
     const b = BUILD[item], dir = b.rot ? (b.kind === 'engine' ? 1 : (b.kind === 'inserter' || b.kind === 'pump' || b.kind === 'combi' || b.kind === 'sema' ? 0 : 1)) : 0;
     const w = (dir & 1) ? b.h : b.w, h = (dir & 1) ? b.w : b.h, S = Math.min(56 / w, 56 / h);
@@ -712,6 +723,7 @@ function drawEntity(c, e, px, py, S, time) {
     }
     case 'wheel': case 'nursery': case 'reclaimer': drawEcoEnt(c, e, px, py, S, time); break;
     case 'house': case 'farm': case 'market': case 'amenity': drawPeopleEnt(c, e, px, py, S, time); break;
+    case 'magma': case 'heater': case 'lifter': case 'skimmer': drawTraitEnt(c, e, px, py, S, time); break;
     case 'scrubber': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = lg(c, px, py, px, py + h, '#7f9a86', '#3d5546'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
@@ -1056,6 +1068,7 @@ function draw(time, ui) {
     }
     else if (t <= T_DRY && h < 0.5 && S > 18) { ctx.fillStyle = h < 0.25 ? 'rgba(160,190,90,.25)' : 'rgba(30,50,20,.22)'; ctx.fillRect(ox + (x + h * 1.7) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.07, S * 0.18); }
   }
+  drawTraitGround(ctx, P, x0, y0, x1, y1, ox, oy, S, time);
   // ore
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x, o = P.ore[i]; if (!o) continue;
@@ -1116,6 +1129,7 @@ function draw(time, ui) {
     const hh = hash2(x, y, 7); if (hh < 0.3) { ctx.fillStyle = `rgba(200,230,255,${0.12 * lv * (Math.sin(time * 2 + hh * 30) * 0.5 + 0.5)})`; ctx.fillRect(ox + (x + hh * 2) * S, oy + (y + 0.4) * S, S * 0.4, S * 0.05); }
   }
   for (const e of vis) if (e.k === 'inserter') drawInserterArm(ctx, e, ox + e.x * S, oy + e.y * S, S);
+  drawTraitOver(ctx, P, vis, ox, oy, S, time, ui);
   drawCircuitWires(ctx, P, ox, oy, S, time, ui);
   // trees and rocks over everything flat
   for (let y = y0; y <= y1 + 1 && y < P.H; y++) for (let x = x0; x <= x1; x++) {
@@ -1155,7 +1169,7 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) gradeHD(); const nt = (1 - sunlight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); }
+  else { if (GFX.hd) gradeHD(); const nt = (1 - sunlight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {

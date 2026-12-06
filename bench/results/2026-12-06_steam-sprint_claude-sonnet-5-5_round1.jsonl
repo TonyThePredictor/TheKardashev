@@ -1,0 +1,397 @@
+{"type":"start","id":"2026-12-06T19-03-44-330Z_steam-sprint_claude-sonnet-5-5-Claude-Code-subagent-fresh-","scenario":"steam-sprint","player":"claude-sonnet-5-5 (Claude Code subagent, fresh)","kind":"ai","model":"claude-sonnet-5-5","gameVersion":"c5c479b25ca9a6362218846448745ffbd05f7ad7","config":{"seed":20261205,"maxActions":400,"maxGameSeconds":3600,"about":"New game on seed 20261205. Climb as many milestones as you can within 400 actions and one hour of game time."},"at":"2026-12-06T19:03:44.331Z"}
+{"type":"action","n":1,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":0,"milestones":0}
+{"type":"action","n":2,"tool":"kardashev_look","input":{"radius":14},"ok":true,"gameSeconds":0,"t":0,"milestones":0}
+{"type":"action","n":3,"tool":"kardashev_walk","input":{"x":108,"y":118},"ok":true,"gameSeconds":1.7,"t":1.7,"milestones":0}
+{"type":"action","n":4,"tool":"kardashev_mine","input":{"x":105,"y":118,"times":30},"ok":true,"gameSeconds":22.5,"t":24.2,"milestones":0}
+{"type":"action","n":5,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":24.2,"milestones":0}
+{"type":"action","n":6,"tool":"kardashev_walk","input":{"x":112,"y":121},"ok":true,"gameSeconds":0.7,"t":24.9,"milestones":0}
+{"type":"action","n":7,"tool":"kardashev_mine","input":{"x":113,"y":122,"times":30},"ok":true,"gameSeconds":22.5,"t":47.4,"milestones":0}
+{"type":"action","n":8,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":47.4,"milestones":0}
+{"type":"action","n":9,"tool":"kardashev_mine","input":{"x":116,"y":115,"times":10},"ok":true,"gameSeconds":0.93,"t":48.3,"milestones":0}
+{"type":"action","n":10,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":48.3,"milestones":0}
+{"type":"action","n":11,"tool":"kardashev_mine","input":{"x":117,"y":116,"times":5},"ok":false,"error":"nothing to mine there (rock can only be dug next to open floor)","gameSeconds":0.03,"t":48.4,"milestones":0}
+{"type":"action","n":12,"tool":"kardashev_mine","input":{"x":115,"y":115,"times":5},"ok":true,"gameSeconds":0.93,"t":49.3,"milestones":0}
+{"type":"action","n":13,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":49.3,"milestones":0}
+{"type":"action","n":14,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":49.3,"milestones":0}
+{"type":"action","n":15,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":51.3,"milestones":1}
+{"type":"action","n":16,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":51.3,"milestones":1}
+{"type":"action","n":17,"tool":"kardashev_walk","input":{"x":104,"y":104},"ok":true,"gameSeconds":2.73,"t":54,"milestones":1}
+{"type":"action","n":18,"tool":"kardashev_place","input":{"item":"burner-drill","x":98,"y":102,"dir":"east"},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":19,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":102},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":20,"tool":"kardashev_insert","input":{"x":98,"y":102,"item":"coal","count":8},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":21,"tool":"kardashev_insert","input":{"x":100,"y":102,"item":"coal","count":4},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":22,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":23,"tool":"kardashev_craft","input":{"recipe":"burner-drill","count":2},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":24,"tool":"kardashev_craft","input":{"recipe":"stone-furnace","count":2},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":25,"tool":"kardashev_place","input":{"item":"burner-drill","x":98,"y":105,"dir":"east"},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":26,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":105},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":27,"tool":"kardashev_place","input":{"item":"burner-drill","x":98,"y":108,"dir":"east"},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":28,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":108},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":29,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":54,"milestones":1}
+{"type":"action","n":30,"tool":"kardashev_wait","input":{"seconds":15},"ok":true,"gameSeconds":15,"t":69,"milestones":1}
+{"type":"action","n":31,"tool":"kardashev_place","input":{"item":"burner-drill","x":98,"y":105,"dir":"east"},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":32,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":105},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":33,"tool":"kardashev_place","input":{"item":"burner-drill","x":98,"y":108,"dir":"east"},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":34,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":108},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":35,"tool":"kardashev_insert","input":{"x":98,"y":105,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":36,"tool":"kardashev_insert","input":{"x":100,"y":105,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":37,"tool":"kardashev_insert","input":{"x":98,"y":108,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":38,"tool":"kardashev_insert","input":{"x":100,"y":108,"item":"coal","count":3},"ok":false,"error":"no building there","gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":39,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":40,"tool":"kardashev_place","input":{"item":"stone-furnace","x":100,"y":109},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":41,"tool":"kardashev_insert","input":{"x":100,"y":109,"item":"coal","count":3},"ok":false,"error":"no building there","gameSeconds":0,"t":69,"milestones":1}
+{"type":"action","n":42,"tool":"kardashev_wait","input":{"seconds":30},"ok":true,"gameSeconds":30,"t":99,"milestones":2}
+{"type":"action","n":43,"tool":"kardashev_inspect","input":{"x":100,"y":108},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":44,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":45,"tool":"kardashev_place","input":{"item":"burner-drill","x":97,"y":99,"dir":"east"},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":46,"tool":"kardashev_place","input":{"item":"stone-furnace","x":99,"y":99},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":47,"tool":"kardashev_insert","input":{"x":97,"y":99,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":48,"tool":"kardashev_insert","input":{"x":99,"y":99,"item":"coal","count":2},"ok":true,"gameSeconds":0,"t":99,"milestones":2}
+{"type":"action","n":49,"tool":"kardashev_wait","input":{"seconds":60},"ok":true,"gameSeconds":60,"t":159,"milestones":3}
+{"type":"action","n":50,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":159,"milestones":3}
+{"type":"action","n":51,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":159,"milestones":3}
+{"type":"action","n":52,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":159,"milestones":3}
+{"type":"action","n":53,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":159,"milestones":3}
+{"type":"action","n":54,"tool":"kardashev_craft","input":{"recipe":"burner-drill","count":3},"ok":true,"gameSeconds":0,"t":159,"milestones":3}
+{"type":"action","n":55,"tool":"kardashev_walk","input":{"x":108,"y":119},"ok":true,"gameSeconds":2.03,"t":161.1,"milestones":3}
+{"type":"action","n":56,"tool":"kardashev_mine","input":{"x":105,"y":119,"times":50},"ok":true,"gameSeconds":37.5,"t":198.6,"milestones":3}
+{"type":"action","n":57,"tool":"kardashev_mine","input":{"x":106,"y":120,"times":30},"ok":true,"gameSeconds":22.5,"t":221.1,"milestones":3}
+{"type":"action","n":58,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":221.1,"milestones":3}
+{"type":"action","n":59,"tool":"kardashev_walk","input":{"x":112,"y":121},"ok":true,"gameSeconds":0.63,"t":221.7,"milestones":3}
+{"type":"action","n":60,"tool":"kardashev_mine","input":{"x":113,"y":122,"times":20},"ok":true,"gameSeconds":15,"t":236.7,"milestones":3}
+{"type":"action","n":61,"tool":"kardashev_craft","input":{"recipe":"stone-furnace","count":3},"ok":true,"gameSeconds":0,"t":236.7,"milestones":3}
+{"type":"action","n":62,"tool":"kardashev_walk","input":{"x":118,"y":116},"ok":true,"gameSeconds":1.17,"t":237.9,"milestones":3}
+{"type":"action","n":63,"tool":"kardashev_look","input":{"radius":8},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":64,"tool":"kardashev_place","input":{"item":"burner-drill","x":122,"y":112,"dir":"west"},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":65,"tool":"kardashev_place","input":{"item":"stone-furnace","x":120,"y":112},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":66,"tool":"kardashev_insert","input":{"x":122,"y":112,"item":"coal","count":12},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":67,"tool":"kardashev_insert","input":{"x":120,"y":112,"item":"coal","count":6},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":68,"tool":"kardashev_place","input":{"item":"burner-drill","x":122,"y":115,"dir":"west"},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":69,"tool":"kardashev_place","input":{"item":"stone-furnace","x":120,"y":115},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":70,"tool":"kardashev_insert","input":{"x":122,"y":115,"item":"coal","count":12},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":71,"tool":"kardashev_insert","input":{"x":120,"y":115,"item":"coal","count":6},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":72,"tool":"kardashev_place","input":{"item":"burner-drill","x":122,"y":118,"dir":"west"},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":73,"tool":"kardashev_place","input":{"item":"stone-furnace","x":120,"y":118},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":74,"tool":"kardashev_insert","input":{"x":122,"y":118,"item":"coal","count":12},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":75,"tool":"kardashev_insert","input":{"x":120,"y":118,"item":"coal","count":6},"ok":true,"gameSeconds":0,"t":237.9,"milestones":3}
+{"type":"action","n":76,"tool":"kardashev_wait","input":{"seconds":60},"ok":true,"gameSeconds":60,"t":297.9,"milestones":4}
+{"type":"action","n":77,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":297.9,"milestones":4}
+{"type":"action","n":78,"tool":"kardashev_craft","input":{"recipe":"mine-stairs"},"ok":true,"gameSeconds":0,"t":297.9,"milestones":4}
+{"type":"action","n":79,"tool":"kardashev_wait","input":{"seconds":3},"ok":true,"gameSeconds":3,"t":300.9,"milestones":4}
+{"type":"action","n":80,"tool":"kardashev_place","input":{"item":"mine-stairs","x":116,"y":117},"ok":true,"gameSeconds":0,"t":300.9,"milestones":4}
+{"type":"action","n":81,"tool":"kardashev_stairs","input":{},"ok":false,"error":"stand within one tile of mine stairs first","gameSeconds":0,"t":300.9,"milestones":4}
+{"type":"action","n":82,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":300.9,"milestones":4}
+{"type":"action","n":83,"tool":"kardashev_walk","input":{"x":117,"y":117},"ok":true,"gameSeconds":0.17,"t":301,"milestones":4}
+{"type":"action","n":84,"tool":"kardashev_stairs","input":{},"ok":true,"gameSeconds":0,"t":301,"milestones":4}
+{"type":"action","n":85,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":301,"milestones":4}
+{"type":"action","n":86,"tool":"kardashev_wait","input":{"seconds":1},"ok":true,"gameSeconds":1,"t":302,"milestones":5}
+{"type":"action","n":87,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":302,"milestones":5}
+{"type":"action","n":88,"tool":"kardashev_stairs","input":{},"ok":true,"gameSeconds":0,"t":302,"milestones":5}
+{"type":"action","n":89,"tool":"kardashev_craft","input":{"recipe":"belt","count":20},"ok":false,"error":"not enough materials (missing parts are made automatically if the raw plates are there)","gameSeconds":0,"t":302,"milestones":5}
+{"type":"action","n":90,"tool":"kardashev_wait","input":{"seconds":12},"ok":true,"gameSeconds":12,"t":314,"milestones":5}
+{"type":"action","n":91,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":314,"milestones":5}
+{"type":"action","n":92,"tool":"kardashev_craft","input":{"recipe":"belt","count":16},"ok":true,"gameSeconds":0,"t":314,"milestones":5}
+{"type":"action","n":93,"tool":"kardashev_recipes","input":{},"ok":true,"gameSeconds":0,"t":314,"milestones":5}
+{"type":"action","n":94,"tool":"kardashev_wait","input":{"seconds":10},"ok":true,"gameSeconds":10,"t":324,"milestones":5}
+{"type":"action","n":95,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":324,"milestones":5}
+{"type":"action","n":96,"tool":"kardashev_place_line","input":{"item":"belt","x0":104,"y0":113,"x1":123,"y1":113},"ok":true,"gameSeconds":0,"t":324,"milestones":5}
+{"type":"action","n":97,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":326,"milestones":5}
+{"type":"action","n":98,"tool":"kardashev_place_line","input":{"item":"belt","x0":104,"y0":112,"x1":112,"y1":112},"ok":true,"gameSeconds":0,"t":326,"milestones":5}
+{"type":"action","n":99,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":328,"milestones":6}
+{"type":"action","n":100,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":328,"milestones":6}
+{"type":"action","n":101,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":3.3,"t":331.3,"milestones":6}
+{"type":"action","n":102,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":103,"tool":"kardashev_insert","input":{"x":100,"y":102,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":104,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":105,"tool":"kardashev_insert","input":{"x":100,"y":105,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":106,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":107,"tool":"kardashev_insert","input":{"x":99,"y":99,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":108,"tool":"kardashev_insert","input":{"x":98,"y":102,"item":"coal","count":4},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":109,"tool":"kardashev_insert","input":{"x":98,"y":105,"item":"coal","count":4},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":110,"tool":"kardashev_insert","input":{"x":97,"y":99,"item":"coal","count":4},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":111,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":112,"tool":"kardashev_craft","input":{"recipe":"offshore-pump"},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":113,"tool":"kardashev_craft","input":{"recipe":"steam-engine"},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":114,"tool":"kardashev_craft","input":{"recipe":"boiler"},"ok":false,"error":"not enough materials (missing parts are made automatically if the raw plates are there)","gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":115,"tool":"kardashev_craft","input":{"recipe":"pole"},"ok":true,"gameSeconds":0,"t":331.3,"milestones":6}
+{"type":"action","n":116,"tool":"kardashev_wait","input":{"seconds":10},"ok":true,"gameSeconds":10,"t":341.3,"milestones":6}
+{"type":"action","n":117,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":341.3,"milestones":6}
+{"type":"action","n":118,"tool":"kardashev_walk","input":{"x":112,"y":120},"ok":true,"gameSeconds":2.67,"t":344,"milestones":6}
+{"type":"action","n":119,"tool":"kardashev_mine","input":{"x":113,"y":122,"times":10},"ok":true,"gameSeconds":7.5,"t":351.5,"milestones":6}
+{"type":"action","n":120,"tool":"kardashev_craft","input":{"recipe":"boiler"},"ok":true,"gameSeconds":0,"t":351.5,"milestones":6}
+{"type":"action","n":121,"tool":"kardashev_walk","input":{"x":118,"y":101},"ok":true,"gameSeconds":2.97,"t":354.5,"milestones":6}
+{"type":"action","n":122,"tool":"kardashev_look","input":{"radius":8},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":123,"tool":"kardashev_item_info","input":{"item":"boiler"},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":124,"tool":"kardashev_item_info","input":{"item":"steam-engine"},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":125,"tool":"kardashev_item_info","input":{"item":"offshore-pump"},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":126,"tool":"kardashev_place","input":{"item":"offshore-pump","x":118,"y":99,"dir":"north"},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":127,"tool":"kardashev_place","input":{"item":"boiler","x":118,"y":100},"ok":false,"error":"the engineer is standing there","gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":128,"tool":"kardashev_place","input":{"item":"steam-engine","x":118,"y":102,"dir":"south"},"ok":false,"error":"the engineer is standing there","gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":129,"tool":"kardashev_place","input":{"item":"pole","x":120,"y":102},"ok":true,"gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":130,"tool":"kardashev_insert","input":{"x":118,"y":100,"item":"coal","count":5},"ok":false,"error":"no building there","gameSeconds":0,"t":354.5,"milestones":6}
+{"type":"action","n":131,"tool":"kardashev_wait","input":{"seconds":3},"ok":true,"gameSeconds":3,"t":357.5,"milestones":6}
+{"type":"action","n":132,"tool":"kardashev_walk","input":{"x":123,"y":103},"ok":true,"gameSeconds":0.7,"t":358.2,"milestones":6}
+{"type":"action","n":133,"tool":"kardashev_place","input":{"item":"boiler","x":118,"y":100},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":358.2,"milestones":6}
+{"type":"action","n":134,"tool":"kardashev_place","input":{"item":"steam-engine","x":118,"y":102,"dir":"south"},"ok":true,"gameSeconds":0,"t":358.2,"milestones":6}
+{"type":"action","n":135,"tool":"kardashev_insert","input":{"x":118,"y":100,"item":"coal","count":5},"ok":false,"error":"no building there","gameSeconds":0,"t":358.2,"milestones":6}
+{"type":"action","n":136,"tool":"kardashev_wait","input":{"seconds":3},"ok":true,"gameSeconds":3,"t":361.2,"milestones":6}
+{"type":"action","n":137,"tool":"kardashev_mine","input":{"x":119,"y":101},"ok":true,"gameSeconds":0.93,"t":362.1,"milestones":6}
+{"type":"action","n":138,"tool":"kardashev_place","input":{"item":"boiler","x":118,"y":100},"ok":true,"gameSeconds":0,"t":362.1,"milestones":6}
+{"type":"action","n":139,"tool":"kardashev_insert","input":{"x":118,"y":100,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":362.1,"milestones":6}
+{"type":"action","n":140,"tool":"kardashev_wait","input":{"seconds":3},"ok":true,"gameSeconds":3,"t":365.1,"milestones":6}
+{"type":"action","n":141,"tool":"kardashev_inspect","input":{"x":118,"y":102},"ok":true,"gameSeconds":0,"t":365.1,"milestones":6}
+{"type":"action","n":142,"tool":"kardashev_wait","input":{"seconds":5},"ok":true,"gameSeconds":5,"t":370.1,"milestones":6}
+{"type":"action","n":143,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":370.1,"milestones":6}
+{"type":"action","n":144,"tool":"kardashev_walk","input":{"x":118,"y":115},"ok":true,"gameSeconds":1.77,"t":371.9,"milestones":6}
+{"type":"action","n":145,"tool":"kardashev_take","input":{"x":120,"y":112},"ok":true,"gameSeconds":0,"t":371.9,"milestones":6}
+{"type":"action","n":146,"tool":"kardashev_take","input":{"x":120,"y":115},"ok":true,"gameSeconds":0,"t":371.9,"milestones":6}
+{"type":"action","n":147,"tool":"kardashev_take","input":{"x":120,"y":118},"ok":true,"gameSeconds":0,"t":371.9,"milestones":6}
+{"type":"action","n":148,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":371.9,"milestones":6}
+{"type":"action","n":149,"tool":"kardashev_walk","input":{"x":108,"y":119},"ok":true,"gameSeconds":1.47,"t":373.3,"milestones":6}
+{"type":"action","n":150,"tool":"kardashev_mine","input":{"x":105,"y":120,"times":50},"ok":true,"gameSeconds":37.5,"t":410.8,"milestones":6}
+{"type":"action","n":151,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":2.23,"t":413.1,"milestones":6}
+{"type":"action","n":152,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":153,"tool":"kardashev_insert","input":{"x":100,"y":102,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":154,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":155,"tool":"kardashev_insert","input":{"x":100,"y":105,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":156,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":157,"tool":"kardashev_insert","input":{"x":99,"y":99,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":158,"tool":"kardashev_insert","input":{"x":98,"y":102,"item":"coal","count":8},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":159,"tool":"kardashev_insert","input":{"x":98,"y":105,"item":"coal","count":8},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":160,"tool":"kardashev_insert","input":{"x":97,"y":99,"item":"coal","count":8},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":161,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":162,"tool":"kardashev_craft","input":{"recipe":"lab"},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":163,"tool":"kardashev_craft","input":{"recipe":"red-science","count":10},"ok":true,"gameSeconds":0,"t":413.1,"milestones":6}
+{"type":"action","n":164,"tool":"kardashev_wait","input":{"seconds":25},"ok":true,"gameSeconds":25,"t":438.1,"milestones":6}
+{"type":"action","n":165,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":438.1,"milestones":6}
+{"type":"action","n":166,"tool":"kardashev_walk","input":{"x":122,"y":107},"ok":true,"gameSeconds":2.33,"t":440.4,"milestones":6}
+{"type":"action","n":167,"tool":"kardashev_place","input":{"item":"lab","x":121,"y":103},"ok":true,"gameSeconds":0,"t":440.4,"milestones":6}
+{"type":"action","n":168,"tool":"kardashev_wait","input":{"seconds":30},"ok":true,"gameSeconds":30,"t":470.4,"milestones":6}
+{"type":"action","n":169,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":470.4,"milestones":6}
+{"type":"action","n":170,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":10},"ok":true,"gameSeconds":0,"t":470.4,"milestones":6}
+{"type":"action","n":171,"tool":"kardashev_research","input":{"tech":"automation"},"ok":true,"gameSeconds":0,"t":470.4,"milestones":6}
+{"type":"action","n":172,"tool":"kardashev_wait","input":{"seconds":20},"ok":true,"gameSeconds":20,"t":490.4,"milestones":7}
+{"type":"action","n":173,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":490.4,"milestones":7}
+{"type":"action","n":174,"tool":"kardashev_craft","input":{"recipe":"red-science","count":8},"ok":true,"gameSeconds":0,"t":490.4,"milestones":7}
+{"type":"action","n":175,"tool":"kardashev_wait","input":{"seconds":45},"ok":true,"gameSeconds":45,"t":535.4,"milestones":7}
+{"type":"action","n":176,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":8},"ok":true,"gameSeconds":0,"t":535.4,"milestones":7}
+{"type":"action","n":177,"tool":"kardashev_wait","input":{"seconds":10},"ok":true,"gameSeconds":10,"t":545.4,"milestones":7}
+{"type":"action","n":178,"tool":"kardashev_wait","input":{"seconds":60},"ok":true,"gameSeconds":60,"t":605.4,"milestones":7}
+{"type":"action","n":179,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":605.4,"milestones":7}
+{"type":"action","n":180,"tool":"kardashev_inspect","input":{"x":121,"y":103},"ok":true,"gameSeconds":0,"t":605.4,"milestones":7}
+{"type":"action","n":181,"tool":"kardashev_inspect","input":{"x":118,"y":100},"ok":true,"gameSeconds":0,"t":605.4,"milestones":7}
+{"type":"action","n":182,"tool":"kardashev_walk","input":{"x":122,"y":100},"ok":true,"gameSeconds":1.13,"t":606.5,"milestones":7}
+{"type":"action","n":183,"tool":"kardashev_insert","input":{"x":118,"y":100,"item":"coal","count":11},"ok":true,"gameSeconds":0,"t":606.5,"milestones":7}
+{"type":"action","n":184,"tool":"kardashev_wait","input":{"seconds":40},"ok":true,"gameSeconds":40,"t":646.5,"milestones":7}
+{"type":"action","n":185,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":646.5,"milestones":7}
+{"type":"action","n":186,"tool":"kardashev_inspect","input":{"x":121,"y":103},"ok":true,"gameSeconds":0,"t":646.5,"milestones":7}
+{"type":"action","n":187,"tool":"kardashev_wait","input":{"seconds":10},"ok":true,"gameSeconds":10,"t":656.5,"milestones":7}
+{"type":"action","n":188,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":656.5,"milestones":7}
+{"type":"action","n":189,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":3.1,"t":659.6,"milestones":7}
+{"type":"action","n":190,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":659.6,"milestones":7}
+{"type":"action","n":191,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":659.6,"milestones":7}
+{"type":"action","n":192,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":659.6,"milestones":7}
+{"type":"action","n":193,"tool":"kardashev_craft","input":{"recipe":"red-science","count":20},"ok":true,"gameSeconds":0,"t":659.6,"milestones":7}
+{"type":"action","n":194,"tool":"kardashev_wait","input":{"seconds":100},"ok":true,"gameSeconds":100,"t":759.6,"milestones":7}
+{"type":"action","n":195,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":759.6,"milestones":7}
+{"type":"action","n":196,"tool":"kardashev_walk","input":{"x":122,"y":107},"ok":true,"gameSeconds":2.33,"t":762,"milestones":7}
+{"type":"action","n":197,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":true,"gameSeconds":0,"t":762,"milestones":7}
+{"type":"action","n":198,"tool":"kardashev_craft","input":{"recipe":"red-science","count":20},"ok":true,"gameSeconds":0,"t":762,"milestones":7}
+{"type":"action","n":199,"tool":"kardashev_wait","input":{"seconds":40},"ok":true,"gameSeconds":40,"t":802,"milestones":8}
+{"type":"action","n":200,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":802,"milestones":8}
+{"type":"action","n":201,"tool":"kardashev_research","input":{"tech":"logistics"},"ok":true,"gameSeconds":0,"t":802,"milestones":8}
+{"type":"action","n":202,"tool":"kardashev_craft","input":{"recipe":"assembler","count":2},"ok":true,"gameSeconds":0,"t":802,"milestones":8}
+{"type":"action","n":203,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":18},"ok":true,"gameSeconds":0,"t":802,"milestones":8}
+{"type":"action","n":204,"tool":"kardashev_wait","input":{"seconds":25},"ok":true,"gameSeconds":25,"t":827,"milestones":8}
+{"type":"action","n":205,"tool":"kardashev_place","input":{"item":"pole","x":124,"y":106},"ok":true,"gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":206,"tool":"kardashev_place","input":{"item":"assembler","x":125,"y":104},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":207,"tool":"kardashev_place","input":{"item":"assembler","x":125,"y":107},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":208,"tool":"kardashev_set_recipe","input":{"x":125,"y":104,"recipe":"red-science"},"ok":false,"error":"no assembling machine there","gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":209,"tool":"kardashev_set_recipe","input":{"x":125,"y":107,"recipe":"red-science"},"ok":false,"error":"no assembling machine there","gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":210,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":827,"milestones":8}
+{"type":"action","n":211,"tool":"kardashev_wait","input":{"seconds":30},"ok":true,"gameSeconds":30,"t":857,"milestones":8}
+{"type":"action","n":212,"tool":"kardashev_place","input":{"item":"assembler","x":125,"y":104},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":213,"tool":"kardashev_place","input":{"item":"assembler","x":125,"y":107},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":214,"tool":"kardashev_set_recipe","input":{"x":125,"y":104,"recipe":"red-science"},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":215,"tool":"kardashev_set_recipe","input":{"x":125,"y":107,"recipe":"red-science"},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":216,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":217,"tool":"kardashev_craft","input":{"recipe":"iron-gear","count":28},"ok":true,"gameSeconds":0,"t":857,"milestones":8}
+{"type":"action","n":218,"tool":"kardashev_wait","input":{"seconds":15},"ok":true,"gameSeconds":15,"t":872,"milestones":8}
+{"type":"action","n":219,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"iron-gear","count":14},"ok":true,"gameSeconds":0,"t":872,"milestones":8}
+{"type":"action","n":220,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"copper-plate","count":10},"ok":true,"gameSeconds":0,"t":872,"milestones":8}
+{"type":"action","n":221,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"iron-gear","count":14},"ok":true,"gameSeconds":0,"t":872,"milestones":8}
+{"type":"action","n":222,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"copper-plate","count":10},"ok":true,"gameSeconds":0,"t":872,"milestones":8}
+{"type":"action","n":223,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":28},"ok":true,"gameSeconds":0,"t":872,"milestones":8}
+{"type":"action","n":224,"tool":"kardashev_wait","input":{"seconds":30},"ok":true,"gameSeconds":30,"t":902,"milestones":8}
+{"type":"action","n":225,"tool":"kardashev_walk","input":{"x":118,"y":115},"ok":true,"gameSeconds":1.23,"t":903.2,"milestones":8}
+{"type":"action","n":226,"tool":"kardashev_take","input":{"x":120,"y":112},"ok":true,"gameSeconds":0,"t":903.2,"milestones":8}
+{"type":"action","n":227,"tool":"kardashev_take","input":{"x":120,"y":115},"ok":true,"gameSeconds":0,"t":903.2,"milestones":8}
+{"type":"action","n":228,"tool":"kardashev_take","input":{"x":120,"y":118},"ok":true,"gameSeconds":0,"t":903.2,"milestones":8}
+{"type":"action","n":229,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":903.2,"milestones":8}
+{"type":"action","n":230,"tool":"kardashev_walk","input":{"x":123,"y":110},"ok":true,"gameSeconds":1.07,"t":904.3,"milestones":8}
+{"type":"action","n":231,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"iron-gear","count":10},"ok":true,"gameSeconds":0,"t":904.3,"milestones":8}
+{"type":"action","n":232,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"copper-plate","count":30},"ok":true,"gameSeconds":0,"t":904.3,"milestones":8}
+{"type":"action","n":233,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"iron-gear","count":10},"ok":true,"gameSeconds":0,"t":904.3,"milestones":8}
+{"type":"action","n":234,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"copper-plate","count":30},"ok":true,"gameSeconds":0,"t":904.3,"milestones":8}
+{"type":"action","n":235,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":21},"ok":true,"gameSeconds":0,"t":904.3,"milestones":8}
+{"type":"action","n":236,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":3.1,"t":907.4,"milestones":8}
+{"type":"action","n":237,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":907.4,"milestones":8}
+{"type":"action","n":238,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":907.4,"milestones":8}
+{"type":"action","n":239,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":907.4,"milestones":8}
+{"type":"action","n":240,"tool":"kardashev_craft","input":{"recipe":"iron-gear","count":50},"ok":false,"error":"not enough materials (missing parts are made automatically if the raw plates are there)","gameSeconds":0,"t":907.4,"milestones":8}
+{"type":"action","n":241,"tool":"kardashev_wait","input":{"seconds":30},"ok":true,"gameSeconds":30,"t":937.4,"milestones":8}
+{"type":"action","n":242,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":937.4,"milestones":8}
+{"type":"action","n":243,"tool":"kardashev_walk","input":{"x":108,"y":119},"ok":true,"gameSeconds":2.13,"t":939.5,"milestones":8}
+{"type":"action","n":244,"tool":"kardashev_mine","input":{"x":105,"y":120,"times":50},"ok":true,"gameSeconds":37.5,"t":977,"milestones":8}
+{"type":"action","n":245,"tool":"kardashev_mine","input":{"x":106,"y":121,"times":50},"ok":true,"gameSeconds":37.5,"t":1014.5,"milestones":8}
+{"type":"action","n":246,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":2.2,"t":1016.7,"milestones":8}
+{"type":"action","n":247,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":248,"tool":"kardashev_insert","input":{"x":100,"y":102,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":249,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":250,"tool":"kardashev_insert","input":{"x":100,"y":105,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":251,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":252,"tool":"kardashev_insert","input":{"x":99,"y":99,"item":"coal","count":5},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":253,"tool":"kardashev_insert","input":{"x":98,"y":102,"item":"coal","count":15},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":254,"tool":"kardashev_insert","input":{"x":98,"y":105,"item":"coal","count":15},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":255,"tool":"kardashev_insert","input":{"x":97,"y":99,"item":"coal","count":15},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":256,"tool":"kardashev_inspect","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":257,"tool":"kardashev_inspect","input":{"x":98,"y":102},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":258,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1016.7,"milestones":8}
+{"type":"action","n":259,"tool":"kardashev_wait","input":{"seconds":90},"ok":true,"gameSeconds":90,"t":1106.7,"milestones":8}
+{"type":"action","n":260,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":1106.7,"milestones":8}
+{"type":"action","n":261,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":1106.7,"milestones":8}
+{"type":"action","n":262,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":1106.7,"milestones":8}
+{"type":"action","n":263,"tool":"kardashev_craft","input":{"recipe":"iron-gear","count":33},"ok":true,"gameSeconds":0,"t":1106.7,"milestones":8}
+{"type":"action","n":264,"tool":"kardashev_walk","input":{"x":123,"y":110},"ok":true,"gameSeconds":2.73,"t":1109.4,"milestones":8}
+{"type":"action","n":265,"tool":"kardashev_wait","input":{"seconds":12},"ok":true,"gameSeconds":12,"t":1121.4,"milestones":8}
+{"type":"action","n":266,"tool":"kardashev_take","input":{"x":125,"y":104},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":267,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"iron-gear","count":22},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":268,"tool":"kardashev_take","input":{"x":125,"y":107},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":269,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"iron-gear","count":22},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":270,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":271,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":272,"tool":"kardashev_insert","input":{"x":118,"y":100,"item":"coal","count":30},"ok":true,"gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":273,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"iron-gear","count":18},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":274,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"iron-gear","count":18},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1121.4,"milestones":8}
+{"type":"action","n":275,"tool":"kardashev_wait","input":{"seconds":120},"ok":true,"gameSeconds":120,"t":1241.4,"milestones":8}
+{"type":"action","n":276,"tool":"kardashev_take","input":{"x":125,"y":104},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":277,"tool":"kardashev_take","input":{"x":125,"y":107},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":278,"tool":"kardashev_inspect","input":{"x":125,"y":104},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":279,"tool":"kardashev_inspect","input":{"x":118,"y":102},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":280,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"copper-plate","count":60},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":281,"tool":"kardashev_insert","input":{"x":125,"y":104,"item":"iron-gear","count":18},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":282,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"copper-plate","count":60},"ok":true,"gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":283,"tool":"kardashev_insert","input":{"x":125,"y":107,"item":"iron-gear","count":18},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1241.4,"milestones":8}
+{"type":"action","n":284,"tool":"kardashev_wait","input":{"seconds":120},"ok":true,"gameSeconds":120,"t":1361.4,"milestones":8}
+{"type":"action","n":285,"tool":"kardashev_craft","input":{"recipe":"chest","count":4},"ok":true,"gameSeconds":0,"t":1361.4,"milestones":8}
+{"type":"action","n":286,"tool":"kardashev_walk","input":{"x":130,"y":111},"ok":true,"gameSeconds":0.87,"t":1362.3,"milestones":8}
+{"type":"action","n":287,"tool":"kardashev_place","input":{"item":"burner-inserter","x":128,"y":104,"dir":"west"},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":288,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":104},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":289,"tool":"kardashev_insert","input":{"x":128,"y":104,"item":"coal","count":2},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":290,"tool":"kardashev_place","input":{"item":"burner-inserter","x":128,"y":105,"dir":"west"},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":291,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":105},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":292,"tool":"kardashev_insert","input":{"x":128,"y":105,"item":"coal","count":2},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":293,"tool":"kardashev_place","input":{"item":"burner-inserter","x":128,"y":107,"dir":"west"},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":294,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":107},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":295,"tool":"kardashev_insert","input":{"x":128,"y":107,"item":"coal","count":2},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":296,"tool":"kardashev_place","input":{"item":"burner-inserter","x":128,"y":108,"dir":"west"},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":297,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":108},"ok":false,"error":"none in inventory: craft it first","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":298,"tool":"kardashev_insert","input":{"x":128,"y":108,"item":"coal","count":2},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":299,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1362.3,"milestones":8}
+{"type":"action","n":300,"tool":"kardashev_wait","input":{"seconds":3},"ok":true,"gameSeconds":3,"t":1365.3,"milestones":8}
+{"type":"action","n":301,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":107},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":302,"tool":"kardashev_place","input":{"item":"chest","x":129,"y":108},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":303,"tool":"kardashev_insert","input":{"x":129,"y":104,"item":"copper-plate","count":50},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":304,"tool":"kardashev_insert","input":{"x":129,"y":104,"item":"iron-gear","count":18},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":305,"tool":"kardashev_inspect","input":{"x":128,"y":104},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":306,"tool":"kardashev_insert","input":{"x":128,"y":104,"item":"coal","count":2},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":307,"tool":"kardashev_item_info","input":{"item":"burner-inserter"},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":308,"tool":"kardashev_place","input":{"item":"pole","x":128,"y":106},"ok":true,"gameSeconds":0,"t":1365.3,"milestones":8}
+{"type":"action","n":309,"tool":"kardashev_wait","input":{"seconds":5},"ok":true,"gameSeconds":5,"t":1370.3,"milestones":8}
+{"type":"action","n":310,"tool":"kardashev_inspect","input":{"x":128,"y":104},"ok":true,"gameSeconds":0,"t":1370.3,"milestones":8}
+{"type":"action","n":311,"tool":"kardashev_insert","input":{"x":129,"y":104,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":1370.3,"milestones":8}
+{"type":"action","n":312,"tool":"kardashev_insert","input":{"x":129,"y":107,"item":"coal","count":3},"ok":true,"gameSeconds":0,"t":1370.3,"milestones":8}
+{"type":"action","n":313,"tool":"kardashev_insert","input":{"x":129,"y":107,"item":"copper-plate","count":50},"ok":true,"gameSeconds":0,"t":1370.3,"milestones":8}
+{"type":"action","n":314,"tool":"kardashev_insert","input":{"x":129,"y":107,"item":"iron-gear","count":19},"ok":true,"gameSeconds":0,"t":1370.3,"milestones":8}
+{"type":"action","n":315,"tool":"kardashev_wait","input":{"seconds":60},"ok":true,"gameSeconds":60,"t":1430.3,"milestones":8}
+{"type":"action","n":316,"tool":"kardashev_inspect","input":{"x":125,"y":107},"ok":true,"gameSeconds":0,"t":1430.3,"milestones":8}
+{"type":"action","n":317,"tool":"kardashev_wait","input":{"seconds":100},"ok":true,"gameSeconds":100,"t":1530.3,"milestones":9}
+{"type":"action","n":318,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1530.3,"milestones":9}
+{"type":"action","n":319,"tool":"kardashev_item_info","input":{"item":"mine-lift"},"ok":true,"gameSeconds":0,"t":1530.3,"milestones":9}
+{"type":"action","n":320,"tool":"kardashev_walk","input":{"x":116,"y":112},"ok":true,"gameSeconds":1.63,"t":1531.9,"milestones":9}
+{"type":"action","n":321,"tool":"kardashev_look","input":{"radius":6},"ok":true,"gameSeconds":0,"t":1531.9,"milestones":9}
+{"type":"action","n":322,"tool":"kardashev_mine","input":{"x":118,"y":112,"times":3},"ok":true,"gameSeconds":0.93,"t":1532.9,"milestones":9}
+{"type":"action","n":323,"tool":"kardashev_mine","input":{"x":116,"y":107,"times":3},"ok":false,"error":"nothing to mine there (rock can only be dug next to open floor)","gameSeconds":0.03,"t":1532.9,"milestones":9}
+{"type":"action","n":324,"tool":"kardashev_mine","input":{"x":117,"y":107,"times":3},"ok":false,"error":"nothing to mine there (rock can only be dug next to open floor)","gameSeconds":0.03,"t":1532.9,"milestones":9}
+{"type":"action","n":325,"tool":"kardashev_mine","input":{"x":116,"y":108,"times":3},"ok":false,"error":"nothing to mine there (rock can only be dug next to open floor)","gameSeconds":0.03,"t":1533,"milestones":9}
+{"type":"action","n":326,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1533,"milestones":9}
+{"type":"action","n":327,"tool":"kardashev_mine","input":{"x":116,"y":109},"ok":true,"gameSeconds":0.93,"t":1533.9,"milestones":9}
+{"type":"action","n":328,"tool":"kardashev_mine","input":{"x":117,"y":109},"ok":true,"gameSeconds":0.93,"t":1534.8,"milestones":9}
+{"type":"action","n":329,"tool":"kardashev_walk","input":{"x":103,"y":104},"ok":true,"gameSeconds":2.27,"t":1537.1,"milestones":9}
+{"type":"action","n":330,"tool":"kardashev_take","input":{"x":100,"y":102},"ok":true,"gameSeconds":0,"t":1537.1,"milestones":9}
+{"type":"action","n":331,"tool":"kardashev_take","input":{"x":100,"y":105},"ok":true,"gameSeconds":0,"t":1537.1,"milestones":9}
+{"type":"action","n":332,"tool":"kardashev_take","input":{"x":99,"y":99},"ok":true,"gameSeconds":0,"t":1537.1,"milestones":9}
+{"type":"action","n":333,"tool":"kardashev_craft","input":{"recipe":"mine-lift"},"ok":true,"gameSeconds":0,"t":1537.1,"milestones":9}
+{"type":"action","n":334,"tool":"kardashev_walk","input":{"x":122,"y":110},"ok":true,"gameSeconds":2.63,"t":1539.7,"milestones":9}
+{"type":"action","n":335,"tool":"kardashev_wait","input":{"seconds":8},"ok":true,"gameSeconds":8,"t":1547.7,"milestones":9}
+{"type":"action","n":336,"tool":"kardashev_place","input":{"item":"mine-lift","x":122,"y":107},"ok":true,"gameSeconds":0,"t":1547.7,"milestones":9}
+{"type":"action","n":337,"tool":"kardashev_insert","input":{"x":122,"y":107,"item":"iron-plate","count":100},"ok":true,"gameSeconds":0,"t":1547.7,"milestones":9}
+{"type":"action","n":338,"tool":"kardashev_wait","input":{"seconds":20},"ok":true,"gameSeconds":20,"t":1567.7,"milestones":9}
+{"type":"action","n":339,"tool":"kardashev_inspect","input":{"x":122,"y":107},"ok":true,"gameSeconds":0,"t":1567.7,"milestones":9}
+{"type":"action","n":340,"tool":"kardashev_walk","input":{"x":117,"y":117},"ok":true,"gameSeconds":1.27,"t":1569,"milestones":9}
+{"type":"action","n":341,"tool":"kardashev_stairs","input":{},"ok":true,"gameSeconds":0,"t":1569,"milestones":9}
+{"type":"action","n":342,"tool":"kardashev_inspect","input":{"x":122,"y":107},"ok":true,"gameSeconds":0,"t":1569,"milestones":9}
+{"type":"action","n":343,"tool":"kardashev_walk","input":{"x":120,"y":110},"ok":false,"error":"that tile cannot be stood on (tree, rock, water or a building): walk next to it instead","gameSeconds":4.2,"t":1573.2,"milestones":9}
+{"type":"action","n":344,"tool":"kardashev_take","input":{"x":122,"y":107},"ok":true,"gameSeconds":0,"t":1573.2,"milestones":9}
+{"type":"action","n":345,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":1575.2,"milestones":9}
+{"type":"action","n":346,"tool":"kardashev_insert","input":{"x":122,"y":107,"item":"iron-plate","count":100},"ok":true,"gameSeconds":0,"t":1575.2,"milestones":9}
+{"type":"action","n":347,"tool":"kardashev_wait","input":{"seconds":25},"ok":true,"gameSeconds":25,"t":1600.2,"milestones":10}
+{"type":"action","n":348,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1600.2,"milestones":10}
+{"type":"action","n":349,"tool":"kardashev_craft","input":{"recipe":"splitter"},"ok":true,"gameSeconds":0,"t":1600.2,"milestones":10}
+{"type":"action","n":350,"tool":"kardashev_craft","input":{"recipe":"belt-tunnel","count":2},"ok":true,"gameSeconds":0,"t":1600.2,"milestones":10}
+{"type":"action","n":351,"tool":"kardashev_wait","input":{"seconds":12},"ok":true,"gameSeconds":12,"t":1612.2,"milestones":10}
+{"type":"action","n":352,"tool":"kardashev_stairs","input":{},"ok":false,"error":"stand within one tile of mine stairs first","gameSeconds":0,"t":1612.2,"milestones":10}
+{"type":"action","n":353,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":1612.2,"milestones":10}
+{"type":"action","n":354,"tool":"kardashev_place","input":{"item":"splitter","x":118,"y":108,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1612.2,"milestones":10}
+{"type":"action","n":355,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":118,"y":111,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1612.2,"milestones":10}
+{"type":"action","n":356,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":121,"y":111,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1612.2,"milestones":10}
+{"type":"action","n":357,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":1614.2,"milestones":10}
+{"type":"action","n":358,"tool":"kardashev_walk","input":{"x":117,"y":117},"ok":false,"error":"that tile cannot be stood on (tree, rock, water or a building): walk next to it instead","gameSeconds":5.23,"t":1619.4,"milestones":10}
+{"type":"action","n":359,"tool":"kardashev_stairs","input":{},"ok":false,"error":"stand within one tile of mine stairs first","gameSeconds":0,"t":1619.4,"milestones":10}
+{"type":"action","n":360,"tool":"kardashev_place","input":{"item":"splitter","x":110,"y":116,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1619.4,"milestones":10}
+{"type":"action","n":361,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":111,"y":118,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1619.4,"milestones":10}
+{"type":"action","n":362,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":114,"y":118,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1619.4,"milestones":10}
+{"type":"action","n":363,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":1621.4,"milestones":10}
+{"type":"action","n":364,"tool":"kardashev_look","input":{"radius":5},"ok":true,"gameSeconds":0,"t":1621.4,"milestones":10}
+{"type":"action","n":365,"tool":"kardashev_mine","input":{"x":117,"y":115,"times":3},"ok":true,"gameSeconds":2.43,"t":1623.9,"milestones":10}
+{"type":"action","n":366,"tool":"kardashev_walk","input":{"x":117,"y":115},"ok":true,"gameSeconds":0.1,"t":1624,"milestones":10}
+{"type":"action","n":367,"tool":"kardashev_mine","input":{"x":117,"y":116,"times":3},"ok":true,"gameSeconds":2.43,"t":1626.4,"milestones":10}
+{"type":"action","n":368,"tool":"kardashev_walk","input":{"x":117,"y":116},"ok":true,"gameSeconds":0.2,"t":1626.6,"milestones":10}
+{"type":"action","n":369,"tool":"kardashev_stairs","input":{},"ok":false,"error":"stand within one tile of mine stairs first","gameSeconds":0,"t":1626.6,"milestones":10}
+{"type":"action","n":370,"tool":"kardashev_mine","input":{"x":117,"y":117,"times":3},"ok":true,"gameSeconds":2.43,"t":1629,"milestones":10}
+{"type":"action","n":371,"tool":"kardashev_walk","input":{"x":117,"y":117},"ok":true,"gameSeconds":0.17,"t":1629.2,"milestones":10}
+{"type":"action","n":372,"tool":"kardashev_stairs","input":{},"ok":true,"gameSeconds":0,"t":1629.2,"milestones":10}
+{"type":"action","n":373,"tool":"kardashev_place","input":{"item":"splitter","x":110,"y":116,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1629.2,"milestones":10}
+{"type":"action","n":374,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":112,"y":116,"dir":"east"},"ok":true,"gameSeconds":0,"t":1629.2,"milestones":10}
+{"type":"action","n":375,"tool":"kardashev_place","input":{"item":"belt-tunnel","x":114,"y":116,"dir":"east"},"ok":false,"error":"blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)","gameSeconds":0,"t":1629.2,"milestones":10}
+{"type":"action","n":376,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":1631.2,"milestones":10}
+{"type":"action","n":377,"tool":"kardashev_place","input":{"item":"splitter","x":112,"y":114,"dir":"east"},"ok":true,"gameSeconds":0,"t":1631.2,"milestones":10}
+{"type":"action","n":378,"tool":"kardashev_wait","input":{"seconds":2},"ok":true,"gameSeconds":2,"t":1633.2,"milestones":11}
+{"type":"action","n":379,"tool":"kardashev_walk","input":{"x":123,"y":110},"ok":true,"gameSeconds":1.53,"t":1634.7,"milestones":11}
+{"type":"action","n":380,"tool":"kardashev_take","input":{"x":125,"y":104},"ok":true,"gameSeconds":0,"t":1634.7,"milestones":11}
+{"type":"action","n":381,"tool":"kardashev_take","input":{"x":125,"y":107},"ok":true,"gameSeconds":0,"t":1634.7,"milestones":11}
+{"type":"action","n":382,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":true,"gameSeconds":0,"t":1634.7,"milestones":11}
+{"type":"action","n":383,"tool":"kardashev_research","input":{"tech":"logistic-science"},"ok":true,"gameSeconds":0,"t":1634.7,"milestones":11}
+{"type":"action","n":384,"tool":"kardashev_wait","input":{"seconds":170},"ok":true,"gameSeconds":170,"t":1804.7,"milestones":11}
+{"type":"action","n":385,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":true,"gameSeconds":0,"t":1804.7,"milestones":11}
+{"type":"action","n":386,"tool":"kardashev_wait","input":{"seconds":170},"ok":true,"gameSeconds":170,"t":1974.7,"milestones":11}
+{"type":"action","n":387,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":true,"gameSeconds":0,"t":1974.7,"milestones":11}
+{"type":"action","n":388,"tool":"kardashev_wait","input":{"seconds":160},"ok":true,"gameSeconds":160,"t":2134.7,"milestones":11}
+{"type":"action","n":389,"tool":"kardashev_take","input":{"x":125,"y":104},"ok":true,"gameSeconds":0,"t":2134.7,"milestones":11}
+{"type":"action","n":390,"tool":"kardashev_take","input":{"x":125,"y":107},"ok":true,"gameSeconds":0,"t":2134.7,"milestones":11}
+{"type":"action","n":391,"tool":"kardashev_insert","input":{"x":121,"y":103,"item":"red-science","count":20},"ok":false,"error":"it does not take that item, or it is full","gameSeconds":0,"t":2134.7,"milestones":11}
+{"type":"action","n":392,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":2134.7,"milestones":11}
+{"type":"action","n":393,"tool":"kardashev_wait","input":{"seconds":200},"ok":true,"gameSeconds":200,"t":2334.7,"milestones":11}
+{"type":"action","n":394,"tool":"kardashev_state","input":{},"ok":true,"gameSeconds":0,"t":2334.7,"milestones":11}
+{"type":"action","n":395,"tool":"kardashev_wait","input":{"seconds":200},"ok":true,"gameSeconds":200,"t":2534.7,"milestones":11}
+{"type":"summary","id":"2026-12-06T19-03-44-330Z_steam-sprint_claude-sonnet-5-5-Claude-Code-subagent-fresh-","gameVersion":"c5c479b25ca9a6362218846448745ffbd05f7ad7","scenario":"steam-sprint","player":"claude-sonnet-5-5 (Claude Code subagent, fresh)","kind":"ai","model":"claude-sonnet-5-5","score":12132,"actions":395,"failedActions":50,"wallSeconds":327,"metrics":{"gameSeconds":2534.7,"milestones":11,"milestonesTotal":32,"milestone":"Mechanisms","age":"Steam Age","ageIndex":0,"research":2,"researchTotal":64,"peakPowerW":210000,"kardashev":-0.06777807052660823,"launches":0,"colonies":1,"dyson":0,"buildings":47,"built":{"drill":4,"furnace":4,"stairs":2,"belt":17,"pump":1,"pole":3,"engine":1,"boiler":1,"lab":1,"assembler":2,"inserter":4,"chest":4,"lift":2,"splitter":1},"produced":{"mined":883,"smelted":882,"assembled":50,"handMined":365,"handCrafted":180},"climate":0,"lost":false},"curve":[{"action":1,"t":0,"milestones":0,"research":0,"k":null},{"action":10,"t":48.3,"milestones":0,"research":0,"k":null},{"action":15,"t":51.3,"milestones":1,"research":0,"k":null},{"action":20,"t":54,"milestones":1,"research":0,"k":null},{"action":30,"t":69,"milestones":1,"research":0,"k":null},{"action":40,"t":69,"milestones":1,"research":0,"k":null},{"action":42,"t":99,"milestones":2,"research":0,"k":null},{"action":49,"t":159,"milestones":3,"research":0,"k":null},{"action":50,"t":159,"milestones":3,"research":0,"k":null},{"action":60,"t":236.7,"milestones":3,"research":0,"k":null},{"action":70,"t":237.9,"milestones":3,"research":0,"k":null},{"action":76,"t":297.9,"milestones":4,"research":0,"k":null},{"action":80,"t":300.9,"milestones":4,"research":0,"k":null},{"action":86,"t":302,"milestones":5,"research":0,"k":null},{"action":90,"t":314,"milestones":5,"research":0,"k":null},{"action":99,"t":328,"milestones":6,"research":0,"k":null},{"action":100,"t":328,"milestones":6,"research":0,"k":null},{"action":110,"t":331.3,"milestones":6,"research":0,"k":null},{"action":120,"t":351.5,"milestones":6,"research":0,"k":null},{"action":130,"t":354.5,"milestones":6,"research":0,"k":null},{"action":140,"t":365.1,"milestones":6,"research":0,"k":null},{"action":150,"t":410.8,"milestones":6,"research":0,"k":null},{"action":160,"t":413.1,"milestones":6,"research":0,"k":null},{"action":170,"t":470.4,"milestones":6,"research":0,"k":null},{"action":172,"t":490.4,"milestones":7,"research":0,"k":-0.12218487496292116},{"action":180,"t":605.4,"milestones":7,"research":0,"k":-0.1221848749616358},{"action":190,"t":659.6,"milestones":7,"research":0,"k":-0.1221848749616358},{"action":199,"t":802,"milestones":8,"research":1,"k":-0.1221848749616358},{"action":200,"t":802,"milestones":8,"research":1,"k":-0.1221848749616358},{"action":210,"t":827,"milestones":8,"research":1,"k":-0.1221848749616358},{"action":220,"t":872,"milestones":8,"research":1,"k":-0.1221848749616358},{"action":230,"t":904.3,"milestones":8,"research":1,"k":-0.06777807052660823},{"action":240,"t":907.4,"milestones":8,"research":1,"k":-0.06777807052660823},{"action":250,"t":1016.7,"milestones":8,"research":1,"k":-0.06777807052660823},{"action":260,"t":1106.7,"milestones":8,"research":1,"k":-0.06777807052660823},{"action":270,"t":1121.4,"milestones":8,"research":1,"k":-0.06777807052660823},{"action":275,"t":1241.4,"milestones":8,"research":2,"k":-0.06777807052660823},{"action":280,"t":1241.4,"milestones":8,"research":2,"k":-0.06777807052660823},{"action":290,"t":1362.3,"milestones":8,"research":2,"k":-0.06777807052660823},{"action":300,"t":1365.3,"milestones":8,"research":2,"k":-0.06777807052660823},{"action":310,"t":1370.3,"milestones":8,"research":2,"k":-0.06777807052660823},{"action":317,"t":1530.3,"milestones":9,"research":2,"k":-0.06777807052660823},{"action":320,"t":1531.9,"milestones":9,"research":2,"k":-0.06777807052660823},{"action":330,"t":1537.1,"milestones":9,"research":2,"k":-0.06777807052660823},{"action":340,"t":1569,"milestones":9,"research":2,"k":-0.06777807052660823},{"action":347,"t":1600.2,"milestones":10,"research":2,"k":-0.06777807052660823},{"action":350,"t":1600.2,"milestones":10,"research":2,"k":-0.06777807052660823},{"action":360,"t":1619.4,"milestones":10,"research":2,"k":-0.06777807052660823},{"action":370,"t":1629,"milestones":10,"research":2,"k":-0.06777807052660823},{"action":378,"t":1633.2,"milestones":11,"research":2,"k":-0.06777807052660823},{"action":380,"t":1634.7,"milestones":11,"research":2,"k":-0.06777807052660823},{"action":390,"t":2134.7,"milestones":11,"research":2,"k":-0.06777807052660823}],"pageErrors":[]}

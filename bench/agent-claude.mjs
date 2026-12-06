@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Game } from './game.mjs';
-import { RunLog, SCENARIOS } from './run-log.mjs';
+import { RunLog, SCENARIOS, act } from './run-log.mjs';
 
 const require = createRequire(import.meta.url);
 const Anthropic = require('@anthropic-ai/sdk');
@@ -65,8 +65,7 @@ loop: while (true) {
   for (const b of r.content.filter(b => b.type === 'tool_use')) {
     const m0 = await game.metrics(), left = log.budgetLeft(m0);
     if (left.actions <= 0 || left.gameSeconds <= 0) { end = 'budget'; break loop; }
-    const out = await game.call(b.name, b.input);
-    const m = await game.metrics(); log.action(b.name, b.input, out, m);
+    const out = await act(game, log, b.name, b.input), m = out.metrics;
     const res = { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestone: m.milestone, budgetLeft: log.budgetLeft(m) } };
     results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(res), ...(out.result && out.result.ok === false ? { is_error: true } : {}) });
     process.stdout.write(`${log.actions} ${b.name} ${JSON.stringify(b.input)} -> ${out.result && out.result.ok === false ? 'FAIL ' + out.result.error : 'ok'} | t=${m.gameSeconds}s milestones=${m.milestones}\n`);

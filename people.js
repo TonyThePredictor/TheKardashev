@@ -18,7 +18,7 @@ const PEOPLE = {
   smokeR: 5,               // smoky buildings this close to a home spoil it
   maxBoost: 0.5, minBoost: -0.3,
   store: 20,               // minutes of food a home keeps in its pantry
-  yield: { home: 1, velm: 0.6, gorr: 0.8, ashen: 0.4, nix: 0.3 }, // how well crops grow, by planet (other worlds 0.5)
+  yield: { home: 1, velm: 0.6, gorr: 0.8, ashen: 0.25, nix: 0.2, moru: 0.15 }, // how well crops grow, by planet (other worlds 0.5)
 };
 const PPL_WORK = ['assembler', 'chem', 'furnace', 'lab', 'drill', 'silo', 'forge'];
 

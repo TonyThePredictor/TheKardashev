@@ -17,7 +17,7 @@ function resize() {
 }
 
 const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'], 6: ['#0d0b09', '#2a2320', '#6a5a80'], 7: ['#3a3f4a', '#6f7a8c', '#c9d2e0'], 8: ['#8fb8d0', '#d8eef8', '#ffffff'], 9: ['#24401a', '#6fc23a', '#d4ff8a'], 10: ['#6a6072', '#cdbfd8', '#fbf4ff'] };
-const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35]];
+const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35], [6, 6, 12], [118, 120, 126]];
 function tileColor(P, i) {
   const t = P.tile[i], pl = PLANET[P.id], b = P.z === 0 && pl && pl.tiles && pl.tiles[t] ? pl.tiles[t] : t <= T_SAND && pl && pl.ground ? pl.ground[t] : TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
   return `rgb(${b[0] + s | 0},${b[1] + s | 0},${b[2] + s * 0.6 | 0})`;
@@ -109,6 +109,7 @@ function icon(item) {
 function iconURL(item) { return ICON_URL[item] || (ICON_URL[item] = icon(item).toDataURL()); }
 function drawItem(g, item, x, y, s) {
   const u = s / 64; g.save(); g.translate(x, y); g.scale(u, u); g.lineJoin = 'round';
+  if (drawPlatItem(g, item)) { g.restore(); return; }
   const ore = ORE_ID[item];
   if (ore) {
     const [d, m, l] = ORE_COL[ore];
@@ -511,6 +512,7 @@ function drawCircuitWires(ctx, P, ox, oy, S, time, ui) {
   }
 }
 function drawEntity(c, e, px, py, S, time) {
+  if (PLAT_TYPES.has(e.type)) return drawPlatEnt(c, e, px, py, S, time);
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, t = e.anim || 0;
   switch (e.k) {
     case 'belt': drawBelt(c, e, px, py, S, time); break;
@@ -1040,7 +1042,8 @@ function draw(time, ui) {
   const ox = CW / 2 - cam.x * S, oy = CH / 2 - cam.y * S;
   ctx.fillStyle = deep ? '#120e0b' : '#1b2a1a'; ctx.fillRect(0, 0, CW, CH);
   const S1 = S + 0.6;
-  if (GFX.hd && !deep) { drawTerrainHD(P, x0, y0, x1, y1, ox, oy, S); drawShores(P, ox, oy, S, time); }
+  if (P.plat) drawPlatGround(P, x0, y0, x1, y1, ox, oy, S, time);
+  else if (GFX.hd && !deep) { drawTerrainHD(P, x0, y0, x1, y1, ox, oy, S); drawShores(P, ox, oy, S, time); }
   else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x; ctx.fillStyle = tileCol[i]; ctx.fillRect(ox + x * S, oy + y * S, S1, S1);
   }
@@ -1099,7 +1102,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
-  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = 1 - skyLight();
+  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = P.plat ? 0 : 1 - skyLight();
   for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
   for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
   if (layered) layerEnd(S, deep ? 1 : night);
@@ -1111,6 +1114,7 @@ function draw(time, ui) {
     drawEntity(ctx, { ...e, icon: true }, -w / 2, -h / 2, S, time); ctx.restore();
   }
   drawCraft(ctx, P, ox, oy, S, time);
+  if (P.plat) drawPlatOverlay(ctx, P, ox, oy, S, time);
   for (const l of G.liftoffs || []) if (l.w === P.id && l.t < FLIGHT.up) drawCraft(ctx, P, ox, oy, S, time, { kind: 'colony', from: l.w, t: l.t, x: l.x, y: l.y });
   // planned buildings (ghosts) waiting for builder drones
   if (G.ghosts && G.ghosts.length) for (const g of ghostsOn(P)) {
@@ -1168,7 +1172,7 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) gradeHD(); const nt = (1 - skyLight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  else { if (GFX.hd) gradeHD(); const nt = P.plat ? 0 : (1 - skyLight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {

@@ -85,7 +85,7 @@ function yourStrength(wid) {
 // ---- once a tick ----
 function tickRivals() {
   if (!G.rivals) G.rivals = {};
-  for (const w of G.worlds) if (!G.rivals[w.id] && !w.gone && (w.id === 'home' || w.land) && !(PLANET[w.id] && PLANET[w.id].norival) && !(G.dyson && G.dyson.planets.includes(w.id))) foundRival(w);
+  for (const w of G.worlds) if (!G.rivals[w.id] && !w.gone && !w.plat && (w.id === 'home' || w.land) && !(PLANET[w.id] && PLANET[w.id].norival) && !(G.dyson && G.dyson.planets.includes(w.id))) foundRival(w);
   const second = ((G.time * 60) | 0) % 60 === 0;
   for (const id in G.rivals) {
     const r = G.rivals[id], w = worldOf(id);

@@ -1017,6 +1017,60 @@ async function run2() {
   rebuildAll();
   if (!stop) await strangeWorlds();
   rebuildAll();
+  // ---- an orbital platform: a factory that never touches the ground ----
+  if (!stop && silos[0]) {
+    G.tech.done['orbital-platforms'] = G.tech.done['platform-thrusters'] = true;
+    const ks = silos[0]; ui.look = [ks.x + 2.5, ks.y + 2.5]; ui.zoomTo = 0.55;
+    say('Next, a factory that never touches the ground. A platform keel goes into the first silo: a deck, a helm and a rock snare, folded small.');
+    ks.parts = partsNeeded(); ks.payload = 'platform-keel'; await sleep(4500);
+    const why = launchOrbit(ks); if (why) console.warn('demo: keel', why);
+    const n0 = G.plats.length; for (let t = 0; t < 120 && !stop && G.plats.length === n0; t++) await sleep(100); await sleep(1200);
+    const pl = G.plats[G.plats.length - 1];
+    if (pl && !travel(pl.id)) {
+      say(`In orbit the keel unfolds over Ember: the platform ${PLANET[pl.id].name}. I take the shuttle up.`);
+      while (!stop && G.flight) await sleep(100); await sleep(600);
+      const PP = G.planet, c = PP.W >> 1, pw = worldOf(pl.id); ui.look = [c, c]; ui.zoomTo = 0.62;
+      say('No ground up here: no ore, no water, no air. Just a deck, and sunlight that never sets.'); await sleep(5000);
+      say('Hull plates grow the deck a strip at a time. Every plate adds mass, so a big platform flies slower.');
+      const plate = async (xs, dir) => { for (const x of xs) { for (let y = c - 6; y < c + 6; y++) if (!tileWhy(PP, 'hull-plate', x, y)) tileLay(PP, 'hull-plate', x, y); at(x, c); K.sfx('place'); await step(160); } };
+      await plate([c - 7, c - 8, c - 9, c - 10, c - 11, c - 12]); await plate([c + 6, c + 7, c + 8, c + 9, c + 10, c + 11]);
+      ui.look = [c - 8, c]; ui.zoomTo = 0.8;
+      await many([['solar-panel', c - 12, c - 6], ['solar-panel', c - 9, c - 6], ['solar-panel', c - 12, c - 3], ['solar-panel', c - 9, c - 3], ['pole', c - 6, c - 1], ['pole', c - 10, c]], 220);
+      say('Solar panels give 25% more up here, day and night. Rock snares net the rock that drifts past: over Ember, mostly metal and carbon.');
+      await many([['rock-snare', c - 12, c + 1], ['rock-snare', c - 9, c + 1], ['assembler', c - 5, c + 2]], 300);
+      const asm = PP.entAt(c - 5, c + 2); if (asm) { asm.recipe = 'crush-metal'; asm.inv['metal-rock'] = 6; }
+      rebuildAll(); await warp(6, 6);
+      const caught = () => [...PP.ents.values()].filter(e => e.k === 'snare').reduce((s, e) => s + Object.values(e.inv || {}).reduce((a, b) => a + b, 0), 0);
+      for (let t = 0; t < 12 && !stop && caught() < 2; t++) await warp(0.5, 6);
+      say(`${caught()} rocks caught already. An assembler crushes metal rock into iron ore: a mine with no ground under it.`); await sleep(5000);
+      ui.look = [c + 8, c]; ui.zoomTo = 0.7;
+      say('Now the engines. Two thrusters on rocket fuel, two rock deflectors, more panels, and a drop chute.');
+      await many([['solar-panel', c + 9, c - 6], ['solar-panel', c + 9, c - 3], ['deflector', c + 6, c - 6], ['deflector', c + 6, c - 2], ['pole', c + 4, c - 1], ['pole', c + 8, c - 1], ['thruster', c + 6, c + 2], ['thruster', c + 9, c + 2], ['drop-chute', c + 3, c + 2]], 260);
+      for (const e of PP.ents.values()) if (e.k === 'thruster') e.fuel = { item: 'rocket-fuel', n: 20 };
+      rebuildAll(); ui.look = [c, c]; ui.zoomTo = 0.55;
+      const shot0 = G.stats.rocksShot || 0, hit0 = G.stats.rockHits || 0;
+      platFly(pl, 'belt');
+      say('Off to the asteroid belt. Out here rocks come straight at the deck: the red marks show where they will land, and the deflectors shoot them down.');
+      for (let t = 0; t < 40 && !stop && !pl.at; t++) { ui.warp = 4; await sleep(500); } ui.warp = 0;
+      const shot = (G.stats.rocksShot || 0) - shot0, hit = (G.stats.rockHits || 0) - hit0;
+      say(`Over the belt. ${shot} rock${shot === 1 ? '' : 's'} shot down on the way${hit ? `, ${hit} got through` : ', none got through'}. Snares here catch a rock every 4 seconds.`); await warp(6, 4);
+      // the catch goes down to Gorr, where the colony has a landing pad
+      const gw = worldOf('gorr');
+      if (gw) {
+        const GL = gw.layers[0], L = gw.land; if (![...GL.ents.values()].some(e => e.k === 'pad')) { const s = ring(L.x + 6, L.y, 8, (x, y) => GL.canPlace('landing-pad', x, y, 0)); if (s) GL.place('landing-pad', ...s, 0); }
+        const ch = [...PP.ents.values()].find(e => e.k === 'chute'); if (ch) { ch.inv = {}; for (const e of PP.ents.values()) if (e.k === 'snare') { for (const k in e.inv) invAdd(ch.inv, k, e.inv[k]); e.inv = {}; } invAdd(ch.inv, 'metal-rock', 40); }
+        say('The catch goes into the drop chute, and the platform sets course for Gorr.');
+        platFly(pl, 'gorr');
+        for (let t = 0; t < 40 && !stop && !pl.at; t++) { ui.warp = 4; await sleep(500); } ui.warp = 0;
+        say('Over Gorr. The chute lets go: the rock falls to the landing pad of the colony below. No rocket needed to come down.');
+        await warp(5, 3); await sleep(2500);
+        platRoute(pl, ['home', 'belt', 'gorr'], true);
+        say('A route: Ember, the belt, Gorr, and round again. Cargo rockets fill it over Ember, the snares fill it in the belt, the chute empties it over Gorr.'); await sleep(6000);
+      }
+      K.space.open(pl.id); say(`${PLANET[pl.id].name} in the system view, on its way round.`); await sleep(6000); K.space.close();
+      travel('home'); while (!stop && G.flight) await sleep(100); await sleep(600);
+    }
+  }
   // three more pads in a second column, clear of the first
   ui.look = [...R(152, 30)]; ui.zoomTo = 0.42;
   say('The spaceport doubles: three more pads in a second row, twelve tiles out so the plumes never touch.');

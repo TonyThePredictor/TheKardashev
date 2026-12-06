@@ -39,7 +39,8 @@ function launchOrbit(e) {
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (siloHold(e)) return HOLD_MSG;
-  if (payloadKind(e.payload) !== 'orbit') return 'load a satellite, collector or mining ship first';
+  if (payloadKind(e.payload) !== 'orbit') return 'load a satellite, collector, mining ship or platform keel first';
+  if (e.payload === 'platform-keel' && !starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).home) return 'platforms fly round the Hearth only';
   { const why = megaCheck(e.payload, starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).id); if (why) return why; }
   const item = e.payload; e.payload = null; e.parts = 0;
   liftoff(e, item);
@@ -48,13 +49,14 @@ function launchOrbit(e) {
 // cargo rockets: whatever is in the silo's cargo hold flies to a landing pad on the route's planet
 function launchCargo(e) {
   if (!e.route || !worldOf(e.route)) return 'set a route to a colonized planet';
+  if (isPlat(e.route) && platOf(e.route).at !== curWorldIdOf(G.layers[-e.z] || G.planet)) return `${platName(e.route)} is not over this planet`;
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
   if (!e.cargo || !Object.keys(e.cargo).length) return 'the cargo hold is empty';
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (siloHold(e)) return HOLD_MSG;
   const items = e.cargo; e.cargo = {}; e.parts = 0;
   liftoff(e, null);
-  G.shipments.push({ from: curWorldIdOf(G.layers[-e.z] || G.planet), dest: e.route, items, eta: G.time + 30 });
+  G.shipments.push({ from: curWorldIdOf(G.layers[-e.z] || G.planet), dest: e.route, items, eta: G.time + (isPlat(e.route) ? 8 : 30) });
   return '';
 }
 function liftoff(e, payload) {
@@ -82,6 +84,7 @@ function tickProgram() {
         if (!st.home) { G.galaxy.spheres[st.id] = (G.galaxy.spheres[st.id] || 0) + 1; G.events.push({ type: 'collector', n: G.galaxy.spheres[st.id], star: st.id }); }
         else { G.dyson.swarm++; G.events.push({ type: 'collector', n: G.dyson.swarm }); }
       }
+      else if (l.payload === 'platform-keel') foundPlatform(l.w);
       else if (megaArrive(l.payload, l.w)) { /* a megaproject segment (megaprojects.js) */ }
       else if (l.payload === 'mining-ship') { G.dyson.ships = (G.dyson.ships || 0) + 1; G.events.push({ type: 'miner', n: G.dyson.ships }); }
     }
@@ -91,7 +94,7 @@ function tickProgram() {
   for (const s of G.shipments) {
     if (G.time < s.eta) continue;
     const w = worldOf(s.dest); if (!w) { s.lost = true; continue; }
-    const pads = [...w.layers[0].ents.values()].filter(e => e.k === 'pad');
+    const pads = [...w.layers[0].ents.values()].filter(e => e.k === 'pad' || (w.plat && e.type === 'platform-helm'));
     for (const k in s.items) for (const p of pads) { while (s.items[k] > 0 && (stacks(p.inv) < BUILD[p.type].slots || (p.inv[k] || 0) % ITEMS[k].stack)) { invAdd(p.inv, k); s.items[k]--; } if (!s.items[k]) { delete s.items[k]; break; } }
     if (!Object.keys(s.items).length) { s.done = true; bump(G.stats, 'deliveries'); G.events.push({ type: 'delivery', dest: s.dest }); }
   }

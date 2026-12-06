@@ -68,6 +68,7 @@ function accepts(e, item) {
     case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return isPack(item) && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
+    case 'house': case 'market': return peopleAccepts(e, item);
   }
   return false;
 }
@@ -76,6 +77,7 @@ function insert(e, item) {
   if (!accepts(e, item)) return false;
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': case 'turret': case 'barracks': case 'tradepost': invAdd(e.inv, item); return true;
+    case 'house': case 'market': invAdd(e.inv || (e.inv = {}), item); return true;
     case 'silo': if (payloadKind(item)) e.payload = item; else if (RECIPE['rocket-part'].in[item]) invAdd(e.inv, item); else invAdd(e.cargo || (e.cargo = {}), item); return true;
     case 'pad': invAdd(e.inv, item); return true;
     case 'furnace':
@@ -91,6 +93,7 @@ function insert(e, item) {
 function provides(e) {
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return Object.keys(e.inv);
+    case 'farm': return Object.keys(e.inv || {});
     case 'silo': return Object.keys(e.store || {});
     case 'lift': case 'tradepost': return Object.keys(e.recv);
     case 'rival': { const r = rivalOf(e.rid); return r && r.state === 'assimilated' && e.inv ? Object.keys(e.inv) : []; }
@@ -102,6 +105,7 @@ function provides(e) {
 function takeFrom(e, item) {
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return invTake(e.inv, item);
+    case 'farm': return !!e.inv && invTake(e.inv, item);
     case 'silo': return invTake(e.store || {}, item);
     case 'lift': case 'tradepost': return invTake(e.recv, item);
     case 'rival': return !!e.inv && invTake(e.inv, item);
@@ -150,7 +154,8 @@ function tick() {
     const r = tickWorld(w); total += r.total; cap += r.cap; dem += r.dem;
   }
   G.layers = here; World.nets = curWorld().nets;
-  for (const w of G.worlds) tickWeather(w);
+  for (const w of G.worlds) { tickWeather(w); tickPeople(w); }
+  tickRivalPeople();
   tickAI();
   tickRivals(); tickWar();
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
@@ -167,7 +172,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w) * starSun(w.id);
@@ -697,6 +702,7 @@ function pickUp(e, partner) {
   if (e.payload) give(e.payload, 1);
   if (e.k === 'assembler' && e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) give(k, RECIPE[e.recipe].in[k]);
   give('signal-wire', wireCount(e));
+  peopleRehouse(P, e);
   P.remove(e);
   if (e.pair && !partner) { e.pair.pair = null; pickUp(e.pair, true); }
   // anyone standing on the other end of removed stairs is left where they are
@@ -716,6 +722,7 @@ function launchCheck(e, dest) {
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (siloHold(e)) return HOLD_MSG;
   if (!G.tech.done.colonization) return 'research Colonization first';
+  { const w = G.worlds.find(q => q.layers.includes(G.layers[-e.z])) || curWorld(), n = colonistsOn(w); if (n < PEOPLE.colonists) return `a colony needs ${PEOPLE.colonists} colonists, and only ${n} people live on ${PLANET[w.id].name}: build homes and feed them`; }
   if (!starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).home) return 'colony pods only reach planets around the Hearth: send a seed ship to another star';
   const p = PLANET[dest]; if (!p) return 'unknown planet';
   if (p.home || colonized(dest)) return `${p.name} already has a colony`;
@@ -725,6 +732,7 @@ function launchCheck(e, dest) {
 function launchRocket(e, dest) {
   const why = launchCheck(e, dest); if (why) return why;
   e.parts = 0; e.payload = null; e.status = 'nopayload';
+  takeColonists(G.worlds.find(q => q.layers.includes(G.layers[-e.z])) || curWorld(), PEOPLE.colonists);
   const from = G.player.w; curWorld().dock = { x: G.player.x, y: G.player.y };
   // the engineer rides along in the capsule
   G.flight = { kind: 'colony', from, dest, t: 0, x: e.x + e.w / 2, y: e.y + e.h / 2, z: e.z };
@@ -800,7 +808,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

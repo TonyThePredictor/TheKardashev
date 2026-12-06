@@ -100,7 +100,8 @@ function iconURL(item) { return ICON_URL[item] || (ICON_URL[item] = icon(item).t
 function drawItem(g, item, x, y, s) {
   const u = s / 64; g.save(); g.translate(x, y); g.scale(u, u); g.lineJoin = 'round';
   const ore = ORE_ID[item];
-  if (ore) {
+  if (drawPeopleItem(g, item)) { /* food */ }
+  else if (ore) {
     const [d, m, l] = ORE_COL[ore];
     for (const [ox, oy, r] of [[-11, 6, 13], [10, 8, 11], [0, -10, 12]]) {
       g.fillStyle = d; g.beginPath(); g.ellipse(ox, oy + 2, r, r * 0.82, 0, 0, 7); g.fill();
@@ -710,6 +711,7 @@ function drawEntity(c, e, px, py, S, time) {
       break;
     }
     case 'wheel': case 'nursery': case 'reclaimer': drawEcoEnt(c, e, px, py, S, time); break;
+    case 'house': case 'farm': case 'market': case 'amenity': drawPeopleEnt(c, e, px, py, S, time); break;
     case 'scrubber': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = lg(c, px, py, px, py + h, '#7f9a86', '#3d5546'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
@@ -1085,6 +1087,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
   const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = 1 - sunlight();
+  if (P.z === 0 || deep) drawPeopleWalkers(ctx, P, vis, ox, oy, S, time);
   for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
   for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
   if (layered) layerEnd(S, deep ? 1 : night);
@@ -1194,7 +1197,7 @@ function draw(time, ui) {
       ctx.globalAlpha = 0.6;
       const fake = { type: gh.type, k: BUILD[gh.type].kind, w, h: hh, dir: BUILD[gh.type].rot ? gh.dir : 0, anim: 0, items: [], inFrom: -1, phase: 0, t: 0, load: 0 };
       drawEntity(ctx, fake, gx, gy, S, time); if (fake.k === 'inserter') drawInserterArm(ctx, fake, gx, gy, S);
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 1; drawPeopleReach(ctx, fake, gx, gy, S);
       ctx.fillStyle = gh.ok ? 'rgba(90,220,120,.18)' : 'rgba(240,70,60,.3)'; ctx.fillRect(gx, gy, w * S, hh * S);
       // direction arrow
       if (BUILD[gh.type].rot) {
@@ -1221,6 +1224,7 @@ function draw(time, ui) {
       ctx.beginPath();
       for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + bw * S, y, -1, 1], [x, y + bh * S, 1, -1], [x + bw * S, y + bh * S, -1, -1]]) { ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L); }
       ctx.stroke();
+      if (e) drawPeopleReach(ctx, e, x, y, S);
       if (e && e.k === 'inserter') {
         const { sx, sy, tx, ty } = inserterEnds(e);
         ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,210,122,.7)'; ctx.strokeRect(ox + sx * S + 2, oy + sy * S + 2, S - 4, S - 4);

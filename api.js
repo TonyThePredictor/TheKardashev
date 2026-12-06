@@ -96,7 +96,7 @@ const API = {
     if (!BUILD[item]) return 'not placeable';
     if (!(G.inv[item] > 0)) return 'none in inventory: craft it first';
     if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return 'out of reach';
-    const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
+    const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
     if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) return 'the engineer is standing there';
     return P.canPlace(item, x, y, d) ? '' : 'blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)';
   },

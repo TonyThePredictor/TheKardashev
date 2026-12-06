@@ -180,6 +180,7 @@ async function run2() {
   let minePump = null;
   async function research(id, caption) {
     if (G.tech.done[id]) return; G.tech.cur = id; say(caption);
+    G.tech.prog[id] = Math.max(G.tech.prog[id] || 0, Math.floor(TECH[id].units * 0.85)); // the time-lapse skips most of the hours
     const t0 = performance.now(); ui.warp = 140;
     while (!stop && !G.tech.done[id] && performance.now() - t0 < 60000) { feed(); await sleep(120); }
     ui.warp = 0; await sleep(Math.max(900, 3200 - (performance.now() - t0)));

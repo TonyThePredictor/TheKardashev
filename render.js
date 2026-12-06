@@ -118,7 +118,7 @@ function drawItem(g, item, x, y, s) {
 }
 
 // ---------- entity drawing ----------
-const BELT_COL = { 'belt': '#c99a2e', 'fast-belt': '#c2473a' };
+const BELT_COL = { 'belt': '#c99a2e', 'fast-belt': '#c2473a', 'belt-tunnel': '#c99a2e', 'splitter': '#c2473a' };
 function beltPath(e, px, py, S) {
   // quadratic path from entry edge midpoint, via centre, to exit edge midpoint
   const cx = px + S / 2, cy = py + S / 2, [dx, dy] = DIRS[e.dir];
@@ -132,6 +132,9 @@ function drawBelt(c, e, px, py, S, time) {
   c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]);
   c.strokeStyle = BELT_COL[e.type]; c.lineWidth = S * 0.86; c.stroke();
   c.strokeStyle = '#2a2724'; c.lineWidth = S * 0.66; c.stroke();
+  // lane divider
+  c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = Math.max(1, S * 0.03); c.stroke();
+  if (BUILD[e.type].tunnel) { drawTunnelHood(c, e, px, py, S); return; }
   // chevrons
   const off = (time * BUILD[e.type].speed) % 0.5;
   c.strokeStyle = 'rgba(120,112,100,.9)'; c.lineWidth = Math.max(1, S * 0.07);
@@ -140,9 +143,40 @@ function drawBelt(c, e, px, py, S, time) {
     c.beginPath(); c.moveTo(x - Math.cos(a - 0.9) * S * 0.2, y - Math.sin(a - 0.9) * S * 0.2); c.lineTo(x, y); c.lineTo(x - Math.cos(a + 0.9) * S * 0.2, y - Math.sin(a + 0.9) * S * 0.2); c.stroke();
   }
 }
+// a hood over the half of the tile where items go under (way in) or come up (way out)
+function drawTunnelHood(c, e, px, py, S) {
+  const cx = px + S / 2, cy = py + S / 2;
+  c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+  const out = e.role === 'out', y0 = out ? 0 : -S / 2;
+  c.fillStyle = '#3b3631'; rr(c, -S * 0.46, y0, S * 0.92, S / 2, S * 0.1); c.fill();
+  c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.46, out ? S * 0.38 : y0, S * 0.92, S * 0.12);
+  c.fillStyle = '#141210'; c.fillRect(-S * 0.32, out ? 0 : -S * 0.07, S * 0.64, S * 0.07);
+  if (!e.role && !e.icon) { c.fillStyle = 'rgba(255,90,60,.8)'; c.beginPath(); c.arc(0, -S * 0.25, S * 0.07, 0, 7); c.fill(); }
+  c.restore();
+}
 function drawBeltItems(c, e, px, py, S) {
-  const p = beltPath(e, px, py, S), s = S * 0.42;
-  for (const it of e.items) { const [x, y] = bez(p, it.pos); c.drawImage(icon(it.item), x - s / 2, y - s / 2, s, s); }
+  const p = beltPath(e, px, py, S), s = S * 0.3, len = e.len || 1, hood = BUILD[e.type].tunnel && e.role;
+  for (const it of e.items) {
+    if (hood === 'in' && it.pos > 0.45) continue; // under the ground
+    if (hood === 'out' && it.pos < 0.5) continue;
+    const t = Math.min(1, it.pos / (hood === 'in' ? 1 : len));
+    const [x, y] = bez(p, t), [x2, y2] = bez(p, Math.min(1, t + 0.02)), [x0, y0] = bez(p, Math.max(0, t - 0.02));
+    const tx = x2 - x0, ty = y2 - y0, l = Math.hypot(tx, ty) || 1, sg = it.lane ? 1 : -1, o = S * 0.17;
+    c.drawImage(icon(it.item), x - ty / l * o * sg - s / 2, y + tx / l * o * sg - s / 2, s, s);
+  }
+}
+function drawSplitter(c, e, px, py, S) {
+  const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, along = (e.dir & 1) ? h : w;
+  c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+  const W = (e.dir & 1) ? h : w;
+  for (const ox of [-W / 4, W / 4]) {
+    c.fillStyle = BELT_COL.splitter; c.fillRect(ox - S * 0.43, -S / 2, S * 0.86, S);
+    c.fillStyle = '#2a2724'; c.fillRect(ox - S * 0.33, -S / 2, S * 0.66, S);
+  }
+  c.fillStyle = '#4a4540'; rr(c, -W / 2 + S * 0.06, -S * 0.2, W - S * 0.12, S * 0.4, S * 0.08); c.fill();
+  c.fillStyle = '#c2473a'; rr(c, -W / 2 + S * 0.1, -S * 0.16, W - S * 0.2, S * 0.1, S * 0.04); c.fill();
+  c.strokeStyle = '#d9c38a'; c.lineWidth = S * 0.06; c.beginPath(); c.moveTo(-W / 4, S * 0.1); c.lineTo(0, -S * 0.02); c.lineTo(W / 4, S * 0.1); c.stroke();
+  c.restore();
 }
 function shadow(c, px, py, w, h, S) { c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, px + S * 0.18, py + S * 0.22, w - S * 0.1, h - S * 0.1, S * 0.15); c.fill(); }
 function chute(c, e, px, py, S, col) {
@@ -158,6 +192,7 @@ function drawEntity(c, e, px, py, S, time) {
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, t = e.anim || 0;
   switch (e.k) {
     case 'belt': drawBelt(c, e, px, py, S, time); break;
+    case 'splitter': drawSplitter(c, e, px, py, S); break;
     case 'chest': {
       shadow(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S);
       const iron = e.type === 'iron-chest';

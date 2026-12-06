@@ -65,6 +65,8 @@ const ITEMS = {
   'iron-chest':      { name: 'Iron chest',         stack: 50,  place: 'iron-chest' },
   'belt':            { name: 'Transport belt',     stack: 100, place: 'belt' },
   'fast-belt':       { name: 'Fast belt',          stack: 100, place: 'fast-belt' },
+  'splitter':        { name: 'Splitter',           stack: 50,  place: 'splitter' },
+  'belt-tunnel':     { name: 'Belt tunnel',        stack: 50,  place: 'belt-tunnel' },
   'burner-inserter': { name: 'Burner inserter',    stack: 50,  place: 'burner-inserter' },
   'inserter':        { name: 'Inserter',           stack: 50,  place: 'inserter' },
   'fast-inserter':   { name: 'Fast inserter',      stack: 50,  place: 'fast-inserter' },
@@ -96,6 +98,10 @@ const BUILD = {
   'iron-chest':      { kind: 'chest',    w: 1, h: 1, slots: 32 },
   'belt':            { kind: 'belt',     w: 1, h: 1, speed: 1.875, rot: true },
   'fast-belt':       { kind: 'belt',     w: 1, h: 1, speed: 3.75,  rot: true },
+  // two tiles wide: takes from both belts behind it, shares out to both belts in front
+  'splitter':        { kind: 'splitter', w: 2, h: 1, speed: 3.75,  rot: true },
+  // place two facing the same way, up to 4 tiles apart: items go under whatever is between
+  'belt-tunnel':     { kind: 'belt',     w: 1, h: 1, speed: 1.875, rot: true, tunnel: 5 },
   'burner-inserter': { kind: 'inserter', w: 1, h: 1, rate: 0.6,  burner: true, power: 94e3, rot: true, color: '#5b4a3a' },
   'inserter':        { kind: 'inserter', w: 1, h: 1, rate: 0.83, elec: true, power: 13e3, rot: true, color: '#d9a62e' },
   'fast-inserter':   { kind: 'inserter', w: 1, h: 1, rate: 2.3,  elec: true, power: 46e3, rot: true, color: '#3f7fc4' },
@@ -149,6 +155,8 @@ const RECIPES = [
   { id: 'red-science',    out: { 'red-science': 1 },    in: { 'copper-plate': 1, 'iron-gear': 1 }, t: 5 },
   { id: 'assembler',      out: { 'assembler': 1 },      in: { 'circuit': 3, 'iron-gear': 5, 'iron-plate': 9 }, t: 0.5, tech: 'automation' },
   { id: 'fast-belt',      out: { 'fast-belt': 1 },      in: { 'iron-gear': 5, 'belt': 1 }, t: 0.5, tech: 'logistics' },
+  { id: 'splitter',       out: { 'splitter': 1 },       in: { 'circuit': 5, 'iron-plate': 5, 'belt': 4 }, t: 1, tech: 'logistics' },
+  { id: 'belt-tunnel',    out: { 'belt-tunnel': 2 },    in: { 'iron-plate': 10, 'belt': 5 }, t: 1, tech: 'logistics' },
   { id: 'fast-inserter',  out: { 'fast-inserter': 1 },  in: { 'circuit': 2, 'inserter': 1, 'iron-plate': 2 }, t: 0.5, tech: 'fast-inserter' },
   { id: 'green-science',  out: { 'green-science': 1 },  in: { 'inserter': 1, 'belt': 1 }, t: 6, tech: 'logistic-science' },
   { id: 'assembler-2',    out: { 'assembler-2': 1 },    in: { 'steel-plate': 2, 'circuit': 3, 'iron-gear': 5, 'assembler': 1 }, t: 0.5, tech: 'automation-2' },
@@ -181,7 +189,7 @@ const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 // Research. cost = packs per unit, units = how many units, t = seconds per unit (per lab).
 const TECHS = [
   { id: 'automation',       name: 'Automation',        cost: { 'red-science': 1 }, units: 10, t: 10, needs: [], text: 'Assembling machines craft for you.' },
-  { id: 'logistics',        name: 'Logistics',         cost: { 'red-science': 1 }, units: 20, t: 10, needs: [], text: 'Fast belts and iron chests.' },
+  { id: 'logistics',        name: 'Logistics',         cost: { 'red-science': 1 }, units: 20, t: 10, needs: [], text: 'Splitters, belt tunnels, fast belts and iron chests.' },
   { id: 'logistic-science', name: 'Logistic science',  cost: { 'red-science': 1 }, units: 40, t: 5,  needs: ['automation'], text: 'Green science packs.' },
   { id: 'steel',            name: 'Steel processing',  cost: { 'red-science': 1 }, units: 50, t: 5,  needs: ['automation'], text: 'Smelt iron plates into steel.' },
   { id: 'fast-inserter',    name: 'Fast inserter',     cost: { 'red-science': 1 }, units: 30, t: 10, needs: ['automation'], text: 'Inserters three times as quick.' },
@@ -204,7 +212,11 @@ const TECHS = [
   { id: 'rocket-silo',        name: 'Rocket silo',        cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 200, t: 10, needs: ['rocketry'], text: 'The silo and the three rocket parts: structure, fuel and control.' },
   { id: 'colonization',       name: 'Colonization',       cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 150, t: 10, needs: ['rocket-silo'], text: 'Colony pods: a rocket payload that starts industry on another planet.' },
 ];
+// research gets steeper with every age: a working science factory, not a few hand-made packs
+const AGE_COST = { steam: 2, industrial: 3, computer: 4, space: 5 };
+{ let a = 'steam'; for (const t of TECHS) { t.units = Math.round(t.units * AGE_COST[a]); if (t.age) a = t.age; } }
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
+const PLAYER_SLOTS = 60; // stacks the player can carry
 
 // Milestones guide the first hours and pay out small rewards.
 // check(g) returns [current, target].
@@ -254,7 +266,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -277,6 +289,8 @@ const DESC = {
   'iron-chest': 'Stores 32 stacks of items.',
   'belt': 'Moves items in the direction it faces, 7.5 a second. Drag to lay lines; corners form on their own.',
   'fast-belt': 'A belt twice as fast as the basic one.',
+  'splitter': 'Two tiles wide. Takes items from the belts behind it and shares them between the belts in front, lane by lane. If one side is blocked, everything goes to the other.',
+  'belt-tunnel': 'Place two facing the same way, up to 4 tiles apart. The first takes items under the ground, the second brings them back up. Use it to cross other belts.',
   'burner-inserter': 'Grabs items from the tile behind it and drops them in front. Burns coal and feeds itself from the fuel it handles.',
   'inserter': 'Grabs items from the tile behind it and drops them in front. Runs on electricity.',
   'fast-inserter': 'An electric inserter almost three times as quick.',

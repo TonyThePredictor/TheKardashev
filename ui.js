@@ -49,7 +49,7 @@ function updateHover() {
     ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
   } else if (ui.cursor) {
     const g = ghostPos(t);
-    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
+    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
     ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
@@ -242,7 +242,7 @@ $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('ope
 for (const id of ['bTech', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
-const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
+const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
   ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'assembler', 'assembler-2', 'lab']],
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']],
   ['Industrial and Computer Ages', ['engine-unit', 'concrete', 'steel-furnace', 'blue-science', 'processor', 'solar-panel', 'purple-science']],
@@ -254,7 +254,7 @@ function renderWin(force) {
   if (w === 'inv') {
     title = 'Inventory and crafting';
     const inv = Object.keys(G.inv).filter(k => G.inv[k] > 0).sort((a, b) => Object.keys(ITEMS).indexOf(a) - Object.keys(ITEMS).indexOf(b));
-    html = `<div class="cols"><div><h4>Inventory</h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty. Hold right mouse on resources to gather.</span>'}</div>
+    html = `<div class="cols"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty. Hold right mouse on resources to gather.</span>'}</div>
       <h4>Tip</h4><p style="margin:0;font-size:14px;color:#d4c6aa">${document.body.classList.contains('touch') ? 'Tap to craft one; press and hold to see what it is.' : 'Click to craft one, right-click for five, shift-click for as many as you can.'} Missing parts are crafted for you when you have the raw plates.</p></div><div>`;
     for (const [g, list] of GROUPS) {
       html += `<h4>${g}</h4><div class="grid">`;
@@ -322,6 +322,7 @@ function entityHTML(e) {
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
   if (e.k === 'assembler') {
     h += `<div class="mach">${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
+      ${e.recipe ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
       <h4 style="margin-top:12px">Recipe</h4><div class="grid">${RECIPES.filter(r => !r.by && recipeUnlocked(r)).map(r => `<div class="slot${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(Object.keys(r.out)[0])}</div>`).join('')}</div>`;
   }
   if (e.k === 'lab') {
@@ -408,9 +409,25 @@ $('wb').addEventListener('mousemove', ev => {
   showTip(tipHTML(kind, id), ev.clientX, ev.clientY);
 });
 const descHTML = id => DESC[id] ? `<p class="desc">${esc(DESC[id])}</p>` : '';
+// ratios: how fast one machine makes a recipe, and how many machines it takes to feed it
+const ORE_IDS = new Set(Object.values(ORE).filter(Boolean));
+function perMin(r, speed) { return 60 / (r.t / speed); }
+function makerOf(item) { return RECIPES.find(r => r.out[item] && r.by !== 'silo'); }
+function ratioHTML(r, speed, label) {
+  if (!r || r.by === 'silo') return '';
+  const cyc = perMin(r, speed), out = Object.keys(r.out)[0];
+  const lines = Object.keys(r.in).map(k => {
+    const need = cyc * r.in[k];
+    let feed = '';
+    if (ORE_IDS.has(k)) feed = `${Math.ceil(need / (60 * BUILD['electric-drill'].speed) * 10) / 10} electric drills`;
+    else { const m = makerOf(k); if (m) { const one = perMin(m, m.by === 'furnace' ? 1 : 0.5) * m.out[k]; feed = `${Math.round(need / one * 10) / 10} ${m.by === 'furnace' ? 'stone furnaces' : 'assemblers'}`; } }
+    return `<div style="color:var(--mute)">${esc(name(k))}: ${Math.round(need * 10) / 10}/min${feed ? ` ≈ ${feed}` : ''}</div>`;
+  }).join('');
+  return `<div style="margin-top:4px">${label}: ${Math.round(cyc * r.out[out] * 10) / 10} ${esc(name(out))}/min</div>${lines}`;
+}
 function tipHTML(kind, id) {
   if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
-    return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>`; }
+    return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }
 function showTip(h, x, y) {
@@ -483,6 +500,7 @@ function renderHUD() {
 function drainEvents() {
   for (const ev of G.events) {
     if (ev.type === 'gain') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('mine'); }
+    else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> ${PLAYER_SLOTS} stacks is all you can carry. Put things in a chest, or build belts and let the factory carry them.`, 4500); sfx('deny'); }
     else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
     else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward); toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }

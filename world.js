@@ -170,16 +170,40 @@ class Planet {
     this.dirty = false;
     if (this.z < 0) this.rebuildCaves();
     const belts = [], ents = [...this.ents.values()];
-    for (const e of ents) if (e.k === 'belt') belts.push(e);
+    for (const e of ents) if (e.k === 'belt') { belts.push(e); for (const it of e.items) if (it.lane === undefined) it.lane = 1; }
+    // belt tunnels pair up: the upstream one of two facing the same way, close enough, is the way in
+    const tunnels = belts.filter(b => BUILD[b.type].tunnel);
+    for (const t of tunnels) { t.role = null; t.len = 1; t.mate = null; }
+    tunnels.sort((a, b) => (a.x * DIRS[a.dir][0] + a.y * DIRS[a.dir][1]) - (b.x * DIRS[b.dir][0] + b.y * DIRS[b.dir][1]));
+    for (const t of tunnels) {
+      if (t.role) continue;
+      const [dx, dy] = DIRS[t.dir];
+      for (let k = 1; k < BUILD[t.type].tunnel + 1; k++) {
+        const o = this.entAt(t.x + dx * k, t.y + dy * k);
+        if (o && BUILD[o.type].tunnel && o.dir === t.dir) { if (!o.role) { t.role = 'in'; o.role = 'out'; t.mate = o; o.mate = t; t.len = k; } break; }
+      }
+    }
+    // splitters: which belts they feed
+    const splitters = ents.filter(e => e.k === 'splitter');
+    const tilesOf = e => { const [w, h] = this.dims(e.type, e.dir), r = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) r.push([e.x + i, e.y + j]); return r; };
+    for (const sp of splitters) {
+      if (!sp.items) sp.items = []; if (!sp.tog) sp.tog = [0, 0];
+      const [dx, dy] = DIRS[sp.dir];
+      sp.outs = tilesOf(sp).map(([x, y]) => { const n = this.entAt(x + dx, y + dy); return n && n.k === 'belt' && n.dir === sp.dir && n.role !== 'out' ? n : null; });
+    }
+    this.splitters = splitters;
     // belts: who feeds whom, and curve shape
     for (const b of belts) {
       const [dx, dy] = DIRS[b.dir]; const n = this.entAt(b.x + dx, b.y + dy);
-      b.next = (n && n.k === 'belt' && n.dir !== ((b.dir + 2) & 3)) ? n : null;
+      if (b.role === 'in') { b.next = b.mate; continue; }
+      if (n && n.k === 'splitter') { b.next = n.dir === b.dir ? n : null; continue; }
+      b.next = (n && n.k === 'belt' && n.dir !== ((b.dir + 2) & 3) && n.role !== 'out' && !(n.role === 'in' && n.dir !== b.dir)) ? n : null;
     }
     for (const b of belts) {
       const back = this.entAt(b.x - DIRS[b.dir][0], b.y - DIRS[b.dir][1]);
       const straight = back && back.k === 'belt' && back.next === b;
       let sides = [];
+      if (b.role) { b.inFrom = -1; continue; }
       for (const s of [(b.dir + 1) & 3, (b.dir + 3) & 3]) {
         const n = this.entAt(b.x + DIRS[s][0], b.y + DIRS[s][1]);
         if (n && n.k === 'belt' && n.next === b) sides.push(s);
@@ -293,7 +317,8 @@ function initEntity(e) {
   const b = BUILD[e.type];
   e.energy = 0; e.fuel = null; // {item,n}
   e.status = '';
-  if (e.k === 'belt') e.items = [];        // {item,pos}
+  if (e.k === 'belt') e.items = [];        // {item,pos,lane}
+  if (e.k === 'splitter') { e.items = []; e.tog = [0, 0]; }
   if (e.k === 'chest' || e.k === 'hub') e.inv = {};
   if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }

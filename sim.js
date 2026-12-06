@@ -30,6 +30,8 @@ function newGame(seed) {
 // ---------- inventory helpers ----------
 function invAdd(inv, item, n = 1) { inv[item] = (inv[item] || 0) + n; }
 function invTake(inv, item, n = 1) { if ((inv[item] || 0) < n) return false; inv[item] -= n; if (!inv[item]) delete inv[item]; return true; }
+// would the player's pockets hold these extra items?
+function roomFor(got) { const inv = { ...G.inv }; for (const k in got) inv[k] = (inv[k] || 0) + got[k]; return stacks(inv) <= PLAYER_SLOTS; }
 function stacks(inv) { let s = 0; for (const k in inv) s += Math.ceil(inv[k] / ITEMS[k].stack); return s; }
 function bump(map, k, n = 1) { map[k] = (map[k] || 0) + n; }
 
@@ -56,7 +58,7 @@ function accepts(e, item) {
   return false;
 }
 function insert(e, item) {
-  if (e.k === 'belt') return beltInsert(e, item, 0.5);
+  if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
     case 'chest': case 'hub': case 'assembler': case 'lab': case 'lift': invAdd(e.inv, item); return true;
@@ -88,10 +90,17 @@ function takeFrom(e, item) {
   }
   return false;
 }
-function beltInsert(b, item, pos) {
-  for (const it of b.items) if (Math.abs(it.pos - pos) < GAP - 0.001) return false;
-  b.items.push({ item, pos }); b.items.sort((a, c) => c.pos - a.pos); return true;
+// belts have two lanes: 0 left, 1 right, as seen facing the way the belt runs
+function beltInsert(b, item, pos, lane = 1) {
+  if (b.k === 'splitter') { let n = 0; for (const it of b.items) if (it.lane === lane) n++; if (n >= 2) return false; b.items.push({ item, pos: 0, lane }); return true; }
+  for (const it of b.items) if (it.lane === lane && Math.abs(it.pos - pos) < GAP - 0.001) return false;
+  b.items.push({ item, pos, lane }); b.items.sort((a, c) => c.pos - a.pos); return true;
 }
+// the lane an inserter or drill facing `d` drops onto: the far one
+function dropLane(b, d) { return d === ((b.dir + 3) & 3) ? 0 : 1; }
+// put onto a belt (or anything else) from something facing d
+function insertFacing(t, item, d) { return t.k === 'belt' || t.k === 'splitter' ? beltInsert(t, item, 0.5, t.k === 'belt' ? dropLane(t, d) : 1) : insert(t, item); }
+function beltLen(b) { return b.len || 1; }
 
 // burn fuel for `joules`; returns fraction actually available (0..1)
 function burn(e, joules) {
@@ -162,16 +171,27 @@ function tickLayer(P, sat, want) {
 
   // belts, downstream first
   for (const b of P.beltOrder) {
-    const sp = BUILD[b.type].speed * TICK, its = b.items;
+    const sp = BUILD[b.type].speed * TICK, its = b.items, len = beltLen(b), lead = [null, null];
     for (let i = 0; i < its.length; i++) {
-      const it = its[i];
-      let lim = i === 0 ? 1 : its[i - 1].pos - GAP;
-      let np = Math.min(it.pos + sp, lim);
-      if (i === 0 && it.pos + sp >= 1 && b.next) {
-        const n = b.next, entry = (n.dir === b.dir || n.inFrom >= 0) ? 0 : 0.5;
-        if (beltInsert(n, it.item, entry)) { its.splice(0, 1); i--; continue; }
+      const it = its[i], L = it.lane;
+      const lim = lead[L] === null ? len : lead[L] - GAP;
+      if (lead[L] === null && it.pos + sp >= len && b.next) {
+        const n = b.next;
+        let entry = 0, lane = L;
+        if (n.k === 'belt' && n.dir !== b.dir && n.inFrom < 0) { entry = 0.5; lane = ((b.dir + 2) & 3) === ((n.dir + 1) & 3) ? 1 : 0; } // side-loading: the near lane
+        if (beltInsert(n, it.item, entry, lane)) { its.splice(i, 1); i--; continue; }
       }
-      it.pos = Math.max(it.pos, np);
+      it.pos = Math.max(it.pos, Math.min(it.pos + sp, lim)); lead[L] = it.pos;
+    }
+  }
+  // splitters: each lane alternates between the two belts in front
+  for (const e of P.splitters || []) {
+    for (let i = 0; i < e.items.length; i++) {
+      const it = e.items[i], outs = e.outs;
+      for (let k = 0; k < 2; k++) {
+        const side = (e.tog[it.lane] + k) & 1, o = outs[side];
+        if (o && beltInsert(o, it.item, 0, it.lane)) { e.tog[it.lane] = side ^ 1; e.items.splice(i, 1); i--; break; }
+      }
     }
   }
 
@@ -190,7 +210,7 @@ function tickLayer(P, sat, want) {
       }
       case 'drill': {
         e.status = 'working';
-        if (e.hold) { const t = outTarget(P, e); if (t && insert(t, e.hold)) e.hold = null; else { e.status = t ? 'blocked' : 'notarget'; break; } }
+        if (e.hold) { const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null; else { e.status = t ? 'blocked' : 'notarget'; break; } }
         let f = 1;
         if (b.burner) { f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; } }
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
@@ -203,7 +223,7 @@ function tickLayer(P, sat, want) {
           const k = tiles[(Math.random() * tiles.length) | 0], item = ORE[P.ore[k]];
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
           e.hold = item; bump(G.stats.mined, item);
-          const t = outTarget(P, e); if (t && insert(t, e.hold)) e.hold = null;
+          const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null;
         }
         break;
       }
@@ -382,7 +402,7 @@ function updateInserter(P, e, b, sat, want) {
       if (!e.fuel) { e.status = 'nofuel'; return; }
     }
     for (const it of provides(src)) {
-      if (dst.k === 'belt' ? beltHasRoom(dst) : accepts(dst, it)) {
+      if (dst.k === 'belt' ? beltHasRoom(dst, dropLane(dst, e.dir)) : dst.k === 'splitter' ? false : accepts(dst, it)) {
         if (takeFrom(src, it)) { e.hand = it; e.phase = 1; e.t = 0; break; }
       }
     }
@@ -394,10 +414,10 @@ function updateInserter(P, e, b, sat, want) {
   if (e.phase === 1 && e.t >= 1) {
     e.t = 1;
     if (!dst) return;
-    if (insert(dst, e.hand)) { e.hand = null; e.phase = 2; e.t = 0; } else e.status = 'blocked';
+    if (insertFacing(dst, e.hand, e.dir)) { e.hand = null; e.phase = 2; e.t = 0; } else e.status = 'blocked';
   } else if (e.phase === 2 && e.t >= 1) { e.t = 0; e.phase = 0; }
 }
-function beltHasRoom(b) { return !b.items.some(i => Math.abs(i.pos - 0.5) < GAP - 0.001); }
+function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
 
 // ---------- research ----------
 function researchUnit(id) {
@@ -484,6 +504,10 @@ function updatePlayer() {
     if (!target) { p.mining = null; return; }
     const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
     m.p += TICK / dur; m.kind = target;
+    if (m.p >= 1 && target !== 'ent') {
+      const got = target === 'rock' ? (P.ore[k] ? { stone: 2, [ORE[P.ore[k]]]: 3 } : { stone: 2 }) : target === 'feat' ? (P.feat[k] === 2 ? { stone: 20, coal: 4 } : { wood: 4 }) : { [ORE[P.ore[k]]]: 1 };
+      if (!roomFor(got)) { m.p = 0; p.mining = null; G.events.push({ type: 'full' }); return; }
+    }
     if (m.p >= 1) {
       m.p = 0; p.mined = (p.mined || 0) + 1;
       if (target === 'ent') { pickUp(ent); p.mining = null; }
@@ -528,7 +552,7 @@ function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
     if (!P.inb(tx, ty) || SOLID[P.tile[P.idx(tx, ty)]]) return false;
-    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
+    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'splitter' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
     if (P.feat[P.idx(tx, ty)]) return false;
   }
   return true;

@@ -582,6 +582,7 @@ async function run2() {
   await many(poles([[148, 23], [154, 23], [148, 41], [154, 41], [158, 23], [158, 41], [158, 5], [158, 11], [158, 17], [158, 29], [158, 35], [158, 47], [158, 53]].map(([x, y]) => R(x, y))), 40);
   rebuildAll();
   G.tech.done['dyson-swarm'] = true;
+  const mix_ = (a, b, k) => a + (b - a) * k;
   const many_ = (k, n) => { const w = ((ITEMS[k] || {}).name || k).toLowerCase(); return `${n.toLocaleString()} ${n > 1 && !/(alloy|s)$/.test(w) ? w + 's' : w}`; };
   const C = SPHERE.collectors, bill = r => Object.entries(r.in).map(([k, n]) => many_(k, n * C)).join(', ');
   say(`The swarm needs ${C.toLocaleString()} Dyson collectors: ${bill(RECIPE['dyson-collector'])}, and a rocket for each.`); await sleep(6500);
@@ -594,8 +595,12 @@ async function run2() {
   K.space.open('home'); await sleep(1500);
   const swarmTo = async (to, ms, label) => { const from = G.dyson.swarm, t0 = performance.now(); while (!stop && performance.now() - t0 < ms) { G.dyson.swarm = Math.round(from + (to - from) * (performance.now() - t0) / ms); say(`${label} ${G.dyson.swarm.toLocaleString()} of ${C.toLocaleString()} collectors around the sun.`); await sleep(150); } G.dyson.swarm = to; };
   await swarmTo(C, 9000, 'Time-lapse, decades:');
-  say(`The other part of the shell is mass. Mining ships strip the asteroid belt: ${SPHERE.belt.toLocaleString()} tonnes of ore.`);
-  { const t0 = performance.now(); while (!stop && performance.now() - t0 < 6000) { G.dyson.asteroids = Math.round(SPHERE.belt * (performance.now() - t0) / 6000); await sleep(150); } G.dyson.asteroids = SPHERE.belt; G.dyson.ships = Math.max(G.dyson.ships || 0, 200); }
+  const SV = K.space.view; SV.sel = null; SV.dist = 330; SV.pitch = 0.75;
+  G.dyson.ships = Math.max(G.dyson.ships || 0, 40);
+  say(`The other part of the shell is mass. ${G.dyson.ships} mining ships shuttle between Ember and the asteroid belt: ${SPHERE.belt.toLocaleString()} tonnes of ore to strip.`); await sleep(5000);
+  say('Each ship flies out, cuts ore from a rock, and brings it home to Ember. The belt thins as they work.');
+  { const t0 = performance.now(), MS = 12000; while (!stop && performance.now() - t0 < MS) { const k = (performance.now() - t0) / MS; G.dyson.asteroids = Math.round(SPHERE.belt * k); G.dyson.ships = Math.round(40 + 160 * k); SV.dist = mix_(330, 760, k); await sleep(100); } G.dyson.asteroids = SPHERE.belt; G.dyson.ships = Math.max(G.dyson.ships, 200); }
+  say('The belt is gone: every rock went into the frame of the sphere.'); await sleep(3500); SV.sel = 'home';
   G.tech.done['planet-breaking'] = true;
   const brk = RECIPE['planet-breaker'].in;
   say(`Then the planets. Each planet breaker costs ${Object.entries(brk).map(([k, n]) => many_(k, n)).join(', ')}, and draws 40 MW for years.`); await sleep(6000);

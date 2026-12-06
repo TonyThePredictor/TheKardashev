@@ -15,6 +15,10 @@ const stars = Array.from({ length: 900 }, (_, i) => {
   const u = hash2(i, 1, 77) * 2 - 1, a = hash2(i, 2, 77) * 6.283, r = Math.sqrt(1 - u * u);
   return [r * Math.cos(a), u, r * Math.sin(a), 0.3 + hash2(i, 3, 77) * 0.9, hash2(i, 4, 77)];
 });
+// the asteroid belt between Velm and Gorr: mined asteroids disappear, in a scattered order
+const BELT_IN = 112, BELT_OUT = 128;
+const belt = Array.from({ length: 1100 }, (_, i) => ({ r: (BELT_IN + (BELT_OUT - BELT_IN) * (hash2(i, 5, 91) * 0.7 + hash2(i, 6, 91) * 0.3)) * SCALE, a: hash2(i, 7, 91) * 6.283, y: (hash2(i, 8, 91) - 0.5) * 7, s: 0.6 + hash2(i, 9, 91) * 1.6, k: hash2(i, 10, 91), tone: hash2(i, 11, 91) }));
+const beltAt = (b, T) => { const a = b.a + T * (60 / (b.r / SCALE)); return [Math.cos(a) * b.r, b.y, Math.sin(a) * b.r]; };
 const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const mix = (a, b, k) => a + (b - a) * k;
@@ -89,6 +93,7 @@ function render(dt) {
     sx.stroke();
   }
   const sun = project([0, 0, 0]) || { x: W / 2, y: H / 2, s: 1, z: 1 };
+  drawBelt(T);
   // bodies, far to near
   const gone = (G.dyson && G.dyson.planets) || [];
   const bodies = PLANETS.filter(p => !gone.includes(p.id)).map(p => ({ p, q: project(pos(p, T)) })).filter(b => b.q);
@@ -138,10 +143,55 @@ function render(dt) {
   } else { cap.style.display = 'none'; sc.style.opacity = 1; box.style.opacity = 1; }
 }
 
+function beltLeft() { return G.dyson ? clamp(1 - G.dyson.asteroids / SPHERE.belt) : 1; }
+function drawBelt(T) {
+  const left = beltLeft();
+  // a faint dust band, so the belt reads even when mined out
+  for (const [rad, a] of [[BELT_IN + 4, 0.08], [(BELT_IN + BELT_OUT) / 2, 0.12], [BELT_OUT - 4, 0.08]]) {
+    sx.strokeStyle = `rgba(170,150,120,${a * (0.4 + 0.6 * left)})`; sx.lineWidth = 3; sx.beginPath(); let first = true;
+    for (let i = 0; i <= 120; i++) { const t = i / 120 * 6.283, q = project([Math.cos(t) * rad * SCALE, 0, Math.sin(t) * rad * SCALE]); if (!q) { first = true; continue; } if (first) sx.moveTo(q.x, q.y); else sx.lineTo(q.x, q.y); first = false; }
+    sx.stroke();
+  }
+  for (const b of belt) {
+    if (b.k > left) continue;
+    const q = project(beltAt(b, T)); if (!q) continue;
+    const z = clamp(b.s * q.s * 2.2, 1, 4.5); sx.fillStyle = b.tone < 0.6 ? '#8d8172' : b.tone < 0.85 ? '#a3876a' : '#6f7682'; sx.fillRect(q.x - z / 2, q.y - z / 2, z, z);
+  }
+  // label on the near side of the belt
+  const la = Math.atan2(-Math.cos(view.yaw), Math.sin(view.yaw)), lq = project([Math.cos(la) * BELT_OUT * SCALE, 0, Math.sin(la) * BELT_OUT * SCALE]);
+  if (lq) { sx.font = '600 13px Barlow Condensed, sans-serif'; sx.textAlign = 'center'; sx.textBaseline = 'top'; sx.fillStyle = 'rgba(200,180,150,.75)'; sx.fillText(`Asteroid belt${G.dyson && G.dyson.asteroids ? ` · ${Math.round((1 - left) * 100)}% mined` : ''}`, lq.x, lq.y + 6); }
+  drawMiners(T);
+}
+// mining ships: out from Ember to an asteroid, a while at the rock with the cutters on, then home with ore
+function drawMiners(T) {
+  const ships = (G.dyson && G.dyson.ships) || 0, left = beltLeft(); if (!ships || left <= 0) return;
+  const home = pos(PLANET.home, T), now = performance.now() / 1000, n = Math.min(ships, 40), live = belt.filter(b => b.k <= left); if (!live.length) return;
+  for (let j = 0; j < n; j++) {
+    const c = now / 14 + j * 0.618, ph = c % 1, trip = Math.floor(c), b = live[(j * 37 + trip * 11) % live.length], A = beltAt(b, T);
+    const out = A.map((v, i) => v + (i === 1 ? 4 : 0)), lift = [(home[0] + out[0]) / 2, 25 + (j % 5) * 4, (home[2] + out[2]) / 2];
+    const curve = u => { const a = 1 - u; return [0, 1, 2].map(i => a * a * home[i] + 2 * a * u * lift[i] + u * u * out[i]); };
+    let P, back = false, mining = false;
+    if (ph < 0.3) P = curve(ease(ph / 0.3));
+    else if (ph < 0.65) { P = out; mining = true; }
+    else { P = curve(ease(1 - (ph - 0.65) / 0.35)); back = true; }
+    const q = project(P); if (!q) continue;
+    if (mining) {
+      const r = project(A); if (r && Math.sin(now * 20 + j) > -0.3) { sx.strokeStyle = 'rgba(140,230,255,.85)'; sx.lineWidth = 1.2; sx.beginPath(); sx.moveTo(q.x, q.y); sx.lineTo(r.x, r.y); sx.stroke();
+        sx.fillStyle = 'rgba(255,220,150,.9)'; for (let k = 0; k < 3; k++) sx.fillRect(r.x + Math.sin(now * 13 + k * 2 + j) * 4, r.y + Math.cos(now * 11 + k * 3 + j) * 3, 1.5, 1.5); }
+    } else {
+      // a short exhaust trail behind
+      const u = ph < 0.3 ? ease(ph / 0.3) : ease(1 - (ph - 0.65) / 0.35), tq = project(curve(clamp(u + (back ? 0.05 : -0.05))));
+      if (tq) { sx.strokeStyle = back ? 'rgba(255,170,90,.6)' : 'rgba(160,220,255,.55)'; sx.lineWidth = 1.5; sx.beginPath(); sx.moveTo(tq.x, tq.y); sx.lineTo(q.x, q.y); sx.stroke(); }
+    }
+    sx.fillStyle = back ? '#ffcf8a' : '#e8f6ff'; sx.beginPath(); sx.arc(q.x, q.y, clamp(q.s * 1.4, 1.5, 3.2), 0, 7); sx.fill();
+  }
+}
+
 // ---------- the info panel when looking around ----------
 function panel() {
   const p = view.sel && PLANET[view.sel], el = $('spaceInfo');
-  if (!p) { el.innerHTML = `<b>The home system</b><p>Drag to turn, scroll to zoom. Pick a planet for details.</p>`; return; }
+  const beltTxt = G.dyson && (G.dyson.ships || G.dyson.asteroids) ? `<p class="mute">Asteroid belt: ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined by ${G.dyson.ships || 0} mining ship${G.dyson.ships === 1 ? '' : 's'}.</p>` : `<p class="mute">Between Velm and Gorr lies the asteroid belt. Mining ships (Asteroid mining, 256 launches) strip it for the Dyson sphere.</p>`;
+  if (!p) { el.innerHTML = `<b>The home system</b><p>Drag to turn, scroll to zoom. Pick a planet for details.</p>${beltTxt}`; return; }
   const here = p.id === G.player.w, col = colonized(p.id), space = G.tech.done['rocketry'];
   let act = '';
   if (here) act = '<p class="ok">You are here.</p>';

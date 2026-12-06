@@ -60,6 +60,18 @@ Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/resu
 | 2026-12-06 | Claude Opus 5.5 (Claude Code, step-by-step server) | steam-sprint | 12,240 | 11 of 29 | 3 | 400 | 26 | 36 |
 | 2026-12-06 | Claude Opus 5.5 (Claude Code, step-by-step server), fixed tools | steam-sprint | 12,250 | 11 of 32 | 3 | 390 | 24 | 25 |
 
+### Round 1: three models, fresh (game c5c479b)
+
+Each model played once as a Claude Code subagent with the same prompt, the same tools and only `llms.txt` to read; none had seen the map. Logs: `bench/results/*_round1.jsonl`, all three replay exactly.
+
+| model | score | milestones | research | actions | failed | game min | stuck on |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | 12,132 | 11 of 32 | 2 | 395 | 50 | 42 | Mechanisms (green packs) |
+| Claude Opus 5.5 | 10,295 | 9 of 32 | 3 | 398 | 23 | 23 | Up the shaft (mine lift) |
+| Claude Haiku 5.5 | 10,017 | 9 of 32 | 1 | 400 | 49 | 28 | Up the shaft (mine lift) |
+
+One run per model, so a gap of one or two milestones is within luck. All three ran out of actions, not game time, and all spent the most calls on hand logistics (insert + take: Opus 145, Haiku 136, Sonnet 117). Opus failed half as many calls but lost its boiler's coal feed and never worked out the mine lift; Sonnet got past it.
+
 That run reached "Two lanes, two ways" and had 14 of 30 mechanism packs made when its actions ran out. Notes on where it lost time are in the pull request that added this folder.
 
 The second run used the fixed tools (pathfinding walk, reach checks, item info, place_line) and replays exactly. It reached the same milestone in 25 game minutes instead of 36, then stopped with 10 actions left because it had no iron plates left for belts and no furnace within reach. "Mechanisms" counts only packs made by an assembler, which it found out after hand-crafting 30. Hand logistics still took 165 of 390 calls (insert 115, take 50). Caveat: the same agent had played this seed before, so it knew the map.

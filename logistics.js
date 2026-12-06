@@ -63,7 +63,7 @@ function tickDrones(P, sat, want) {
 // A blueprint is a saved group of buildings. Stamping one leaves ghosts:
 // planned buildings that drones from a dock in range build, one by one,
 // as soon as a chest in that dock's range holds the building.
-const BP_SKIP = new Set(['hub', 'stairs', 'lift']);
+const BP_SKIP = new Set(['hub', 'stairs', 'lift', 'rival']);
 // the dir a building was placed with (non-rotating buildings keep dir 0 but may be turned on their side)
 function placeDir(e) { return BUILD[e.type].rot ? e.dir : e.w !== BUILD[e.type].w ? 1 : 0; }
 function bpCapture(P, x0, y0, x1, y1, name) {

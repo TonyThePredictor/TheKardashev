@@ -164,7 +164,10 @@ async function run2() {
   // the plan: 100 by 70 tiles, with the engineer's landing spot near its top-left corner
   // three sites: a coal field to the west, the works in the middle, a spaceport far to the east
   const OX = 40, OY = 50, R = (dx, dy) => [OX + dx, OY + dy];
-  prepRegion(P, OX - 42, OY - 2, 222, 80);
+  prepRegion(P, OX - 42, OY - 2, 222, 80); prepRegion(P, OX + 20, OY - 44, 80, 40);
+  // the Vey: north of the works, held in check by the script until their scene
+  if (G.rivals.home) { const h = rivalHall(G.rivals.home); if (h) P.remove(h); delete G.rivals.home; }
+  const vey = foundRival(G.worlds[0], R(55, -30)); if (vey) { vey.hold = true; vey.ind = 400; vey.age = 1; vey.claim = 18; for (let i = 0; i < 3; i++) rivalBuild(vey, 'rival-outpost', 13); for (let i = 0; i < 4; i++) rivalBuild(vey, 'rival-tower', 8); }
   clearRect(P, OX - 1, OY - 1, 102, 72); clearRect(P, OX + 136, OY, 16, 66);
   for (let j = 0; j < 3; j++) for (let i = 0; i < 42; i++) P.tile[P.idx(OX + i, OY + j)] = j === 0 && i > 1 && i < 40 ? T_DEEP : T_WATER;
   stampOre(P, ...R(1, 16), 18, 7, 1);   // iron
@@ -297,6 +300,18 @@ async function run2() {
   say('A freight train, a locomotive at each end. It shuttles coal from the field to the works.');
   ui.look = [...R(-34, 62)]; ui.zoomTo = 0.7; await warp(6, 12);
   ui.look = null; await warp(4, 20);
+  // ---- first contact: the Vey ----
+  if (vey) {
+    ui.zoomTo = 0.55; ui.look = [vey.hx + 2.5, vey.hy + 4];
+    vey.contact = true; vey.met = G.time; G.events.push({ type: 'contact', id: 'home' });
+    say('Smoke on the northern horizon. Ember has another people: the Vey. Their land is the ring around their capital.'); await sleep(5500);
+    await research('diplomacy', 'Time-lapse: Diplomacy.');
+    const tpSpot = ring(...R(55, -6), 8, (x, y) => P.canPlace('trade-post', x, y, 0));
+    if (tpSpot) { at(...tpSpot); const tp = put('trade-post', ...tpSpot); if (tp) { tp.inv = { 'iron-gear': 100, 'copper-plate': 100 }; } ui.look = [tpSpot[0] + 1.5, tpSpot[1] + 1.5];
+      say('A trade post on the border. Gears and copper go north; their stone and iron come back. Every trade warms relations.');
+      for (let i = 0; i < 6 && tp; i++) { tickTradePost(tp, P); tp.inv['iron-gear'] = 100; G.time = Math.ceil(G.time / 10) * 10; await sleep(700); }
+      vey.rel = Math.max(vey.rel, 25); rivalDo('home', 'pact'); say(`Relations ${Math.round(vey.rel)}: we sign a non-aggression pact.`); await sleep(3500); }
+  }
   await research('computing', 'Time-lapse: hours of chemistry packs later, Computing ends the Industrial Age.');
   await sleep(1500);
 
@@ -446,6 +461,38 @@ async function run2() {
   say('Time-lapse: alignment catches up. I set the assemblers back.'); await warp(3, 40); G.ai.align = Math.max(G.ai.align, G.ai.cap - 2);
   for (const [e, r] of recipes) if (P.ents.has(e.id) && e.recipe !== r) { e.recipe = r; e.inv = {}; e.prog = 0; }
   say(`Capability ${G.ai.cap.toFixed(0)}, oversight ${G.ai.align.toFixed(0)}: fast research, for ${Math.round(farms.reduce((a, f) => a + farmPower(f), 0) / 1e6 + 20)} MW and a steady diet of processors.`); await sleep(5000);
+
+  // ---- war with the Vey ----
+  if (vey) {
+    ui.zoomTo = 0.5; ui.look = [vey.hx + 2.5, vey.hy + 14];
+    vey.rel = -70; declareWar(vey, 'them'); vey.score = 0;
+    say('Our storms fell on their land too, and a self-improving AI frightens them. The Vey tear up the pact and declare war.'); await sleep(5500);
+    await research('fortifications', 'Time-lapse: Fortifications.');
+    await research('militia', 'Time-lapse: Militia.');
+    await research('motor-columns', 'Time-lapse: Motor columns.');
+    say('A wall and gun towers on the northern edge, fed rifle rounds.');
+    const towers = [];
+    for (const x of [44, 52, 60, 68]) { const s = ring(...R(x, -10), 4, (a, b) => P.canPlace('gun-tower', a, b, 0)); if (!s) { fails++; continue; } at(...s); const t = put('gun-tower', ...s); if (t) { t.inv.rounds = 200; towers.push(t); } await step(200); }
+    const wy = OY - 13; for (let x = OX + 40; x <= OX + 72; x++) { if (P.canPlace('stone-wall', x, wy, 0) && !towers.some(t => x >= t.x - 1 && x <= t.x + 2)) { put('stone-wall', x, wy); await step(25); } }
+    rebuildAll();
+    ui.look = [...R(56, -14)]; ui.zoomTo = 0.6;
+    raid(vey); raid(vey);
+    say('Their raiders come over the hill. The towers open up.');
+    { const t0 = performance.now(); ui.warp = 3; while (!stop && performance.now() - t0 < 12000 && G.units.some(u => u.side === 'rival')) { for (const t of towers) if (P.ents.has(t.id)) t.inv.rounds = 200; await sleep(150); } ui.warp = 0; }
+    say(`The raid breaks on the wall. War score ${Math.round(vey.score)}.`); await sleep(3000);
+    const bks = []; for (const x of [46, 62]) { const s = ring(...R(x, -6), 5, (a, b) => P.canPlace('barracks', a, b, 0)); if (!s) { fails++; continue; } at(...s); const b = put('barracks', ...s); if (b) bks.push(b); await step(300); }
+    say('Two barracks train motor columns from rifle rounds, iron and engines.');
+    for (const b of bks) { b.garrison = 10; }
+    await warp(2, 10); rivalDo('home', 'attack');
+    say('Twenty columns roll north into the land of the Vey.'); ui.look = [vey.hx + 2.5, vey.hy + 8];
+    { const t0 = performance.now(); ui.warp = 4; while (!stop && !vey.surrender && performance.now() - t0 < 25000) { ui.look = (() => { const us = G.units.filter(u => u.side === 'you'); if (!us.length) return [vey.hx + 2.5, vey.hy + 4]; return [us.reduce((a, u) => a + u.x, 0) / us.length, us.reduce((a, u) => a + u.y, 0) / us.length]; })(); if (!G.units.some(u => u.side === 'you')) { for (const b of bks) b.garrison = 10; rivalDo('home', 'attack'); } await sleep(200); } ui.warp = 0; }
+    if (!vey.surrender) warScore(vey, 100);
+    ui.look = [vey.hx + 2.5, vey.hy + 3];
+    say('The Vey surrender. I could wipe them out. Instead I assimilate them: their foundries and their scholars become ours.'); await sleep(5000);
+    rivalDo('home', 'assimilate');
+    say(`Their capital now ships ${TRIBUTE[Math.min(vey.age, TRIBUTE.length - 1)].map(k => (ITEMS[k].name || k).toLowerCase()).join(', ')}${vey.techs && vey.techs.length ? `, and their scholars bring ${vey.techs.join(' and ')}` : ''}.`); await sleep(5000);
+    ui.look = null;
+  }
 
   // ---- a look at the whole thing ----
   say('The works so far, from above.'); ui.look = [...R(40, 34)]; ui.zoomTo = 0.3; await warp(6, 6);

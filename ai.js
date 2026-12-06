@@ -79,7 +79,7 @@ function aiIncident(gap) {
   }
   // worst case: drones take buildings apart for parts, nearest to the farms first
   const [w, P, f] = farms[0], cx = f.x + f.w / 2, cy = f.y + f.h / 2;
-  const prey = [...P.ents.values()].filter(e => !['compute', 'oversight', 'hub', 'silo', 'stairs', 'lift', 'pole', 'field'].includes(e.k))
+  const prey = [...P.ents.values()].filter(e => !['compute', 'oversight', 'hub', 'silo', 'stairs', 'lift', 'pole', 'field', 'rival'].includes(e.k))
     .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy)).slice(0, 4);
   for (const e of prey) { G.events.push({ type: 'fall', e: { ...e }, z: e.z, w: w.id }); P.remove(e); invAdd(f.inv, 'processor', 2); }
   G.events.push({ type: 'ai', kind: 'dismantle', n: prey.length, w: w.id });

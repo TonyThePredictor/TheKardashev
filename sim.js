@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), shipments: () => [], liftoffs: () => [] };
+const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, shipments: () => [], liftoffs: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -62,6 +62,9 @@ function accepts(e, item) {
     case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
     case 'dock': return item === 'drone' && (e.inv.drone || 0) < 50;
     case 'compute': return item === 'processor' && (e.inv.processor || 0) < 50;
+    case 'turret': return !b.elec && item === 'rounds' && (e.inv.rounds || 0) < 200;
+    case 'barracks': { const c = squadCost(); return !!c[item] && (e.inv[item] || 0) < c[item] * 3; }
+    case 'tradepost': return !ITEMS[item].place && stacks(e.inv) < 10;
     case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return isPack(item) && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
@@ -72,7 +75,7 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': case 'turret': case 'barracks': case 'tradepost': invAdd(e.inv, item); return true;
     case 'silo': if (payloadKind(item)) e.payload = item; else if (RECIPE['rocket-part'].in[item]) invAdd(e.inv, item); else invAdd(e.cargo || (e.cargo = {}), item); return true;
     case 'pad': invAdd(e.inv, item); return true;
     case 'furnace':
@@ -89,7 +92,8 @@ function provides(e) {
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': case 'pad': return Object.keys(e.inv);
     case 'silo': return Object.keys(e.store || {});
-    case 'lift': return Object.keys(e.recv);
+    case 'lift': case 'tradepost': return Object.keys(e.recv);
+    case 'rival': { const r = rivalOf(e.rid); return r && r.state === 'assimilated' && e.inv ? Object.keys(e.inv) : []; }
     case 'furnace': case 'assembler': case 'chem': case 'reactor': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
   }
@@ -99,7 +103,8 @@ function takeFrom(e, item) {
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': case 'pad': return invTake(e.inv, item);
     case 'silo': return invTake(e.store || {}, item);
-    case 'lift': return invTake(e.recv, item);
+    case 'lift': case 'tradepost': return invTake(e.recv, item);
+    case 'rival': return !!e.inv && invTake(e.inv, item);
     case 'furnace': case 'assembler': case 'chem': case 'reactor': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
   }
@@ -134,6 +139,7 @@ function sunlight(t = G.time) { return Math.max(0, Math.min(1, (Math.cos(2 * Mat
 function curWorld() { return G.worlds.find(w => w.id === G.player.w) || G.worlds[0]; }
 function worldOf(pid) { return G.worlds.find(w => w.id === pid); }
 function tick() {
+  if (G.lost) return; // assimilated: the game is over
   if (World.dirty || G.worlds.some(w => w.layers.some(L => L.dirty))) rebuildAll();
   G.time += TICK;
   // every colonized planet runs at once; G.layers points at the one being ticked
@@ -146,6 +152,7 @@ function tick() {
   G.layers = here; World.nets = curWorld().nets;
   for (const w of G.worlds) tickWeather(w);
   tickAI();
+  tickRivals(); tickWar();
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
@@ -160,7 +167,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w);
@@ -612,7 +619,8 @@ function updatePlayer() {
   if (m) {
     const d = Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y);
     if (d > REACH) { p.mining = null; return; }
-    const k = P.idx(m.x, m.y), ent = P.entAt(m.x, m.y);
+    const k = P.idx(m.x, m.y), ent0 = P.entAt(m.x, m.y), ent = isRivalEnt(ent0) ? null : ent0;
+    if (ent0 && !ent) { p.mining = null; return; }
     const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
     if (!target) { p.mining = null; return; }
     const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
@@ -782,7 +790,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

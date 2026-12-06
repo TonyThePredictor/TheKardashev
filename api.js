@@ -18,6 +18,7 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
   if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; }
   return o;
 }
@@ -46,7 +47,7 @@ const API = {
         if (!P.inb(x, y)) { row += ' '; continue; }
         if (x === px && y === py) { row += '@'; continue; }
         const k = P.idx(x, y), e = P.entAt(x, y);
-        if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
+        if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+', wall: 'W', turret: 'G', rival: 'R' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
         else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTWUL'[P.ore[k] - 1] : 'ikcsqotwul'[P.ore[k] - 1];
@@ -55,7 +56,7 @@ const API = {
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o/t/w iron/copper(k)/coal/stone/quartz ore, oil seeps, tungsten, ice (w) (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o/t/w iron/copper(k)/coal/stone/quartz ore, oil seeps, tungsten, ice (w) (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, W wall, G tower, R rival building, B other building',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -171,6 +172,13 @@ const API = {
     const r = bpStamp(G.planet, bp, x, y, turns | 0); return r.planned || r.already ? { ok: true, ...r } : fail('nothing fits there');
   },
   cancelPlans() { need(); const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); return { ok: true, cancelled: gs.length }; },
+  rivals() {
+    need();
+    return { ok: true, rivals: Object.values(G.rivals || {}).map(r => ({ planet: r.w, name: r.name, met: r.contact, state: r.state, treaty: r.treaty, relations: Math.round(r.rel), mood: REL_TEXT(r.rel), age: AGES[Math.min(r.age, AGES.length - 1)].name, industry: Math.round(r.ind), yourStrength: Math.round(yourStrength(r.w)), warScore: r.state === 'war' ? Math.round(r.score) : null, surrendered: !!r.surrender, capital: { x: r.hx, y: r.hy, w: 5, h: 5 }, claimRadius: Math.round(r.claim), yourBuildingsInTheirLand: r.border || 0 })),
+      squads: G.units.filter(u => u.side === 'you').length, raiders: G.units.filter(u => u.side === 'rival').length, lost: G.lost,
+      how: 'Trade posts sell to the rival and raise relations; keep out of their land and keep climate damage low. Pact at relations >= 0, alliance at >= 60, union (peaceful assimilation) at >= 90 if you are at least half as strong. At war, gun towers (rifle rounds) and laser towers defend; barracks train squads, then attack. War score +100: they surrender (assimilate or raze). -100: you are assimilated and the game ends.' };
+  },
+  diplomacy(planet, action) { need(); const why = rivalDo(planet, action); return why ? fail(why) : { ok: true, rival: API.rivals().rivals.find(r => r.planet === planet) }; },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -199,6 +207,8 @@ const TOOLS = [
   { name: 'kardashev_blueprint_capture', description: 'Save every building fully inside the box x0,y0 to x1,y1 (tile corners, inclusive) as a blueprint, with directions, recipes and requests. Needs Builder swarms research.', inputSchema: { type: 'object', properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, name: { type: 'string' } }, required: ['x0', 'y0', 'x1', 'y1'] }, run: a => API.blueprintCapture(a.x0, a.y0, a.x1, a.y1, a.name) },
   { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings that drones build from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
   { name: 'kardashev_cancel_plans', description: 'Cancel every planned (not yet built) building on the current layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.cancelPlans() },
+  { name: 'kardashev_rivals', description: 'The rival civilization on each planet: met or not, relations, treaties, age, strength, war score, where their capital is, and how diplomacy and war work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.rivals() },
+  { name: 'kardashev_diplomacy', description: 'Act toward the rival on a planet: pact, alliance, union (peaceful assimilation), war, peace, attack (send every trained squad), and after a surrender: assimilate or raze.', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: PLANETS.map(p => p.id) }, action: { type: 'string', enum: ['pact', 'alliance', 'union', 'war', 'peace', 'attack', 'assimilate', 'raze'] } }, required: ['planet', 'action'] }, run: a => API.diplomacy(a.planet, a.action) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 async function registerWebMCP() {

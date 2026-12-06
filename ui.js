@@ -111,7 +111,8 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall'].includes(ent.k)) openEntity(ent);
+    else if (ent && ent.k === 'rival') { const r = rivalOf(ent.rid); if (r && r.state === 'assimilated') openEntity(ent); else if (r && r.contact) openWin('rivals'); else toast('Strangers live here. You have not made contact yet: get closer.', 2500); }
   }
 }
 function primaryUp() {
@@ -216,6 +217,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
   else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else setCursor(null); }
   else if (k === 'b') toggleWin('bp');
+  else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
   else if (k === 'r') rotateAction(e.shiftKey);
   else if (k === 'q') handAction(); else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
@@ -263,8 +265,10 @@ $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
-for (const id of ['bTech', 'bBp', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
-$('bBp').onclick = () => toggleWin('bp');
+for (const id of ['bTech', 'bBp', 'bRiv', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+$('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
+$('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
+$('bBp').onclick = () => toggleWin('bp'); $('bRiv').onclick = () => toggleWin('rivals');
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
 const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
@@ -318,6 +322,24 @@ function renderWin(force) {
       <p style="color:#d4c6aa;font-size:14px;margin:8px 0 12px">${gs.length ? `${gs.length} planned building${gs.length > 1 ? 's' : ''} on this layer.${wait ? ` ${wait} wait for parts: put them in a chest in a drone dock's range.` : ''}${nod ? ` ${nod} have no drone dock in range.` : ''}` : 'Drag a box over part of the factory to save it. Stamp it anywhere: drones from a dock in range build each piece as soon as a chest in that range holds it.'} Right click a planned building to cancel it.</p>
       ${G.blueprints.length ? G.blueprints.map(b => { const n = {}; for (const i of b.items) n[i.t] = (n[i.t] || 0) + 1;
         return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="min-width:110px">${esc(b.name)}</b><span style="color:var(--mute);font-size:13px">${b.w}×${b.h}</span><span style="flex:1;min-width:160px">${Object.keys(n).map(t => img(t, 22) + '×' + n[t]).join(' ')}</span><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div>`; }).join('') : '<p style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}`;
+  } else if (w === 'rivals') {
+    title = 'Rivals';
+    const list = Object.values(G.rivals || {}).filter(r => r.contact || r.state === 'assimilated');
+    html = list.map(r => {
+      const nm = esc(r.name.replace(/^the /, 'The ')), pl = esc(PLANET[r.w].name), you = yourStrength(r.w), them = Math.round(r.ind), alive = rivalAlive(r);
+      let body = `<p style="margin:2px 0 6px;color:var(--mute);font-size:13px">${pl} · ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)} · their industry ${them.toLocaleString()} · yours ${Math.round(you).toLocaleString()}</p>`;
+      if (r.state === 'gone') return `<div class="rv"><b>${nm}</b>${body}<p>Gone. Their land is free.</p></div>`;
+      if (r.state === 'assimilated') return `<div class="rv"><b>${nm}</b>${body}<p>Part of your civilization now. Their capital ships ${esc(TRIBUTE[Math.min(r.age, TRIBUTE.length - 1)].map(name).join(', '))}: take it out with inserters.${r.techs && r.techs.length ? ` Their scholars brought: ${esc(r.techs.join(', '))}.` : ''}</p></div>`;
+      body += r.state === 'war' ? `<p style="margin:0 0 4px"><b style="color:var(--bad)">At war.</b> War score ${Math.round(r.score)}: at +100 they surrender, at −100 they absorb you.</p><div class="bar" style="max-width:360px;height:10px;position:relative"><i style="width:${(r.score + 100) / 2}%;background:${r.score >= 0 ? 'var(--ok)' : 'var(--bad)'}"></i></div>`
+        : `<p style="margin:0 0 4px">Relations ${Math.round(r.rel)} (${REL_TEXT(r.rel)})${r.treaty ? ` · ${r.treaty === 'pact' ? 'non-aggression pact' : 'alliance'}` : ''}. ${r.border ? `${r.border} of your buildings stand inside their land, which angers them. ` : ''}${r.rel < -40 ? 'They raid your outlying buildings. ' : ''}${r.rel <= -55 && !r.treaty ? 'War is close. ' : ''}</p><div class="bar" style="max-width:360px;height:10px"><i style="width:${(r.rel + 100) / 2}%"></i></div>`;
+      const sq = (() => { const w = worldOf(r.w); let n = 0; if (w) for (const e of w.layers[0].ents.values()) if (e.k === 'barracks') n += e.garrison || 0; return n; })();
+      const btn = (act, label, primary) => `<button class="btn${primary ? ' primary' : ''}" data-act="riv:${r.w}:${act}">${label}</button>`;
+      let acts = '';
+      if (r.surrender) acts = btn('assimilate', 'Assimilate them: their production and tech become yours', true) + btn('raze', 'Wipe them out');
+      else if (r.state === 'war') acts = btn('attack', `Send ${sq} squad${sq === 1 ? '' : 's'} to attack`, sq > 0) + btn('peace', 'Offer peace');
+      else acts = (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + btn('war', 'Declare war');
+      return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div><p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
+    }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
     html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
@@ -336,7 +358,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -396,6 +418,11 @@ function entityHTML(e) {
     h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Network: demand ${fmtW(n.demand)}, capacity ${fmtW(n.cap)}, satisfaction ${Math.round(n.sat * 100)}%.` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
     if (e.k === 'reactor') { const b = BUILD[e.type]; h += `<p style="font-size:13px;margin:4px 0 0">Output ${fmtW(e.cap ? b.out * (e.load || 0) : 0)} of ${fmtW(b.out)} · fuel ${e.fuel ? e.fuel.n : 0} ${esc(name(b.fuelItem))}${b.spent ? ` · spent rods ${e.out ? e.out.n : 0}` : ''}${b.cool ? ` · heat ${Math.round(e.heat || 0)}%` : ''}</p><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${esc(DESC[e.type])}</p>`; }
     if (e.k === 'field') h += `<p style="font-size:13px;margin:4px 0 0">${e.on ? 'Shield up' : 'Shield down'} · radius ${BUILD[e.type].range} tiles · draws ${fmtW(stormActive(curWorld()) ? BUILD[e.type].stormPower : BUILD[e.type].power)}</p>`;
+    if (e.k === 'barracks') { const c = squadCost(), s = squadStats(); h += `<p style="font-size:13px;margin:4px 0 0">${e.garrison || 0} of 10 squads trained (${s.kind === 'drone' ? 'combat drone wings' : s.kind === 'motor' ? 'motor columns' : 'militia'}: ${Math.round(s.hp)} health, ${Math.round(s.dmg)} damage). Each squad takes ${Object.entries(c).map(([k, n]) => n + ' ' + esc(name(k).toLowerCase())).join(', ')}.</p>${prog}`;
+      const r = rivalHere(); if (r && r.contact && rivalAlive(r)) h += `<div class="confirm" style="margin-top:8px">${r.state === 'war' ? `<button class="btn primary" data-act="riv:${r.w}:attack">Send every squad here to attack ${esc(r.name)}</button>` : `<button class="btn" data-act="rivwin">Diplomacy with ${esc(r.name)}</button>`}</div>`; }
+    if (e.k === 'turret') h += `<p style="font-size:13px;margin:4px 0 0">Range ${BUILD[e.type].range} tiles · ${BUILD[e.type].elec ? fmtW(BUILD[e.type].power) + ' while firing' : (e.inv.rounds || 0) + ' rifle rounds loaded'}.</p>`;
+    if (e.k === 'tradepost') { const r = rivalHere(); h += `<p style="font-size:13px;margin:4px 0 0">${r && r.contact && rivalAlive(r) ? `Trading with ${esc(r.name)} (relations ${Math.round(r.rel)}). Every 10 seconds it sells up to 20 items and takes back their goods.` : 'No rival to trade with here yet.'}</p><h4 style="margin-top:10px">Bought from them</h4><div class="grid">${Object.keys(e.recv || {}).map(it => slot(it, e.recv[it], 'recv:' + it, '')).join('') || '<span style="color:var(--mute)">Nothing yet</span>'}</div><h4 style="margin-top:10px">For sale</h4><div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty: put goods in</span>'}</div>`; }
+    if (e.k === 'rival') h += `<div class="grid">${Object.keys(e.inv || {}).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Nothing shipped yet</span>'}</div>`;
     if (e.k === 'compute' || e.k === 'oversight') { const A = G.ai, p = aiPath();
       h += `<p style="font-size:13px;margin:4px 0 0">AI capability ${A.cap.toFixed(1)}${p === 'bounded' ? ` of ${AI.ceilingBounded} (bounded)` : p === 'rsi' ? ' (self-improving, no ceiling)' : ` of ${AI.ceilingEarly} until you choose a path`} · alignment ${A.align.toFixed(1)} · research ×${aiResearchBonus().toFixed(2)} · machines ×${aiMachineBonus().toFixed(2)}.${e.k === 'compute' ? ` Draws ${fmtW(farmPower(e))}.` : ''}${aiGap() > 0 ? ' <b style="color:var(--bad)">The AI is ahead of its oversight.</b>' : ''}</p>`;
       if (e.k === 'compute') h += `<div class="grid" style="margin-top:8px">${slot('processor', e.inv.processor || 0, 'inv:processor', '')}</div>`; }
@@ -471,10 +498,12 @@ function winAction(t0, ev) {
   else if (d.act && d.act.startsWith('req:') && e) { const k = d.act.slice(4); e.req = { item: k, n: ITEMS[k].stack }; sfx('pick'); }
   else if (d.act && d.act.startsWith('fuel:')) { const t = G.trains.find(q => q.id === +d.act.slice(5)); const f = t && ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (f) { const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n > 0) { invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; sfx('pick'); } } else sfx('deny'); }
   else if (d.act && d.act.startsWith('pickt:')) { const i = G.trains.findIndex(q => q.id === +d.act.slice(6)); if (i >= 0) { const t = G.trains[i]; for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n); invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); sfx('pick'); } }
+  else if (d.act && d.act.startsWith('riv:')) { const [, id, act] = d.act.split(':'); const why = rivalDo(id, act); if (why) { renderWin(true); const m = $('rmsg-' + id); if (m) m.textContent = why; sfx('deny'); return; } sfx('place'); }
   else if (d.act === 'bpcap') { closeWin(); bpMode({ mode: 'capture', a: null }); toast('<b>Capture</b> Drag a box over the buildings to save (or tap two corners). Esc or right click to stop.', 4000); return; }
   else if (d.act === 'bpclear') { const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); sfx('pick'); }
   else if (d.act && d.act.startsWith('bpput:')) { closeWin(); bpMode({ mode: 'place', id: +d.act.slice(6), rot: 0 }); return; }
   else if (d.act && d.act.startsWith('bpdel:')) { const i = G.blueprints.findIndex(b => b.id === +d.act.slice(6)); if (i >= 0) G.blueprints.splice(i, 1); sfx('pick'); }
+  else if (d.act === 'rivwin') { openWin('rivals'); return; }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.go) { const why = travel(d.go); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
@@ -567,6 +596,12 @@ function renderHUD() {
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
   $('bBp').classList.toggle('locked', !G.tech.done.drones);
+  { const r = rivalHere(), met = Object.values(G.rivals || {}).some(q => q.contact);
+    $('bRiv').classList.toggle('locked', !met);
+    $('rivRow').hidden = !(r && r.contact && rivalAlive(r));
+    if (r && r.contact && rivalAlive(r)) { $('rivName').textContent = r.name.replace(/^the /, 'The '); $('riv').textContent = r.state === 'war' ? `at war · ${r.score > 0 ? '+' : ''}${Math.round(r.score)}` : (r.treaty === 'alliance' ? 'allied' : r.treaty === 'pact' ? 'pact · ' : '') + (r.treaty === 'alliance' ? '' : REL_TEXT(r.rel)); $('riv').style.color = r.state === 'war' || r.rel < -40 ? 'var(--bad)' : r.rel < -20 ? 'var(--copper)' : ''; $('riv').parentNode.classList.toggle('dep', r.state === 'war' || r.rel < -40); }
+    if (G.lost && !ui.demo && !$('over').classList.contains('open')) { $('overTxt').textContent = `${G.lost.name.replace(/^the /, 'The ')} broke through and absorbed your civilization on ${PLANET[G.lost.by].name}. Their factories run yours now.`; $('over').classList.add('open'); }
+  }
   $('aiRow').hidden = !G.tech.done['machine-learning'];
   if (G.tech.done['machine-learning']) { const gap = aiGap(); $('aim').textContent = aiStatusText(); $('aim').style.color = gap > 0 ? 'var(--bad)' : gap > -2 ? 'var(--copper)' : ''; $('aim').parentNode.classList.toggle('dep', gap > -2); }
   { const w = curWorld(), c = climateOf(w), s = weatherOf(w), el = $('clim');
@@ -617,6 +652,18 @@ function drainEvents() {
     else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
     else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
     else if (ev.type === 'dronebuilt') { if (ev.z === G.player.z && ev.w === G.player.w) for (let i = 0; i < 6; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .12, life: .7, max: .7, col: 'rgba(140,200,255,A)', alpha: .8 }); }
+    else if (ev.type === 'contact') { const r = rivalOf(ev.id); toast(`<b>First contact: ${esc(r.name)}</b> Another people lives on ${esc(PLANET[ev.id].name)}, in the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}. Trade, treaties or war: press V.`, 9000); sfx('goal'); }
+    else if (ev.type === 'rivalage') { const r = rivalOf(ev.id); if (r.contact) toast(`<b>${esc(r.name.replace(/^the /, 'The '))} reach the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}</b>`, 5000); }
+    else if (ev.type === 'raid') { const r = rivalOf(ev.id); toast(`<b>Raid!</b> ${ev.n} of ${esc(r.name)}'s fighters are coming${ev.id !== G.player.w ? ' on ' + esc(PLANET[ev.id].name) : ''}.`, 6000); sfx('deny'); }
+    else if (ev.type === 'war') { const r = rivalOf(ev.id); toast(ev.by === 'you' ? `<b>War with ${esc(r.name)}</b> Every other people takes note.` : `<b>${esc(r.name.replace(/^the /, 'The '))} declare war</b> Build walls and gun towers, train squads in barracks.`, 8000); sfx('cavein'); shake = Math.max(shake, 6); }
+    else if (ev.type === 'peace') toast(`<b>Peace with ${esc(rivalOf(ev.id).name)}</b>`, 5000);
+    else if (ev.type === 'treaty') toast(`<b>${ev.kind === 'pact' ? 'Non-aggression pact' : 'Alliance'} with ${esc(rivalOf(ev.id).name)}</b>${ev.kind === 'alliance' ? ' At relations 90 you can propose a union.' : ''}`, 5000);
+    else if (ev.type === 'surrender') { toast(`<b>${esc(rivalOf(ev.id).name.replace(/^the /, 'The '))} surrender</b> Assimilate them or wipe them out: press V.`, 9000); sfx('goal'); }
+    else if (ev.type === 'assimilated') { const r = rivalOf(ev.id); toast(`<b>${esc(r.name.replace(/^the /, 'The '))} join you</b> ${ev.how === 'peace' ? 'A peaceful union.' : 'Assimilated.'} Their capital now ships goods to you${ev.techs.length ? `, and their scholars bring ${esc(ev.techs.join(', '))}` : ''}.`, 9000); sfx('goal'); }
+    else if (ev.type === 'wiped') { toast(`<b>${esc(rivalOf(ev.id).name.replace(/^the /, 'The '))} are gone</b> Their land on ${esc(PLANET[ev.id].name)} is free.`, 7000); }
+    else if (ev.type === 'attack') toast(`<b>${ev.n} squad${ev.n === 1 ? '' : 's'} march out</b>`, 3000);
+    else if (ev.type === 'warhit') { if (ev.w === G.player.w) for (let i = 0; i < 10; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, r: .2, life: 1.1, max: 1.1, col: ev.rival ? 'rgba(160,110,220,A)' : 'rgba(230,140,60,A)', alpha: .8 }); }
+    else if (ev.type === 'lost') sfx('cavein');
     else if (ev.type === 'ai') { const T = { grab: '<b>The AI grabbed power</b> Its compute farms are drawing three times their share for a minute. Build oversight centers, or shut farms down.', retool: `<b>The AI retooled ${ev.n} assembler${ev.n === 1 ? '' : 's'}</b> They now make processors for its farms. It is ${Math.round(aiGap())} points ahead of oversight.`, dismantle: `<b>The AI is taking the factory apart</b> Drones stripped ${ev.n} building${ev.n === 1 ? '' : 's'} for parts. Build oversight, or pull the plug: pick up its compute farms.` }; toast(T[ev.kind], 7000); sfx('deny'); if (ev.kind === 'dismantle') shake = Math.max(shake, 6); }
     else if (ev.type === 'closewin') closeWin();
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); if (!ui.demo) openWin('ages'); }

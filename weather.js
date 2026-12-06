@@ -35,7 +35,7 @@ function shielded(fields, x, y) { return fields.some(f => Math.hypot(f.x + f.w /
 function rodNear(P, x, y) { for (const e of P.ents.values()) if (e.k === 'rod' && Math.hypot(e.x + 0.5 - x, e.y + 0.5 - y) <= BUILD[e.type].range) return e; return null; }
 
 function stormDestroy(P, e, why) {
-  if (!P.ents.has(e.id)) return false;
+  if (!P.ents.has(e.id) || (BUILD[e.type] && BUILD[e.type].rival)) return false; // rival towns ride storms out
   G.events.push({ type: 'fall', z: P.z, w: curWorldIdOf(P), e: { ...e } });
   if (ui_winEnt() === e) G.events.push({ type: 'closewin' });
   P.remove(e); bump(G.stats, 'stormLosses');
@@ -56,7 +56,7 @@ function startStorm(w, kind, at) {
   if (kind === 'super') {
     // the cell crosses the middle of the base: start off to one side, end off the other
     let cx = at ? at[0] : 0, cy = at ? at[1] : 0;
-    if (!at) { let n = 0; for (const e of P.ents.values()) { cx += e.x; cy += e.y; n++; } if (n) { cx /= n; cy /= n; } else { cx = P.W / 2; cy = P.H / 2; } }
+    if (!at) { let n = 0; for (const e of P.ents.values()) { if (BUILD[e.type].rival) continue; cx += e.x; cy += e.y; n++; } if (n) { cx /= n; cy /= n; } else { cx = P.W / 2; cy = P.H / 2; } }
     const a = Math.random() * Math.PI * 2, R = 40;
     s.x = cx - Math.cos(a) * R; s.y = cy - Math.sin(a) * R; s.vx = Math.cos(a) * 2 * R / d.dur; s.vy = Math.sin(a) * 2 * R / d.dur; s.r = 7;
   }

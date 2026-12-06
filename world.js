@@ -345,7 +345,9 @@ function initEntity(e) {
   if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
-  if (e.k === 'lab' || e.k === 'compute') { e.inv = {}; e.prog = 0; }
+  if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival') { e.inv = {}; e.prog = 0; }
+  if (e.k === 'barracks') { e.inv = {}; e.prog = 0; e.garrison = 0; }
+  if (e.k === 'tradepost') { e.inv = {}; e.recv = {}; }
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }
   if (e.k === 'inserter') { e.hand = null; e.t = 0; e.phase = 0; } // phase 0 idle at pickup, 1 going to drop, 2 returning
   if (e.k === 'boiler' || e.k === 'engine') { e.load = 0; }

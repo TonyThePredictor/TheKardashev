@@ -314,6 +314,15 @@ Object.assign(ITEMS, {
   'centrifuge':       { name: 'Centrifuge',         stack: 10, place: 'centrifuge' },
   'fission-reactor':  { name: 'Fission reactor',    stack: 5,  place: 'fission-reactor' },
   'fusion-reactor':   { name: 'Fusion reactor',     stack: 5,  place: 'fusion-reactor' },
+  'rounds':           { name: 'Rifle rounds',       stack: 200 },
+  'stone-wall':       { name: 'Stone wall',         stack: 100, place: 'stone-wall' },
+  'gun-tower':        { name: 'Gun tower',          stack: 20, place: 'gun-tower' },
+  'laser-tower':      { name: 'Laser tower',        stack: 20, place: 'laser-tower' },
+  'barracks':         { name: 'Barracks',           stack: 10, place: 'barracks' },
+  'trade-post':       { name: 'Trade post',         stack: 10, place: 'trade-post' },
+  'rival-hall':       { name: 'Rival capital',      stack: 1 },
+  'rival-outpost':    { name: 'Rival outpost',      stack: 1 },
+  'rival-tower':      { name: 'Rival watchtower',   stack: 1 },
   'compute-farm':     { name: 'Compute farm',       stack: 10, place: 'compute-farm' },
   'oversight-center': { name: 'Oversight center',   stack: 10, place: 'oversight-center' },
 });
@@ -324,6 +333,14 @@ Object.assign(BUILD, {
   'centrifuge':      { kind: 'chem',     w: 3, h: 3, elec: true, power: 350e3, speed: 1, makes: 'centrifuge' },
   'fission-reactor': { kind: 'reactor',  w: 5, h: 5, out: 40e6, fuelItem: 'fuel-rod', spent: 'spent-rod', cool: 60, fluid: true, meltdown: true },
   'fusion-reactor':  { kind: 'reactor',  w: 4, h: 4, out: 250e6, fuelItem: 'fusion-cell' },
+  'stone-wall':      { kind: 'wall',     w: 1, h: 1, hp: 500 },
+  'gun-tower':       { kind: 'turret',   w: 2, h: 2, hp: 400, range: 11, dmg: 12, rate: 0.5, ammo: 'rounds' },
+  'laser-tower':     { kind: 'turret',   w: 2, h: 2, hp: 700, range: 14, dmg: 30, rate: 0.4, elec: true, power: 1.5e6 },
+  'barracks':        { kind: 'barracks', w: 4, h: 4, hp: 900, t: 15 },
+  'trade-post':      { kind: 'tradepost', w: 3, h: 3, hp: 400 },
+  'rival-hall':      { kind: 'rival',    w: 5, h: 5, hp: 3000, rival: 'hall' },
+  'rival-outpost':   { kind: 'rival',    w: 3, h: 3, hp: 600, rival: 'outpost' },
+  'rival-tower':     { kind: 'rival',    w: 2, h: 2, hp: 400, rival: 'tower', range: 9, dmg: 10 },
   'compute-farm':    { kind: 'compute',  w: 4, h: 4, elec: true, power: 20e6 },
   'oversight-center': { kind: 'oversight', w: 3, h: 3, elec: true, power: 10e6 },
 });
@@ -340,6 +357,12 @@ RECIPES.push(
   { id: 'force-field',    out: { 'force-field': 1 },      in: { 'processor': 20, 'battery': 20, 'steel-plate': 50, 'relay-board': 20 }, t: 20, tech: 'force-fields' },
   { id: 'centrifuge',     out: { 'centrifuge': 1 },       in: { 'concrete': 50, 'steel-plate': 50, 'relay-board': 20, 'iron-gear': 50 }, t: 10, tech: 'nuclear-power' },
   { id: 'fission-reactor', out: { 'fission-reactor': 1 }, in: { 'concrete': 300, 'steel-plate': 200, 'processor': 100 }, t: 30, tech: 'nuclear-power' },
+  { id: 'rounds',         out: { 'rounds': 10 },          in: { 'iron-plate': 2, 'copper-plate': 1 }, t: 2, tech: 'militia' },
+  { id: 'stone-wall',     out: { 'stone-wall': 2 },       in: { 'stone-brick': 5 }, t: 0.5, tech: 'fortifications' },
+  { id: 'gun-tower',      out: { 'gun-tower': 1 },        in: { 'iron-gear': 10, 'iron-plate': 20, 'copper-plate': 10 }, t: 5, tech: 'fortifications' },
+  { id: 'laser-tower',    out: { 'laser-tower': 1 },      in: { 'steel-plate': 20, 'processor': 5, 'battery': 10 }, t: 10, tech: 'laser-defence' },
+  { id: 'barracks',       out: { 'barracks': 1 },         in: { 'stone-brick': 30, 'iron-plate': 30, 'iron-gear': 10 }, t: 8, tech: 'militia' },
+  { id: 'trade-post',     out: { 'trade-post': 1 },       in: { 'wood': 20, 'iron-plate': 10, 'stone-brick': 10 }, t: 3, tech: 'diplomacy' },
   { id: 'compute-farm',   out: { 'compute-farm': 1 },     in: { 'processor': 100, 'steel-plate': 50, 'battery': 20, 'copper-cable': 200 }, t: 20, tech: 'machine-learning' },
   { id: 'oversight-center', out: { 'oversight-center': 1 }, in: { 'processor': 40, 'concrete': 100, 'steel-plate': 40, 'relay-board': 40 }, t: 20, tech: 'alignment-research' },
   { id: 'fusion-reactor', out: { 'fusion-reactor': 1 },   in: { 'processor': 300, 'steel-plate': 500, 'battery': 100, 'low-density-structure': 50 }, t: 60, tech: 'cold-fusion' },
@@ -389,7 +412,13 @@ const TECHS = [
 {
   const at = (id, ...ts) => TECHS.splice(TECHS.findIndex(t => t.id === id), 0, ...ts);
   const RGB = { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, RGBP = { ...RGB, 'purple-science': 1 };
+  const R1 = { 'red-science': 1 }, RG = { ...R1, 'green-science': 1 };
+  at('industrial-revolution',
+    { id: 'diplomacy',      name: 'Diplomacy',      cost: R1, units: 20, t: 5, needs: [], text: 'Trade posts: sell goods to a rival and buy theirs. Trade raises relations, and treaties open up.' },
+    { id: 'fortifications', name: 'Fortifications', cost: R1, units: 30, t: 5, needs: ['automation'], text: 'Stone walls and gun towers. Towers shoot raiders in range and burn rifle rounds, which inserters can feed.' },
+    { id: 'militia',        name: 'Militia',        cost: R1, units: 30, t: 5, needs: ['fortifications'], text: 'Rifle rounds and barracks. Barracks train squads from rounds and iron, and send them to attack.' });
   at('computing',
+    { id: 'motor-columns',  name: 'Motor columns',  cost: RG, units: 100, t: 10, needs: ['engines', 'militia'], text: 'Barracks train armoured motor columns, two and a half times as strong. Each squad also takes 2 engine units.' },
     { id: 'meteorology',  name: 'Meteorology',  cost: RGB, units: 100, t: 10, needs: ['sulfur-processing'], text: 'Storm warnings a minute before a storm, and lightning rods.' },
     { id: 'strip-mining', name: 'Strip mining', cost: RGB, units: 70, t: 10, needs: ['advanced-smelting'], shortcut: true, text: 'Shortcut: drills dig twice as fast, but every ore dug scars the planet and raises climate damage.' },
     { id: 'gas-venting',  name: 'Gas venting',  cost: RGB, units: 50, t: 10, needs: ['oil-processing'], shortcut: true, text: 'Shortcut: distillers and vats vent surplus fluid into the air instead of stopping. No more balancing, but every vent raises climate damage.' },
@@ -399,6 +428,8 @@ const TECHS = [
     { id: 'force-fields',  name: 'Force fields',  cost: RGBP, units: 200, t: 10, needs: ['meteorology', 'battery-banks'], text: 'Force field generators shield everything within 12 tiles from storms. 4 MW always, 16 MW during a storm.' },
     { id: 'nuclear-power', name: 'Nuclear power', cost: RGBP, units: 250, t: 10, needs: ['computing-science'], text: 'Uranium from deep underground: centrifuges, fuel rods and a 40 MW fission reactor. It needs cooling water, or it melts down.' },
     { id: 'builder-swarms', name: 'Builder swarms', cost: RGBP, units: 150, t: 10, needs: ['drones'], text: 'Blueprints (B): save any part of the factory and stamp copies of it. Drones build every planned building in their dock\'s range as soon as a chest there holds it.' },
+    { id: 'laser-defence', name: 'Laser defence', cost: RGBP, units: 150, t: 10, needs: ['silicon', 'fortifications'], text: 'Laser towers: no ammunition, long range, 1.5 MW each while firing.' },
+    { id: 'combat-drones', name: 'Combat drones', cost: RGBP, units: 200, t: 10, needs: ['drones', 'motor-columns'], text: 'Barracks launch combat drone wings, six times as strong as militia. Each squad also takes 2 drones.' },
     { id: 'machine-learning', name: 'Machine learning', cost: RGBP, units: 150, t: 10, needs: ['computing-science'], text: 'Compute farms turn processors and 20 MW each into AI capability. Capability speeds up research (+5% a point) and every machine (+2% a point). Without a farm running, it fades.' },
     { id: 'alignment-research', name: 'Alignment research', cost: RGBP, units: 150, t: 10, needs: ['machine-learning'], text: 'Oversight centers (10 MW) build alignment: how far the AI can be trusted. Roughly one center per compute farm keeps a growing mind in check.' },
     { id: 'bounded-ai', name: 'Bounded AI', cost: RGBP, units: 200, t: 10, needs: ['machine-learning'], excl: 'self-improvement', choice: true, text: 'A choice, and final: capability stops at a safe ceiling of 10 (+50% research, +20% machine speed). No risk. Rules out Self-improvement.' },
@@ -487,7 +518,7 @@ const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, '
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
   'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
-  'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center'];
+  'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
 const DESC = {
@@ -597,6 +628,15 @@ Object.assign(DESC, {
   'fusion-cell': 'Fuel for a fusion reactor: 60 GJ each, made from lithium and deuterium.',
   'lightning-rod': 'Draws lightning within 7 tiles. Does nothing against acid rain or super-storms.',
   'scrubber': 'Pulls climate damage down while it has power (2 MW).',
+  'rounds': 'Ammunition for gun towers and barracks squads.',
+  'stone-wall': 'Blocks raiders: they have to break through it. Tough and cheap.',
+  'gun-tower': 'Shoots raiders within 11 tiles. Burns rifle rounds: put them in by hand or with an inserter.',
+  'laser-tower': 'Shoots raiders within 14 tiles. No ammunition, but 1.5 MW while firing.',
+  'barracks': 'Trains squads from rifle rounds and iron plates (plus engines or drones with later research). Open it to send every squad on this planet to attack.',
+  'trade-post': 'Sells whatever you put in to the nearest rival, and fills with what they sell back. Trade raises relations. Not during a war.',
+  'rival-hall': 'The capital of a rival civilization. Open it for diplomacy.',
+  'rival-outpost': 'A rival outpost, working the land around it.',
+  'rival-tower': 'A rival watchtower. It shoots your squads.',
   'compute-farm': 'Turns processors and power into AI capability. Draws 20 MW, more on the self-improvement path as the mind grows. Feed it processors.',
   'oversight-center': 'Builds alignment: how far the AI can be trusted. 10 MW. Keep alignment within 5 points of capability on the self-improvement path.',
   'force-field': 'Shields everything within 12 tiles from storms while it has full power: 4 MW always, 16 MW during a storm. If the power dips, the shield drops.',

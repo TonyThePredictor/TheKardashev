@@ -155,6 +155,7 @@ class Planet {
     }
     if (BUILD[type].kind === 'pump' || BUILD[type].kind === 'wheel') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
     if (BUILD[type].surface && this.z !== 0) return false; // sunlight, sky
+    if (platPlaceBlock(this, type)) return false; // decks have no ground; platform machines need a deck
     if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = this.ore[this.idx(x + i, y + j)]; if (o && o !== OIL) any = true; } if (!any) return false; }
     if (BUILD[type].kind === 'well') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)] === OIL) any = true; if (!any) return false; }
     return true;
@@ -290,6 +291,7 @@ Planet.prototype.floodAt = function (e) { const c = this.caveAt(e.x + (e.w >> 1)
 // ---------- the world: surface plus layers below, and power networks across them ----------
 const World = { nextId: 1, dirty: true };
 function makeLayers(seed, pid = 'home') {
+  if (isPlat(pid)) return makePlatLayers(seed, pid);
   const L = [new Planet(pid, seed, 0)];
   for (let d = 1; d <= DEPTHS; d++) { const P = new Planet(pid, seed, -d); P.above = L[d - 1]; L[d - 1].below = P; L.push(P); }
   return L;

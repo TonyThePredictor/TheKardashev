@@ -23,7 +23,14 @@ const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const mix = (a, b, k) => a + (b - a) * k;
 const mix3 = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
-function pos(p, T) { const i = PLANETS.indexOf(p), a = T * (60 / p.orbit) + i * 1.9; return [Math.cos(a) * p.orbit * SCALE, 0, Math.sin(a) * p.orbit * SCALE]; }
+// orbital platforms: a small circle round the planet they park over, or on their way between two places
+function locPos(loc, T) { if (loc === 'belt') { const a = T * 0.5 + 2.2; return [Math.cos(a) * PLAT_BELT.orbit * SCALE, 0, Math.sin(a) * PLAT_BELT.orbit * SCALE]; } return PLANET[loc] ? pos(PLANET[loc], T) : [0, 0, 0]; }
+function platPos3(pid, T) {
+  const s = platOf(pid); if (!s) return [0, 0, 0];
+  if (s.at) { const c = locPos(s.at, T), a = T * 6 + s.n * 2.1, r = s.at === 'belt' ? 10 : PLANET[s.at].r * 1.6 + 9; return [c[0] + Math.cos(a) * r, 3 + Math.sin(a * 0.7) * 2, c[2] + Math.sin(a) * r]; }
+  const A = locPos(s.from, T), B = locPos(s.to, T), k = s.prog, m = mix3(A, B, k); m[1] += Math.sin(k * Math.PI) * 18; return m;
+}
+function pos(p, T) { if (p.plat) return platPos3(p.id, T); const i = PLANETS.indexOf(p), a = T * (60 / p.orbit) + i * 1.9; return [Math.cos(a) * p.orbit * SCALE, 0, Math.sin(a) * p.orbit * SCALE]; }
 function shade(hex, k) { const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, f = v => Math.round(clamp(k > 0 ? v + (255 - v) * k : v * (1 + k), 0, 255)); return `rgb(${f(r)},${f(g)},${f(b)})`; }
 
 let W = 0, H = 0, F = 1;
@@ -238,6 +245,7 @@ function render(dt) {
   const bodies = PLANETS.filter(p => !gone.includes(p.id)).map(p => ({ p, q: project(pos(p, T)) })).filter(b => b.q);
   bodies.push({ sun: true, q: sun });
   if (rocket) { const q = project(rocket); if (q) bodies.push({ rocket: true, q }); }
+  for (const s of G.plats || []) { const q = project(platPos3(s.id, T)); if (q) bodies.push({ plat: s, q }); }
   bodies.sort((a, b) => b.q.z - a.q.z);
   const hits = [];
   for (const b of bodies) {
@@ -263,6 +271,18 @@ function render(dt) {
       sx.stroke();
       const g = sx.createRadialGradient(q.x, q.y, 0, q.x, q.y, 16); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,200,120,.8)'); g.addColorStop(1, 'rgba(255,120,40,0)');
       sx.fillStyle = g; sx.beginPath(); sx.arc(q.x, q.y, 16, 0, 7); sx.fill();
+    } else if (b.plat) {
+      // a platform: a lit cross of deck and panels, with its course drawn ahead of it in flight
+      const s = b.plat, here = s.id === G.player.w && !flying, z = clamp(q.s * 6, 3, 9);
+      if (!s.at) { const B = project(locPos(s.to, T)); if (B) { sx.strokeStyle = 'rgba(150,210,255,.35)'; sx.setLineDash([4, 5]); sx.lineWidth = 1; sx.beginPath(); sx.moveTo(q.x, q.y); sx.lineTo(B.x, B.y); sx.stroke(); sx.setLineDash([]); }
+        const tq = project(locPos(s.from, T)); if (tq) { const dx = q.x - tq.x, dy = q.y - tq.y, l = Math.hypot(dx, dy) || 1; const g = sx.createLinearGradient(q.x, q.y, q.x - dx / l * 26, q.y - dy / l * 26); g.addColorStop(0, 'rgba(150,200,255,.8)'); g.addColorStop(1, 'rgba(150,200,255,0)'); sx.strokeStyle = g; sx.lineWidth = 2.5; sx.beginPath(); sx.moveTo(q.x, q.y); sx.lineTo(q.x - dx / l * 26, q.y - dy / l * 26); sx.stroke(); } }
+      sx.fillStyle = '#2d4f78'; sx.fillRect(q.x - z * 2, q.y - z * 0.35, z * 4, z * 0.7);
+      sx.fillStyle = '#d8c49a'; sx.fillRect(q.x - z * 0.6, q.y - z * 0.6, z * 1.2, z * 1.2);
+      const gl = sx.createRadialGradient(q.x, q.y, 0, q.x, q.y, z * 2.2); gl.addColorStop(0, 'rgba(255,230,170,.5)'); gl.addColorStop(1, 'rgba(255,230,170,0)'); sx.fillStyle = gl; sx.beginPath(); sx.arc(q.x, q.y, z * 2.2, 0, 7); sx.fill();
+      if (here || view.sel === s.id) { sx.strokeStyle = here ? '#f2d27a' : 'rgba(255,255,255,.6)'; sx.lineWidth = 1.5; sx.beginPath(); sx.arc(q.x, q.y, z * 2.4, 0, 7); sx.stroke(); }
+      sx.font = '600 12px Barlow Condensed, sans-serif'; sx.textAlign = 'center'; sx.textBaseline = 'bottom';
+      sx.fillStyle = 'rgba(0,0,0,.6)'; sx.fillText(PLANET[s.id].name, q.x + 1, q.y - z * 1.2 + 1); sx.fillStyle = '#cfe6ff'; sx.fillText(PLANET[s.id].name, q.x, q.y - z * 1.2);
+      hits.push({ id: s.id, x: q.x, y: q.y, r: z * 2.5 + 6 });
     } else {
       const p = b.p, R = Math.max(3, p.r * 1.6 * q.s), here = p.id === G.player.w && !flying;
       drawSphere(q, R, p.color, sun, here ? '#f2d27a' : colonized(p.id) ? 'rgba(120,255,160,.7)' : view.sel === p.id ? 'rgba(255,255,255,.6)' : null, p.id);
@@ -333,6 +353,8 @@ function panel() {
   const p = view.sel && PLANET[view.sel], el = $('spaceInfo');
   const beltTxt = G.dyson && (G.dyson.ships || G.dyson.asteroids) ? `<p class="mute">Asteroid belt: ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined by ${G.dyson.ships || 0} mining ship${G.dyson.ships === 1 ? '' : 's'}.</p>` : `<p class="mute">Between Velm and Gorr lies the asteroid belt. Mining ships (Asteroid mining, 256 launches) strip it for the Dyson sphere.</p>`;
   if (!p) { el.innerHTML = `<b>The home system</b><p>Drag to turn, scroll to zoom. Pick a planet for details.</p>${beltTxt}`; return; }
+  if (p.plat) { const I = platInfo(platOf(p.id)), why = p.id === G.player.w ? '' : travelCheck(p.id);
+    el.innerHTML = `<b>${esc(p.name)}</b><p>Orbital platform, ${esc(I.where)}. Deck ${I.deckTiles} tiles, ${I.thrusters} thruster${I.thrusters === 1 ? '' : 's'}${I.routeOn ? ', on a route' : ''}.</p>${p.id === G.player.w ? '<p class="ok">You are here.</p>' : why ? `<p class="mute">${esc(why)}</p>` : `<button class="btn primary" data-go="${p.id}">Fly the shuttle to ${esc(p.name)}</button>`}`; return; }
   const here = p.id === G.player.w, col = colonized(p.id), space = G.tech.done['rocketry'];
   let act = '';
   if (here) act = '<p class="ok">You are here.</p>';

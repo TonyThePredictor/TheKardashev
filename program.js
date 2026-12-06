@@ -40,6 +40,7 @@ function launchOrbit(e) {
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (siloHold(e)) return HOLD_MSG;
   if (payloadKind(e.payload) !== 'orbit') return 'load a satellite, collector or mining ship first';
+  { const why = megaCheck(e.payload, starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).id); if (why) return why; }
   const item = e.payload; e.payload = null; e.parts = 0;
   liftoff(e, item);
   return '';
@@ -81,6 +82,7 @@ function tickProgram() {
         if (!st.home) { G.galaxy.spheres[st.id] = (G.galaxy.spheres[st.id] || 0) + 1; G.events.push({ type: 'collector', n: G.galaxy.spheres[st.id], star: st.id }); }
         else { G.dyson.swarm++; G.events.push({ type: 'collector', n: G.dyson.swarm }); }
       }
+      else if (megaArrive(l.payload, l.w)) { /* a megaproject segment (megaprojects.js) */ }
       else if (l.payload === 'mining-ship') { G.dyson.ships = (G.dyson.ships || 0) + 1; G.events.push({ type: 'miner', n: G.dyson.ships }); }
     }
   }
@@ -130,5 +132,5 @@ function sphereDone() {
 // power the sphere catches: counted on the Kardashev scale; receivers bring a sliver of it down to the factory
 const SUN_W = 3.8e26;
 // the first collectors catch a sliver; the last shells close in on the whole star
-function sphereWatts() { return Math.pow(sphereDone(), 6) * SUN_W + galaxyWatts(); }
-function beamPerReceiver() { return Math.min(500e6, (G.dyson ? G.dyson.swarm : 0) * 5e6); }
+function sphereWatts() { return Math.pow(sphereDone(), 6) * SUN_W * starLight('home') + galaxyWatts() + megaWatts(); }
+function beamPerReceiver() { return Math.min(500e6, (G.dyson ? G.dyson.swarm : 0) * 5e6) * starLight('home'); }

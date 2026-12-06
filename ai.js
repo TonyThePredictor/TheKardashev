@@ -54,7 +54,7 @@ function tickAI() {
   A.farms = farms; A.over = over;
   const ceil = aiCeiling();
   if (farms) {
-    const g = AI.grow * farms * (aiPath() === 'rsi' ? 1 + AI.rsi * A.cap : 1);
+    const g = AI.grow * farms * (aiPath() === 'rsi' ? 1 + AI.rsi * A.cap : 1) * megaAIBoost();
     A.cap = Math.min(ceil, A.cap + g * TICK);
     if (A.cap > ceil) A.cap = ceil;
   } else A.cap = Math.max(0, A.cap * (1 - AI.decay * TICK) - 0.002 * TICK);

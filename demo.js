@@ -304,6 +304,143 @@ async function strangeWorlds() {
   await goWorld('home');
 }
 
+// ---- Beyond and the long fade: megaprojects around stars, the Maw, and the end of the stars ----
+// a project grows on the galaxy map as its segments arrive, one launch each, sped up
+async function growMega(id, sid, ms, label) {
+  const M = MEGA[id], t0 = performance.now();
+  for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms), want = Math.round(M.n * k); while (megaN(id, sid) < want && !megaCheck(M.item, sid)) megaArrive(M.item, sid); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
+}
+// seed ships in flight, their decades squeezed into seconds
+async function hurryFleets(list, ms, label) {
+  const t0 = performance.now(), dur = list.map(f => f.eta - f.t0);
+  for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = G.time - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
+  for (const f of list) f.eta = Math.min(f.eta, G.time); await sleep(500);
+}
+function sendSeed(from, to) { const ly = lyBetween(from, to), f = { from: from.id, to: to.id, t0: G.time, eta: G.time + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); return f; }
+// load a payload into silos and fire them, with the camera on the first
+async function volley(sl, item, caption) {
+  if (!sl.length) return;
+  ui.look = [sl[0].x + 2.5, sl[0].y + 2.5]; ui.zoomTo = 0.55; await sleep(900);
+  for (const s of sl) { s.parts = partsNeeded(); s.payload = item; const why = launchOrbit(s); if (why) console.warn('demo: orbit', why); }
+  if (caption) say(caption); await warp(2.5, 4);
+}
+async function beyondScene() {
+  const GV = K.space.gal, kNow = () => ((Math.log10(Math.max(1, G.power.smooth + sphereWatts())) - 6) / 10).toFixed(2);
+  const many_ = (k, n) => { const w = ((ITEMS[k] || {}).name || k).toLowerCase(); return `${n.toLocaleString()} ${n > 1 && !/(alloy|s|matter)$/.test(w) ? w + 's' : w}`; };
+  const bill = item => Object.entries(RECIPE[item].in).map(([k, n]) => many_(k, n)).join(', ');
+  const nm = sid => megaStarName(sid);
+  // ---- Beyond ----
+  K.space.close();
+  G.tech.done['stellar-engineering'] = true;
+  const bi = AGES.findIndex(a => a.id === 'beyond'); if (G.age < bi) { G.age = bi; G.events.push({ type: 'age', id: 'beyond' }); }
+  say('Time-lapse: Stellar engineering. The Galactic Age ends. Beyond it, the build sites are stars: megaprojects, built one rocket at a time.'); await sleep(6500);
+  // ---- a thinking shell around the Hearth ----
+  G.tech.done['thinking-shells'] = true;
+  await goWorld('home'); if (stop) return;
+  const homeSilos = [...G.planet.ents.values()].filter(e => e.k === 'silo').slice(0, 6);
+  say(`First, a thinking shell: a brain the size of a star, running on the light the sphere already catches. Each thought lattice is ${bill('thought-lattice')}.`); await sleep(6500);
+  await volley(homeSilos, 'thought-lattice', `${MEGA.brain.n} lattices make four nested shells. The first six go up.`);
+  K.space.galaxy('home'); GV.zoom = 34; GV.cx = STAR.home.x; GV.cy = STAR.home.y; await sleep(1200);
+  await growMega('brain', 'home', 13000, k => `Time-lapse, centuries: ${megaN('brain', 'home')} of ${MEGA.brain.n} lattices around the Hearth. Research runs ${megaResearchBonus().toFixed(2).replace(/\.?0+$/, '')} times as fast.`);
+  say(aiPath() === 'rsi' ? 'The shells close. The self-improving AI moves into them and grows twice as fast now, so the oversight centers matter more than ever.' : `The shells close. Research runs ${megaResearchBonus().toFixed(0)} times as fast, and the brain can compute what comes next: the orbits around a black hole.`); await sleep(7000);
+  // ---- a ringworld ----
+  G.tech.done['ringworlds'] = true;
+  const rs = STARS.find(s => !s.home && !s.hole && settled(s.id) && starKind(s).sun >= 0.8) || STARS.find(s => !s.home && !s.hole && settled(s.id));
+  if (rs) {
+    K.space.galaxy(rs.id); GV.zoom = 30; GV.sel = rs.id; await sleep(1000);
+    say(`Then a ringworld around ${nm(rs.id)}: a band of land as wide as a continent, spun for gravity. Each ring span is ${bill('ring-span')}: no star matter, so any settled star can build one.`); await sleep(7000);
+    await growMega('ring', rs.id, 11000, k => `Time-lapse: ${megaN('ring', rs.id)} of ${MEGA.ring.n} ring spans around ${nm(rs.id)}.`);
+    const rid = 'ring-' + rs.id;
+    if (worldOf(rid)) {
+      say(`The ring closes. ${PLANET[rid].name} is a new world, with every ore of the galaxy laid into it, and nobody living on it.`); await sleep(5500);
+      K.space.close(); await goWorld(rid); if (stop) return;
+      const RP = G.planet, L = worldOf(rid).land;
+      ui.look = [L.x + 1.5, L.y + 1.5]; ui.zoomTo = 0.55;
+      const sol = ring(L.x - 12, L.y + 6, 20, (x, y) => rectOK(RP, x, y, 9, 6));
+      if (sol) { for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { at(sol[0] + i * 3, sol[1] + j * 3); put('solar-panel', sol[0] + i * 3, sol[1] + j * 3); await step(220); } polesBetween(RP, sol[0] + 9, sol[1] + 2, L.x + 1, L.y + 1); }
+      const asm = ring(L.x + 6, L.y - 2, 16, (x, y) => rectOK(RP, x, y, 10, 4));
+      if (asm) { for (let i = 0; i < 3; i++) { at(asm[0] + i * 4, asm[1]); put('assembler-2', asm[0] + i * 4, asm[1]); await step(250); } polesBetween(RP, asm[0] + 1, asm[1] + 3, L.x + 1, L.y + 1); }
+      rebuildAll(); ui.zoomTo = 0.4;
+      say(`Flat land, wide water, rich ore in every direction, and no one to share it with: the biggest factories of the age go up on the ring.`); await sleep(6000);
+    }
+  }
+  // ---- the Maw ----
+  K.space.galaxy('maw'); GV.zoom = 14; GV.sel = 'maw'; await sleep(1200);
+  say(`Out past the settled stars lies the Maw: a black hole of a hundred thousand suns, thrown out of its own galaxy. Its disk could give ${fmtWatts(HOLE.watts)}. That is Kardashev 3.`); await sleep(8000);
+  for (let hop = 0; hop < 4 && !stop && !settled('maw'); hop++) {
+    const [near, d] = nearestSettled(STAR.maw);
+    if (d <= GALAXY.reach) { const f = sendSeed(near, STAR.maw); await hurryFleets([f], 7000, k => `A seed ship from ${nm(near.id)} to the Maw: year ${Math.round(k * f.ly * 10)} of ${Math.round(f.ly * 10)}.`); break; }
+    const step_ = STARS.filter(s => !s.hole && !settled(s.id) && nearestSettled(s)[1] <= GALAXY.reach && !G.galaxy.fleets.some(f => f.to === s.id)).sort((a, b) => lyBetween(a, STAR.maw) - lyBetween(b, STAR.maw))[0];
+    if (!step_) break;
+    const f = sendSeed(nearestSettled(step_)[0], step_); await hurryFleets([f], 4000, () => `The Maw is out of reach: a stepping stone first, ${nm(step_.id)}.`);
+  }
+  for (let i = 0; i < 10 && !stop && !worldOf('maw'); i++) { tickGalaxy(); await sleep(100); }
+  if (!worldOf('maw')) { console.warn('demo: the Maw was not settled'); return; }
+  K.space.close(); await goWorld('maw'); if (stop) return;
+  const CP = G.planet, CL = worldOf('maw').land;
+  ui.look = [CL.x + 1.5, CL.y + 1.5]; ui.zoomTo = 0.5;
+  say('Cinder, the one world around the Maw. There is no sun here, ever: solar panels give nothing. The seed\'s hub is the only light.'); await sleep(7000);
+  const hol = G.rivals.maw;
+  if (hol) { hol.contact = true; hol.met = G.time; hol.rel = Math.max(hol.rel, 10); say(`${hol.name.replace(/^the /, 'The ')} live here, on the heat of the disk. They have watched the Maw for longer than we have had fire. We sign a pact.`); rivalDo('maw', 'pact'); await sleep(6000); }
+  // silos on Cinder, far enough apart for the plume
+  G.tech.done['black-hole-engineering'] = true;
+  const cs = [];
+  for (const [dx, dy] of [[14, -6], [14, 8], [-16, 8]]) { const s = ring(CL.x + dx, CL.y + dy, 10, (x, y) => rectOK(CP, x - 1, y - 1, 7, 7) && cs.every(o => Math.hypot(o.x - x, o.y - y) > 13) && Math.hypot(CL.x - x, CL.y - y) > 9); if (s) { at(s[0] + 2, s[1] + 6); const e = put('rocket-silo', s[0], s[1]); if (e) cs.push(e); await step(400); } }
+  for (const s of cs) polesBetween(CP, s.x + 2, s.y + 5, CL.x + 1, CL.y + 1);
+  rebuildAll();
+  say(`Black hole engineering: the thinking shell computed the orbits. ${MEGA.engine.n} accretion vanes, each ${bill('accretion-vane')}, all from Cinder's tungsten.`); await sleep(7000);
+  await volley(cs, 'accretion-vane', 'The first vanes go up into the dark.');
+  K.space.galaxy('maw'); GV.zoom = 40; GV.cx = STAR.maw.x; GV.cy = STAR.maw.y; await sleep(1000);
+  await growMega('engine', 'maw', 12000, k => `Time-lapse: ${megaN('engine', 'maw')} of ${MEGA.engine.n} vanes in orbit around the Maw.`);
+  await sleep(500);
+  say(`The accretion engine is lit: ${fmtWatts(megaWatts())}. Kardashev ${kNow()}. More than every star we will ever reach, together.`); await sleep(7500);
+  say('And this is where the clock starts. The Heat Death age: time now runs in aeons, and the stars begin to go out.'); await sleep(6500);
+  // ---- hole taps on Cinder ----
+  K.space.close(); G.tech.done['hole-taps'] = true;
+  ui.look = [CL.x + 1.5, CL.y + 1.5]; ui.zoomTo = 0.5;
+  const taps = [];
+  for (const [dx, dy] of [[-8, -9], [-4, -9], [0, -9], [4, -9]]) { const s = ring(CL.x + dx, CL.y + dy, 4, (x, y) => rectOK(CP, x, y, 3, 3)); if (s) { at(s[0] + 1, s[1] + 3); const e = put('hole-tap', s[0], s[1]); if (e) taps.push(e); await step(300); } }
+  for (const t of taps) polesBetween(CP, t.x + 1, t.y + 1, CL.x + 1, CL.y + 1);
+  rebuildAll(); await warp(1.5, 4);
+  say(`Hole taps catch the engine's beam: ${Math.round(holeTapW() / 1e6)} MW each while the disk is this bright. Cinder's factories run on the Maw now, and so will everything else.`); await sleep(6500);
+  // ---- the long fade ----
+  G.tech.done['last-lantern'] = true;
+  say(`The Last Lantern: ${MEGA.lantern.n} cells around the Maw, a refuge that banks the engine's power. It banks faster the more of it stands, and the disk is thinning. Each cell is ${bill('lantern-cell')}.`); await sleep(8000);
+  await volley(cs, 'lantern-cell', 'Lantern cells go up.');
+  K.space.galaxy('maw'); GV.zoom = 8; GV.cx = (STAR.maw.x + STAR.home.x) / 2; GV.cy = (STAR.maw.y + STAR.home.y) / 2; GV.sel = null; await sleep(1000);
+  const F = G.fade, A1 = 6.2, MS = 50000, a0 = aeonNow(), t0 = performance.now();
+  const lines = [[0.9, 'The blue giants go first: they burn hottest and live shortest.'], [1.9, 'Then the white stars.'], [3.2, 'The yellow stars. The Hearth, our own sun, is one of them.'], [3.6, 'The Hearth is out. Ember is dark, and every solar panel on it is dead weight. The factories that matter run on hole taps now.'], [4.2, 'The orange dwarfs.'], [5.1, 'The red dwarfs last: they burned slow for trillions of years, but they go out too.'], [6, 'No star shines anywhere. Only the Maw\'s disk still glows, thinner every aeon.']];
+  let li = 0, lastA = a0;
+  for (;;) {
+    if (stop) return;
+    const k = Math.min(1, (performance.now() - t0) / MS), a = a0 + (A1 - a0) * k;
+    // the lantern goes up through the first aeons, and banks what the disk gives as it does
+    const lt = Math.min(MEGA.lantern.n, Math.round(MEGA.lantern.n * Math.min(1, k / 0.45))); while (megaN('lantern', 'maw') < lt) megaArrive('lantern-cell', 'maw');
+    F.t0 = G.time - a * FADE.aeon;
+    G.mega.bank = Math.min(1, G.mega.bank + (a - lastA) * FADE.aeon * megaFrac('lantern', 'maw') * diskLevel() / LANTERN.fill * 1.35); lastA = a;
+    if (k > 0.3 && k < 0.5) { GV.cx += (STAR.home.x - GV.cx) * 0.05; GV.cy += (STAR.home.y - GV.cy) * 0.05; GV.zoom += (13 - GV.zoom) * 0.05; }
+    else if (k >= 0.6) { GV.cx += (STAR.maw.x - GV.cx) * 0.03; GV.cy += (STAR.maw.y - GV.cy) * 0.03; GV.zoom += (11 - GV.zoom) * 0.03; }
+    if (li < lines.length && a >= lines[li][0]) { say(lines[li][1]); li++; }
+    else if (performance.now() % 3000 < 160 && li > 0 && a - lines[li - 1][0] > 0.35) say(`Aeon ${Math.floor(a) + 1}: ${starsShining()} stars left. Lantern ${Math.round(megaFrac('lantern', 'maw') * 100)}% built, bank ${Math.round(G.mega.bank * 100)}% full. The disk: ${Math.round(diskLevel() * 100)}%.`);
+    if (k >= 1) break; await sleep(160);
+  }
+  G.mega.bank = Math.max(G.mega.bank, 0.999); for (let i = 0; i < 400 && !stop && !G.mega.ended; i++) { G.mega.bank = 1; tickMega(); await sleep(20); }
+  say('The Lantern is full. The last joule is banked.'); await sleep(4000);
+  K.space.close();
+  showEnding(); await sleep(14000);
+  const ov = document.getElementById('ending'); if (ov) { ov.style.opacity = 0; await sleep(700); ov.style.display = 'none'; }
+}
+async function beyondAlone() { // the megaprojects scene by itself, for tests: a galaxy fast-forwarded to the edge of Beyond
+  stop = false; K.startGame(false); ui.demo = true; newGame(20261205);
+  for (const t of TECHS) if (!['stellar-engineering', 'thinking-shells', 'ringworlds', 'black-hole-engineering', 'hole-taps', 'last-lantern', 'self-improvement'].includes(t.id)) G.tech.done[t.id] = true;
+  G.age = AGES.findIndex(a => a.id === 'galactic'); G.dyson.swarm = SPHERE.collectors; G.dyson.asteroids = SPHERE.belt; G.dyson.planets = ['ashen', 'velm', 'gorr', 'nix'];
+  for (const s of seedTargets('home').slice(0, 4)) settle(s.id);
+  const sp = STARS.find(s => !s.home && settled(s.id)); G.galaxy.spheres[sp.id] = GALAXY.starSphere; tickGalaxy();
+  const HP = G.planet, cx = HP.W >> 1, cy = HP.H >> 1;
+  for (const [dx, dy] of [[20, -20], [20, 0], [20, 20]]) { const s = ring(cx + dx, cy + dy, 12, (x, y) => rectOK(HP, x - 1, y - 1, 7, 7)); if (s) { clearRect(HP, s[0], s[1], 5, 5); HP.place('rocket-silo', s[0], s[1], 0); } }
+  rebuildAll();
+  await beyondScene(); ui.demo = false; $('cap').style.display = 'none';
+}
 async function run2() {
   stop = false; fails = 0;
   K.startGame(false); ui.demo = true; ui.look = null; ui.zoomTo = 0.8;
@@ -1026,14 +1163,14 @@ async function run2() {
       const peoples = set.filter(q => !q.home).map(q => G.rivals[q.id] && G.rivals[q.id].name).filter(Boolean).slice(0, 4);
       GV.sel = null;
       say(`${set.length} stars settled, ${nS} of them in a shell. ${peoples.length ? peoples.join(', ').replace(/^the /, 'The ') + ' and others share them with us.' : ''} K ${kNow()}.`); await sleep(8000);
-      say('Next on the plan, not built yet: galaxy-scale projects (moving stars, linking spheres, K 3), and then the long fade toward heat death.'); await sleep(7000);
       K.space.close();
+      if (!stop) await beyondScene();
     }
   }
-  say('This was a time-lapse demo and it is not saved. Start a new game from Menu to play it yourself.'); await sleep(7000);
+  say('That was the whole road, from one burner drill to the last joule. This time-lapse is not saved: start a new game from Menu to play it yourself.'); await sleep(7000);
   $('cap').style.display = 'none';
 }
 $('bDemo2').addEventListener('click', () => { K.sfx('place'); run2().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
-K.demo2 = run2; K.demoWorlds = strangeWorlds; // the strange-worlds scene alone, for tests
+K.demo2 = run2; K.demoWorlds = strangeWorlds; K.demoBeyond = beyondAlone; // the strange-worlds scene alone, for tests
 $('bDemo').addEventListener('click', () => { K.sfx('place'); run().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
 }

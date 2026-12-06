@@ -62,13 +62,13 @@ const STAR = {};
 function starDistText(s) { return `${Math.hypot(s.x, s.y).toFixed(1)} light-years from home`; }
 function starKind(s) { return STAR_KINDS.find(k => k.id === s.kind); }
 // which star a world circles: the home system's planets all circle the Hearth
-function starOf(wid) { return STAR[wid] && !STAR[wid].home ? STAR[wid] : STAR.home; }
-function starSun(wid) { return starKind(starOf(wid)).sun; }
+function starOf(wid) { const p = PLANET[wid], sid = p && p.star; if (sid && STAR[sid]) return STAR[sid]; return STAR[wid] && !STAR[wid].home ? STAR[wid] : STAR.home; }
+function starSun(wid) { const s = starOf(wid); return starKind(s).sun * starLight(s.id); }
 const lyBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 function settled(sid) { return sid === 'home' || !!worldOf(sid); }
 // how far a sphere around this star has come: home uses the full sphere rules
 function starSphere(sid) { return sid === 'home' ? sphereDone() : Math.min(1, ((G.galaxy && G.galaxy.spheres[sid]) || 0) / GALAXY.starSphere); }
-function galaxyWatts() { let w = 0; if (G.galaxy) for (const sid in G.galaxy.spheres) w += Math.pow(starSphere(sid), 6) * starKind(STAR[sid]).lum * SUN_W; return w; }
+function galaxyWatts() { let w = 0; if (G.galaxy) for (const sid in G.galaxy.spheres) w += Math.pow(starSphere(sid), 6) * starKind(STAR[sid]).lum * SUN_W * starLight(sid); return w; }
 // the nearest settled star a seed ship could leave from, and how far
 function nearestSettled(s) { let best = null, bd = 1e9; for (const o of STARS) if (settled(o.id) && o !== s) { const d = lyBetween(o, s); if (d < bd) { bd = d; best = o; } } return [best, bd]; }
 function seedTargets(fromSid) {
@@ -115,12 +115,14 @@ function tickGalaxy() {
   if (g.fleets.some(f => f.done)) g.fleets = g.fleets.filter(f => !f.done);
   // spheres around other stars: the first finished one opens the next age's door a crack
   for (const sid in g.spheres) if (starSphere(sid) >= 1 && !g.done.includes(sid)) { g.done.push(sid); G.events.push({ type: 'starsphere', id: sid }); }
+  tickMega(); // megaprojects.js: the aeons of the Heat Death age
 }
 // the forge: lifts matter off a star whose sphere is finished, using the sphere's own power
 function tickForge(e, P) {
   const sid = starOf(curWorldIdOf(P)).id;
   e.working = false;
   if (starSphere(sid) < 1) { e.status = 'nosphere'; return; }
+  if (starLight(sid) <= 0) { e.status = 'deadstar'; return; }
   const n = Object.values(e.inv).reduce((a, b) => a + b, 0);
   if (n >= GALAXY.forgeCap) { e.status = 'blocked'; return; }
   e.status = 'working'; e.working = true; e.prog = (e.prog || 0) + TICK * GALAXY.forgeRate;

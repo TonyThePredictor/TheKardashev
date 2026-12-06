@@ -172,7 +172,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w) * starSun(w.id);
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
-  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = e.type === 'hole-tap' ? holeTapW() : beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'reactor') { e.cap = 0; if (e.net < 0) { e.status = 'nopole'; continue; } e.cap = reactorCap(e); NETS.get(e.net).cap += e.cap; reactors.push(e); }
@@ -386,7 +386,7 @@ function tickLayer(P, sat, want) {
         const bl = boostOf(e); want(e, b.power * (1 + bl.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() / tc.t;
+        e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() * megaResearchBonus() / tc.t;
         if (e.prog >= 1) { e.prog = 0; researchUnit(tc.id); }
         break;
       }
@@ -553,7 +553,7 @@ function researchUnit(id) {
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
 }
-function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)); }
+function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {

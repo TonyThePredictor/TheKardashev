@@ -93,6 +93,7 @@ const ITEMS = {
   'provider-chest':  { name: 'Provider chest',     stack: 50, place: 'provider-chest' },
   'requester-chest': { name: 'Requester chest',    stack: 50, place: 'requester-chest' },
   'rail':            { name: 'Rail',               stack: 100, place: 'rail' },
+  'road':            { name: 'Paved road',         stack: 100, place: 'road' },
   'train-stop':      { name: 'Train station',      stack: 10,  place: 'train-stop' },
   'freight-train':   { name: 'Freight train',      stack: 5,   place: 'freight-train', train: true },
   'battery-bank':    { name: 'Battery bank',       stack: 50,  place: 'battery-bank' },
@@ -182,6 +183,7 @@ const BUILD = {
   'requester-chest': { kind: 'chest',    w: 1, h: 1, slots: 32, logi: 'requester' },
   // trains: rails join their neighbours, a station names a stop, a freight train is a locomotive and two wagons
   'rail':            { kind: 'rail',     w: 1, h: 1 },
+  'road':            { kind: 'road',     w: 1, h: 1 },
   'train-stop':      { kind: 'stop',     w: 1, h: 1 },
   'freight-train':   { kind: 'trainitem', w: 1, h: 1, rot: true },
   'cargo-wagon':     { kind: 'wagon',    w: 1, h: 1, slots: 40 },
@@ -263,6 +265,7 @@ const RECIPES = [
   { id: 'battery',        out: { 'battery': 1 },        in: { 'iron-plate': 1, 'copper-plate': 1 }, fin: { acid: 20 }, t: 4, by: 'vat', tech: 'sulfur-processing' },
   { id: 'lubricant',      name: 'Lubricant', out: {}, in: {}, fin: { tar: 10 }, fout: { lube: 10 }, t: 1, by: 'vat', tech: 'sulfur-processing' },
   { id: 'relay-board',    out: { 'relay-board': 1 },    in: { 'circuit': 2, 'plastic': 2, 'copper-cable': 4 }, t: 6, tech: 'advanced-electronics' },
+  { id: 'road',           out: { 'road': 4 },           in: { 'stone-brick': 2 }, t: 0.5 },
   { id: 'rail',           out: { 'rail': 4 },           in: { 'stone': 1, 'iron-plate': 1, 'steel-plate': 1 }, t: 0.5, tech: 'railways' },
   { id: 'train-stop',     out: { 'train-stop': 1 },     in: { 'circuit': 5, 'iron-plate': 6, 'steel-plate': 3 }, t: 0.5, tech: 'railways' },
   { id: 'freight-train',  out: { 'freight-train': 1 },  in: { 'engine-unit': 20, 'circuit': 10, 'steel-plate': 50, 'iron-gear': 20 }, t: 8, tech: 'railways' },
@@ -415,7 +418,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -498,6 +501,7 @@ const DESC = {
   'landing-pad': 'Cargo rockets and mining ships unload here. Take the items out with inserters.',
   'beam-receiver': 'Brings Dyson power down: 5 MW for every collector in the swarm, up to 500 MW each.',
   'planet-breaker': 'Place on a colonized planet other than Ember. With 40 MW for 10 minutes it takes the world apart for the Dyson sphere. Everything on that planet is lost.',
+  'road': 'Paved stone. You walk half again as fast on it, and roads tie distant sites together.',
   'rail': 'Lay track by dragging. Rails join the rails beside them; trains take the shortest way and turn back at dead ends.',
   'train-stop': 'Place beside a rail. Trains visit every station in turn, wait while inserters load or unload them, then move on.',
   'freight-train': 'Two cargo wagons with a locomotive at each end, so it runs both ways. Place it on a run of at least 4 rails. Fuel it with coal or solid fuel from any station panel.',
@@ -510,7 +514,7 @@ const DESC = {
   'colony-pod': 'A rocket payload. It lands on another planet and becomes a colony hub full of machines to start a factory there.',
   'steel-furnace': 'A furnace that smelts twice as fast as a stone one. Burns coal.',
   'solar-panel': 'Makes up to 60 kW from sunlight with no fuel. Needs a pole beside it.',
-  'rocket-silo': 'Builds a rocket from 20 parts (structure, fuel and control unit each). Add a colony pod, choose a planet and launch.',
+  'rocket-silo': 'Builds a rocket from parts (structure, fuel and control unit each). Load a payload and launch. The plume burns machines: keep 6 tiles clear around it, other silos included, so spaceports sit apart from the factory.',
   'colony-hub': 'A landed colony pod: storage for 48 stacks, a 300 kW reactor and a power pole in one. The start of a new factory.',
 };
 // What a colony pod unpacks into when it lands (the recipe's machines plus a starter kit).

@@ -49,7 +49,7 @@ function updateHover() {
     ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
   } else if (ui.cursor) {
     const g = ghostPos(t);
-    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
+    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
     ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
@@ -303,7 +303,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -652,8 +652,13 @@ function frame(now) {
   } else { G.time += dt; }
   // during a liftoff the camera stays on the silo and leans after the rocket
   const F = G.flight, onPad = F && F.t < FLIGHT.up && G.planet.id === F.from;
-  const fx = onPad ? F.x : G.player.x, fy = onPad ? F.y - Math.min(9, Math.max(0, F.t - 1) ** 2 * 1.4) : G.player.y;
-  cam.x += (fx - cam.x) * Math.min(1, dt * 10); cam.y += (fy - cam.y) * Math.min(1, dt * (onPad ? 3 : 10));
+  // the demos can point the camera somewhere other than the engineer, and glide the zoom
+  const look = ui.demo && ui.look && !onPad ? ui.look : null;
+  const fx = onPad ? F.x : look ? look[0] : G.player.x, fy = onPad ? F.y - Math.min(9, Math.max(0, F.t - 1) ** 2 * 1.4) : look ? look[1] : G.player.y;
+  const glide = look ? 2.5 : 10;
+  cam.x += (fx - cam.x) * Math.min(1, dt * glide); cam.y += (fy - cam.y) * Math.min(1, dt * (onPad ? 3 : glide));
+  if (ui.demo && ui.zoomTo) cam.zoom += (ui.zoomTo - cam.zoom) * Math.min(1, dt * 1.5);
+  document.body.classList.toggle('demo', !!ui.demo);
   if (F && F.arrived) { const k = Math.max(0, FLIGHT.land - F.t); if (k < 0.1 && F.kind === 'colony' && !F.thud) { F.thud = true; shake = 12; sfx('cavein'); } }
   flash = Math.max(0, flash - dt * 1.2); $('flash').style.opacity = flash.toFixed(2);
   if (shake > 0) { cam.x += (Math.random() - .5) * shake * 0.03; cam.y += (Math.random() - .5) * shake * 0.03; shake = Math.max(0, shake - dt * 12); }

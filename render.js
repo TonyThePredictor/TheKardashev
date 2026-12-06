@@ -386,6 +386,12 @@ function drawEntity(c, e, px, py, S, time) {
       break;
     }
     case 'rail': drawRail(c, e, px, py, S); break;
+    case 'road': {
+      c.fillStyle = '#7b7469'; c.fillRect(px, py, S, S);
+      c.fillStyle = 'rgba(0,0,0,.16)'; for (let k = 0; k < 4; k++) { const a = ((((e.x | 0) * 7 + (e.y | 0) * 13 + k * 5) % 9) + 9) % 9 / 9; c.fillRect(px + S * (0.08 + (k % 2) * 0.5), py + S * (0.08 + (k >> 1) * 0.5), S * (0.3 + a * 0.1), S * 0.34); }
+      c.fillStyle = 'rgba(255,240,210,.10)'; c.fillRect(px, py, S, S * 0.06); c.fillRect(px, py, S * 0.06, S);
+      break;
+    }
     case 'stop': {
       c.fillStyle = '#3b3631'; c.fillRect(cx - S * 0.08, py + S * 0.2, S * 0.16, S * 0.75);
       c.fillStyle = '#c2473a'; rr(c, cx - S * 0.34, py + S * 0.06, S * 0.68, S * 0.36, S * 0.06); c.fill();

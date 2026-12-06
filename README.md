@@ -35,7 +35,7 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. |
 | `ui.js` | HUD, windows, input (mouse, keyboard, touch, gamepad), sound and the main loop. |
 | `api.js` | The shared action layer in tile coordinates (state, look, walk, mine, place, craft, insert, stairs...) and its WebMCP tools for AI agents. |
-| `demo.js` | "Watch Claude play" (the Steam Age and a mine) and "Watch Claude reach the stars" (a time-lapse from the end of the Steam Age to a colony on Velm). Both are scripted; skipped hours are marked in the captions. |
+| `demo.js` | "Watch Claude play" (the Steam Age and a mine) and "Watch Claude reach the stars" (a time-lapse from the end of the Steam Age through a three-site factory, a spaceport, a colony on Velm and on to the finished Dyson sphere). Both are scripted; skipped hours are marked in the captions. |
 
 ## Prototype guesses (to revisit)
 
@@ -46,7 +46,8 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 - Trains have no signals: each freight train is double-headed and reverses at dead ends, so one train per line works best.
 - Rockets need 100 parts (down to 10 with reusable-stage techs). Launch milestones 1, 4, 16, 64, 256 and 1024 gate techs. Colonization needs 4 launches. The engineer rides along with the colony pod, which lands as a colony hub. Once a colony exists, a free shuttle flies between colonies. Every colonized planet keeps running.
 - Trade: a silo's cargo route launches its store to landing pads on another planet. Gorr has tungsten, Nix has ice.
-- Dyson sphere progress is 30% swarm (collectors), 30% belt (asteroid ore from mining ships) and 40% dismantled planets (planet breakers). Its power counts toward the Kardashev rating; finishing it opens the Galactic Age.
+- Silos need 6 tiles clear of machines and other silos to launch (the plume), so spaceports sit apart. Paved roads speed walking.
+- Dyson sphere progress is 30% swarm (5,000 collectors), 30% belt (5 million asteroid ore from mining ships) and 40% dismantled planets (planet breakers). Its power counts toward the Kardashev rating; finishing it opens the Galactic Age.
 - Quartz (for silicon) lies only underground on Ember.
 - Three underground layers; rock is dug by hand from open floor; mine lifts carry items and power between layers.
 - Caves seep water (faster deeper down). Coal-fired Newcomen pumps drain them. Flooded caves, and wide halls without timber props within 2 tiles, build roof strain until they cave in. A cave-in collapses every layer above and opens a sinkhole on the surface that swallows buildings. Landfill fills sinkholes and water.

@@ -26,10 +26,12 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 - Research packs: Brass (red), Mechanism (green), Chemistry (blue), Logic (purple), Orbit (white, only from satellites). Later techs cost more per age.
 - Trains: lay rails, place stations, build a freight train (two locomotives, two wagons) on a station, fuel it, and set its route. Inserters load wagons while it waits. Trains reverse at dead ends.
 - Power: solar panels follow the day and night cycle; battery banks store 5 MJ each. Booster towers lend module chips (speed, efficiency, yield) to machines nearby. Drone docks fly items from provider chests to requester chests.
+- Paved roads (stone bricks) let you walk half again as fast and tie distant sites together. Trains skip stops on other lines, so separate lines can share a planet.
+- Launch plume: a silo only launches with 6 tiles around it free of machines and other silos (belts, inserters, pipes, poles, chests, rails, roads and landing pads are fine). Build spaceports away from the factory.
 - Space programme: a rocket needs 100 parts (low density structure, rocket fuel and control unit each), falling to 50, 25 and 10 with reusable-stage techs. Launch milestones are 1, 4, 16, 64, 256 and 1024 rockets; each unlocks the next tier of techs. The first satellite brings 1000 orbit packs.
 - Colonization: needs at least 4 launches and the Colonization tech. Put a colony pod in the silo and launch at a planet such as `velm`. The engineer rides along; the pod becomes a colony hub. Gorr has tungsten, Nix has ice.
 - Trade: set a silo's cargo route to another planet and fill its store; landing pads there receive the cargo. Turn on auto launch to keep the route running.
-- Dyson sphere: launch collectors (the swarm) and mining ships (asteroids), build planet breakers on spent worlds to dismantle them, and catch power with beam receivers. The sphere's output adds to your Kardashev rating; finishing it opens the Galactic Age.
+- Dyson sphere: launch 5,000 collectors (the swarm) and mining ships (5 million tonnes of asteroid ore), build planet breakers on spent worlds to dismantle them, and catch power with beam receivers. The sphere's output adds to your Kardashev rating; finishing it opens the Galactic Age.
 
 ## Source
 

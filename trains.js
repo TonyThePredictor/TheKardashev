@@ -94,7 +94,8 @@ function tickTrains(P) {
         const tiles = []; for (let i = 0; i < t.cars; i++) { const p = carPos(t, i); tiles.push([Math.floor(p.x), Math.floor(p.y)]); }
         tiles.reverse();
         const back = railPath(P, tiles[0], tiles[1], target);
-        if (back) { t.trail = tiles; t.invs.reverse(); t.path = back; t.prog = 0; t.v = 0; } else { t.state = 'nopath'; t.v = 0; continue; }
+        // stops on another line can't be reached: move on to the next stop in the list
+        if (back) { t.trail = tiles; t.invs.reverse(); t.path = back; t.prog = 0; t.v = 0; } else { t.state = 'nopath'; t.v = 0; t.stop = (t.stop + 1) % stops.length; t.path = null; continue; }
         if (!t.path.length) { t.state = 'stopped'; t.waitT = 0; t.idleT = 0; continue; }
       }
       if (!t.path.length) { t.state = 'stopped'; t.waitT = 0; t.idleT = 0; t.v = 0; G.events.push({ type: 'trainstop', id: t.id }); continue; }

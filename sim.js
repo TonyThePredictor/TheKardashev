@@ -367,6 +367,8 @@ function tickLayer(P, sat, want) {
         if (e.parts >= partsNeeded()) {
           if (e.auto && e.route && e.cargo && Object.keys(e.cargo).length) { launchCargo(e); break; }
           if (e.auto && payloadKind(e.payload) === 'orbit') { launchOrbit(e); break; }
+          if (G.time - (e.plumeT || -9) > 1) { e.plumeT = G.time; e.plume = plumeBlockers(e).length; }
+          if (e.plume) { e.status = 'plume'; break; }
           e.status = e.payload || (e.route && e.cargo && Object.keys(e.cargo).length) ? 'ready' : 'nopayload'; break;
         }
         const r = RECIPE['rocket-part'];
@@ -576,7 +578,8 @@ function updatePlayer() {
   if (!mx && !my && (analog.x || analog.y)) { mx = analog.x; my = analog.y; mag = Math.min(1, Math.hypot(mx, my)); }
   if (mx || my) {
     const wet = P.z < 0 ? (P.caveAt(Math.floor(p.x), Math.floor(p.y)) || { level: 0 }).level : 0;
-    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag;
+    const under = P.entAt(Math.floor(p.x), Math.floor(p.y)), road = under && under.k === 'road' ? 1.5 : 1;
+    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag * road;
     const nx = p.x + mx / l * sp, ny = p.y + my / l * sp;
     const stuck = !walkable(P, p.x, p.y); // e.g. an old save with a building on the player: let them walk out
     if (stuck || walkable(P, nx, p.y)) p.x = nx;
@@ -641,7 +644,7 @@ function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
     if (!P.inb(tx, ty) || SOLID[P.tile[P.idx(tx, ty)]]) return false;
-    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'splitter' && e.k !== 'rail' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
+    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'splitter' && e.k !== 'rail' && e.k !== 'road' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
     if (P.feat[P.idx(tx, ty)]) return false;
   }
   return true;
@@ -675,6 +678,7 @@ function launchCheck(e, dest) {
   if (G.flight) return 'a rocket is already in flight';
   if (e.parts < partsNeeded()) return `the rocket is not built yet (${e.parts} of ${partsNeeded()} parts)`;
   if (e.payload !== 'colony-pod') return 'put a colony pod in the silo first';
+  if (plumeBlockers(e).length) return PLUME_MSG;
   if (!G.tech.done.colonization) return 'research Colonization first';
   const p = PLANET[dest]; if (!p) return 'unknown planet';
   if (p.home || colonized(dest)) return `${p.name} already has a colony`;

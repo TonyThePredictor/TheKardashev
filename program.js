@@ -11,7 +11,7 @@ const LAUNCH_STEPS = [
   { n: 256, name: 'Asteroid mining', text: 'Mining ships strip the belt for alloy' },
   { n: 1024, name: 'Dyson swarm', text: 'Collectors around the sun' },
 ];
-const SPHERE = { collectors: 2000, belt: 2e6, breakTime: 600, breakPower: 40e6 };
+const SPHERE = { collectors: 5000, belt: 5e6, breakTime: 600, breakPower: 40e6 };
 
 function launches() { return (G.stats && G.stats.launches) || 0; }
 // parts a rocket takes: reusable stages make each launch cheaper
@@ -23,8 +23,21 @@ function siloSpeed() { return G.tech && G.tech.done['orbital-yard'] ? 2 : 1; }
 function payloadKind(item) { return item && ITEMS[item] && ITEMS[item].payload; }
 
 // a rocket with no crew: up it goes, and its payload does its job at the top
+// the launch plume burns machines near the pad: a silo only launches with this much clear ground around it
+const PLUME = 6, PLUME_SAFE = new Set(['belt', 'splitter', 'inserter', 'pole', 'rail', 'road', 'stop', 'pipe', 'chest', 'stairs', 'prop', 'pad', 'silo']);
+const PLUME_MSG = `clear the launch area first: no machines within ${PLUME} tiles of the silo, or the plume burns them`;
+function plumeBlockers(e) {
+  const P = G.layers[-e.z] || G.planet, seen = new Set(), out = [];
+  for (let y = e.y - PLUME; y < e.y + e.h + PLUME; y++) for (let x = e.x - PLUME; x < e.x + e.w + PLUME; x++) {
+    if (!P.inb(x, y)) continue; const o = P.entAt(x, y);
+    if (!o || o === e || seen.has(o)) continue; seen.add(o);
+    if (!PLUME_SAFE.has(o.k) || (o.k === 'silo' && o !== e)) out.push(o);
+  }
+  return out;
+}
 function launchOrbit(e) {
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
+  if (plumeBlockers(e).length) return PLUME_MSG;
   if (payloadKind(e.payload) !== 'orbit') return 'load a satellite, collector or mining ship first';
   const item = e.payload; e.payload = null; e.parts = 0;
   liftoff(e, item);
@@ -35,6 +48,7 @@ function launchCargo(e) {
   if (!e.route || !worldOf(e.route)) return 'set a route to a colonized planet';
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
   if (!e.cargo || !Object.keys(e.cargo).length) return 'the cargo hold is empty';
+  if (plumeBlockers(e).length) return PLUME_MSG;
   const items = e.cargo; e.cargo = {}; e.parts = 0;
   liftoff(e, null);
   G.shipments.push({ from: curWorldIdOf(G.layers[-e.z] || G.planet), dest: e.route, items, eta: G.time + 30 });

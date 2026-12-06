@@ -9,7 +9,12 @@ const K = window.KARDASHEV, { G, ui, cam } = K;
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let stop = false;
-function say(text) { const c = $('cap'); c.innerHTML = '<b>Claude</b>' + text; c.style.display = 'block'; }
+let capT = 0;
+// captions fade once there has been time to read them, so they don't sit over the action
+function say(text) {
+  const c = $('cap'); c.innerHTML = '<b>Claude</b>' + text; c.style.display = 'block'; c.style.opacity = 1;
+  clearTimeout(capT); capT = setTimeout(() => { c.style.opacity = 0; }, 2500 + text.length * 45);
+}
 const scr = (tx, ty) => { const S = 32 * cam.zoom; return [(tx + 0.5 - cam.x) * S + innerWidth / 2, (ty + 0.5 - cam.y) * S + innerHeight / 2]; };
 async function walkTo(x, y, ms = 5000) {
   const t0 = performance.now();
@@ -123,61 +128,102 @@ function put(type, x, y, dir = 0) {
 function rectOK(P, x, y, w, h) { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!LAND(P, x + i, y + j)) return false; return true; }
 function ring(cx, cy, maxR, test) { for (let r = 0; r <= maxR; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; if (test(cx + dx, cy + dy)) return [cx + dx, cy + dy]; } return null; }
 const stock = (e, it, n) => { e.inv[it] = Math.max(e.inv[it] || 0, n); };
-async function step(ms = 260) { await sleep(ms); }
+
+// ---- the factory plan: a fixed layout on a cleared stretch of land ----
+let fails = 0;
+const FAST = /fast/.test(location.hash);
+async function step(ms = 260) { await sleep(FAST ? 5 : ms); }
+// clear a region for the time-lapse: lakes, rock, trees and ore go; the plan stamps its own
+function prepRegion(P, ox, oy, W, H) {
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = ox + i, y = oy + j; if (!P.inb(x, y)) continue; const k = P.idx(x, y);
+    if (P.tile[k] >= T_WATER) P.tile[k] = T_GRASS; P.ore[k] = 0; P.amt[k] = 0; P.feat[k] = 0;
+  }
+}
+function stampOre(P, x0, y0, w, h, ore, amt = 4000) {
+  for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) {
+    const x = x0 + i, y = y0 + j; if (!P.inb(x, y)) continue;
+    const edge = i < 0 || j < 0 || i >= w || j >= h; if (edge && Math.random() < 0.55) continue;
+    const k = P.idx(x, y); P.ore[k] = ore; P.amt[k] = Math.round(amt * (0.8 + Math.random() * 0.4));
+  }
+}
+// the engineer and the camera follow the build
+function at(x, y) { ui.look = [x + 0.5, y + 0.5]; G.player.x = x + 0.5; G.player.y = y + 1.6; }
+async function lay(type, x0, y0, x1, y1, dir, ms = 45) {
+  const dx = Math.sign(x1 - x0), dy = Math.sign(y1 - y0); let x = x0, y = y0;
+  for (;;) { at(x, y); if (!put(type, x, y, dir)) fails++; await step(ms); if (x === x1 && y === y1) break; x += dx; y += dy; }
+}
+async function many(list, ms = 120) { for (const [type, x, y, dir = 0] of list) { at(x, y); if (!put(type, x, y, dir)) fails++; await step(ms); } }
+function poles(list) { return list.map(([x, y]) => ['pole', x, y]); }
 
 async function run2() {
-  stop = false;
-  K.startGame(false); ui.demo = true;
-  newGame(20261205); for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
-  cam.x = G.player.x; cam.y = G.player.y; cam.zoom = 0.85;
+  stop = false; fails = 0;
+  K.startGame(false); ui.demo = true; ui.look = null; ui.zoomTo = 0.8;
+  newGame(20261205);
   const P = G.planet, cx = P.W >> 1, cy = P.H >> 1;
-  // the Steam Age is behind us
+  // the plan: 100 by 70 tiles, with the engineer's landing spot near its top-left corner
+  // three sites: a coal field to the west, the works in the middle, a spaceport far to the east
+  const OX = 40, OY = 50, R = (dx, dy) => [OX + dx, OY + dy];
+  prepRegion(P, OX - 42, OY - 2, 222, 76);
+  clearRect(P, OX - 1, OY - 1, 102, 72); clearRect(P, OX + 136, OY, 16, 66);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 42; i++) P.tile[P.idx(OX + i, OY + j)] = j === 0 && i > 1 && i < 40 ? T_DEEP : T_WATER;
+  stampOre(P, ...R(1, 16), 18, 7, 1);   // iron
+  stampOre(P, ...R(37, 16), 18, 7, 2);  // copper
+  stampOre(P, ...R(-38, 64), 12, 3, 3); // coal, at the western outpost
+  for (const [x, y] of [[71, 2], [71, 6], [71, 10]]) { const k = P.idx(...R(x, y)); P.ore[k] = OIL; P.amt[k] = 12000; }
+  for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
+  G.player.x = OX + 8.5; G.player.y = OY + 4.5; cam.x = G.player.x; cam.y = G.player.y; cam.zoom = 0.8;
   for (const t of TECHS) if (!t.age && TECHS.indexOf(t) < TECHS.findIndex(x => x.id === 'industrial-revolution')) G.tech.done[t.id] = true;
   G.goal = GOALS.findIndex(g => g.id === 'indus'); G.stats.deepest = 1;
   G.inv = { coal: 200, 'iron-plate': 400, 'steel-plate': 200, circuit: 200, 'iron-gear': 200 };
-  say('Time-lapse: the first hours of the Steam Age are skipped. I start with a stock of plates, steel and circuits, and every technology up to the Industrial Revolution.'); await sleep(5500);
+  say('Time-lapse. The first hours of the Steam Age are behind me. Now the factory grows.'); await sleep(4000);
 
-  // ---- power: a steam plant on the lake ----
-  const lx = cx + 9, ly = cy - 17;
-  const pump = ring(lx, ly, 16, (x, y) => P.isWater(x, y - 1) && !P.isWater(x, y) && LAND(P, x, y) && rectOK(P, x - 2, y + 1, 6, 4));
-  const [px, py] = pump;
-  await walkTo(px + 0.5, py + 5.5, 7000);
-  say('First, power. An offshore pump on the lake, a boiler, two steam engines and a pole: 1.8 MW.');
-  put('offshore-pump', px, py, 0); await step(); const boiler = put('boiler', px, py + 1); await step();
-  put('steam-engine', px + 2, py + 1, 0); await step(); put('steam-engine', px - 2, py + 1, 0); await step(); put('pole', px, py + 3); await step();
-  boiler.fuel = { item: 'coal', n: 50 };
-  await sleep(1500);
+  // ---- power: a pump, a water main and six boilers ----
+  const BX = [4, 8, 12, 16, 20, 24];
+  say('Power first. An offshore pump feeds a water main; six boilers hang off it, each driving two steam engines.');
+  await many([['offshore-pump', ...R(3, 3), 0]], 300);
+  await lay('pipe', ...R(3, 4), ...R(3, 5), 0, 90); await lay('pipe', ...R(4, 5), ...R(26, 5), 0, 70);
+  const boilers = [];
+  for (const b of BX) { at(...R(b, 7)); const bo = put('boiler', ...R(b, 6)); if (bo) { bo.fuel = { item: 'coal', n: 50 }; boilers.push(bo); } else fails++; await step(150); await many([['steam-engine', ...R(b, 8), 0], ['steam-engine', ...R(b, 11), 0], ['pole', ...R(b + 2, 10)]], 90); }
+  await sleep(1200);
 
-  // ---- the factory site ----
-  const SW = 24, SH = 14;
-  const site = ring(px - 8, py + 6, 30, (x, y) => rectOK(P, x, y, SW, SH) && Math.hypot(x - px, y - py) < 14);
-  const [sx, sy] = site, S = (dx, dy) => [sx + dx, sy + dy];
-  // poles: a row through the middle, and a chain back to the plant
-  const chain = []; {
-    // greedy pole chain from the plant to the first pole of the site, around the site itself
-    const inSite = (x, y) => x >= sx && x < sx + SW && y >= sy && y < sy + SH, [tx, ty] = S(2, 5);
-    let ax = px, ay = py + 3, guard = 0;
-    while (Math.hypot(tx - ax, ty - ay) > 7 && guard++ < 12) {
-      let best = null, bd = Math.hypot(tx - ax, ty - ay) - 0.5;
-      for (let y = ay - 7; y <= ay + 7; y++) for (let x = ax - 7; x <= ax + 7; x++) { if (Math.hypot(x - ax, y - ay) > 7 || !LAND(P, x, y) || inSite(x, y)) continue; const d = Math.hypot(tx - x, ty - y); if (d < bd) { bd = d; best = [x, y]; } }
-      if (!best) break; chain.push(best); [ax, ay] = best;
-    }
+  // ---- mining and smelting: two identical blocks, iron then copper ----
+  ui.zoomTo = 0.62;
+  async function smelter(bx, name) {
+    say(`${name}: twelve electric drills on the patch, all dropping onto one belt.`);
+    const d = []; for (let i = 0; i < 6; i++) { d.push(['electric-drill', ...R(bx + 1 + 3 * i, 16), 2]); d.push(['electric-drill', ...R(bx + 1 + 3 * i, 20), 0]); }
+    await many(d, 110);
+    await many(poles([2, 8, 14, 20].map(i => [bx + i, 15]).concat([2, 8, 14, 20].map(i => [bx + i, 23]))).map(([t, x, y]) => [t, ...R(x - OX + OX, y)].length && [t, ...R(x, y)]), 60);
+    await lay('belt', ...R(bx + 1, 19), ...R(bx + 22, 19), 1); await lay('belt', ...R(bx + 23, 19), ...R(bx + 23, 44), 2);
+    say(`The belt runs down a column of eight electric furnaces. Inserters take ${name.toLowerCase()} ore in and put plates out on a second belt.`);
+    const f = [];
+    for (let k = 0; k < 8; k++) { const fy = 21 + 3 * k; f.push(['inserter', ...R(bx + 24, fy + 1), 1], ['electric-furnace', ...R(bx + 25, fy)], ['inserter', ...R(bx + 28, fy + 1), 1], ['pole', ...R(bx + 24, fy)], ['pole', ...R(bx + 28, fy)]); }
+    await many(f, 70);
   }
-  await walkTo(sx + 6.5, sy + 6.5, 7000);
-  say('A factory site next to the plant. Poles carry the power over.');
-  for (const [x, y] of chain) { put('pole', x, y); await step(150); }
-  for (const [x, y] of [S(2, 5), S(7, 5), S(12, 5), S(17, 5), S(22, 5), S(16, 11), S(23, 10)]) { put('pole', x, y); await step(150); }
+  await smelter(0, 'Iron');
+  say('Iron is the hungriest. Seven more furnaces on the other side of the ore belt, with their own plate belt.');
+  { const f = []; for (let k = 1; k < 8; k++) { const fy = 21 + 3 * k; f.push(['inserter', ...R(22, fy + 1), 3], ['electric-furnace', ...R(19, fy)], ['inserter', ...R(18, fy + 1), 3], ['pole', ...R(18, fy)]); } await many(f, 60); }
+  await lay('belt', ...R(17, 25), ...R(17, 51), 2, 35); await lay('belt', ...R(17, 52), ...R(28, 52), 1, 35);
+  await lay('belt', ...R(29, 21), ...R(29, 51), 2); await lay('belt', ...R(29, 52), ...R(99, 52), 1, 30);
+  await many(poles([[26, 15], [32, 15], [62, 15], [68, 15]].map(([x, y]) => R(x, y))), 50);
+  await smelter(36, 'Copper');
+  await lay('belt', ...R(65, 21), ...R(65, 45), 2); await lay('belt', ...R(65, 46), ...R(99, 46), 1, 30);
+  say('Time-lapse: ore flows. Watch the belts fill.'); ui.look = [...R(28, 30)]; ui.zoomTo = 0.5; await warp(7, 40);
 
-  // ---- Industrial Age: engines and blue science on a real chain ----
-  say('Research needs labs. Four of them, fed with the brass and mechanism packs I stockpiled.');
-  const labs = [S(11, 1), S(14, 1), S(11, 7), S(14, 7)].map(([x, y]) => put('lab', x, y)).filter(Boolean); await step(600);
+  // ---- research: labs between the smelters ----
+  ui.zoomTo = 0.7;
+  say('Eight labs between the smelter blocks, fed from my stockpile of brass and mechanism packs.');
+  const labXY = []; for (let i = 0; i < 4; i++) labXY.push(R(32 + 4 * i, 25), R(32 + 4 * i, 30));
+  const labs = []; for (const [x, y] of labXY) { at(x, y); const l = put('lab', x, y); if (l) labs.push(l); else fails++; await step(100); }
+  await many(poles([[35, 28], [39, 28], [43, 28], [47, 28], [31, 28]].map(([x, y]) => R(x, y))), 60);
   for (const l of labs) { stock(l, 'red-science', 40); stock(l, 'green-science', 40); }
+  let minePump = null; const trains = [];
   const feed = () => {
     for (const l of labs) for (const k of ['red-science', 'green-science', 'blue-science', 'purple-science', 'orbit-pack']) if (k === 'orbit-pack' ? G.sats > 0 : G.tech.done[{ 'blue-science': 'industrial-science', 'purple-science': 'computing-science' }[k] || 'automation']) stock(l, k, 30);
-    if (boiler.fuel) boiler.fuel.n = 50; else boiler.fuel = { item: 'coal', n: 50 };
+    for (const bo of boilers) bo.fuel = { item: 'coal', n: 50 };
     if (minePump) minePump.fuel = { item: 'coal', n: 20 };
+    for (const t of trains) t.fuel = { item: 'coal', n: 50 };
   };
-  let minePump = null;
   async function research(id, caption) {
     if (G.tech.done[id]) return; G.tech.cur = id; say(caption);
     G.tech.prog[id] = Math.max(G.tech.prog[id] || 0, Math.floor(TECH[id].units * 0.85)); // the time-lapse skips most of the hours
@@ -186,31 +232,78 @@ async function run2() {
     ui.warp = 0; await sleep(Math.max(900, 3200 - (performance.now() - t0)));
   }
   await research('industrial-revolution', 'Time-lapse: the labs research the Industrial Revolution, the last technology of the Steam Age.');
-  await sleep(2500);
-  say('The Industrial Age. A chest feeds an assembler that makes engine units; those go straight into a second assembler for chemistry packs, and on into a lab.');
-  const chestA = put('iron-chest', ...S(1, 2)); put('inserter', ...S(2, 2), 1); await step();
-  const a1 = put('assembler-2', ...S(3, 1)); put('inserter', ...S(6, 2), 1); await step();
-  const a2 = put('assembler-2', ...S(7, 1)); put('inserter', ...S(10, 2), 1); await step();
-  const chestB = put('iron-chest', ...S(8, 5)); put('inserter', ...S(8, 4), 0); await step();
+
+  // ---- the main bus: copper and iron side by side, circuits between them, gears below ----
+  ui.zoomTo = 0.6;
+  say('The Industrial Age. Plates run east on two belts. Between them, assemblers make cable, and the cable goes straight into circuit assemblers.');
+  const pairs = [];
+  for (const x0 of [67, 76, 85]) pairs.push(['inserter', ...R(x0 + 1, 47), 2], ['assembler-2', ...R(x0, 48)], ['inserter', ...R(x0 + 3, 49), 1], ['assembler-2', ...R(x0 + 4, 48)], ['inserter', ...R(x0 + 5, 51), 0], ['inserter', ...R(x0 + 7, 49), 1], ['iron-chest', ...R(x0 + 8, 49)], ['pole', ...R(x0 + 3, 47)], ['pole', ...R(x0 + 7, 47)], ['pole', ...R(x0 + 3, 51)]);
+  await many(pairs, 70);
+  for (const x0 of [67, 76, 85]) { const a = P.entAt(...R(x0, 48)), b = P.entAt(...R(x0 + 4, 48)); if (a) a.recipe = 'copper-cable'; if (b) b.recipe = 'circuit'; }
+  say('Below the iron belt, a row of gear assemblers.');
+  const gears = [['pole', ...R(30, 47)], ['pole', ...R(30, 51)]];
+  for (let x = 31; x <= 43; x += 4) gears.push(['inserter', ...R(x + 1, 53), 2], ['assembler', ...R(x, 54)], ['inserter', ...R(x + 1, 57), 2], ['iron-chest', ...R(x + 1, 58)], ['pole', ...R(x + 3, 55)]);
+  await many(gears, 60);
+  for (let x = 31; x <= 43; x += 4) { const a = P.entAt(...R(x, 54)); if (a) a.recipe = 'iron-gear'; }
+  say('Time-lapse: the assembly lines start up.'); ui.look = [...R(64, 50)]; ui.zoomTo = 0.55; await warp(6, 40);
+
+  // ---- engines and chemistry packs ----
+  ui.zoomTo = 0.75;
+  say('Engine units and chemistry packs, on a short chain into a lab.');
+  await many([['iron-chest', ...R(32, 36)], ['inserter', ...R(33, 36), 1], ['assembler-2', ...R(34, 35)], ['inserter', ...R(37, 36), 1], ['assembler-2', ...R(38, 35)], ['inserter', ...R(41, 36), 1], ['lab', ...R(42, 35)], ['inserter', ...R(39, 38), 0], ['iron-chest', ...R(39, 39)], ['pole', ...R(37, 34)], ['pole', ...R(41, 34)], ['pole', ...R(36, 39)], ['pole', ...R(33, 34)], ['pole', ...R(40, 38)]], 110);
+  const chestA = P.entAt(...R(32, 36)), a1 = P.entAt(...R(34, 35)), a2 = P.entAt(...R(38, 35)), chestB = P.entAt(...R(39, 39)), lab9 = P.entAt(...R(42, 35));
+  if (lab9) labs.push(lab9);
   await research('engines', 'Time-lapse: researching Engines.');
   a1.recipe = 'engine-unit'; stock(chestA, 'steel-plate', 50); stock(chestA, 'iron-gear', 50); stock(chestA, 'iron-plate', 100);
-  await research('oil-processing', 'Time-lapse: Oil processing. Oil wells on the black seeps, a distiller that splits crude into tar, naphtha and gas, and reactor vats.');
-  await research('sulfur-processing', 'Time-lapse: Sulfur processing. Gas and water become sulfur in a reactor vat.');
-  await research('advanced-electronics', 'Time-lapse: Advanced electronics. Gas becomes plastic, and plastic plus circuits make relay boards.');
-  say('Time-lapse: an oil field runs off to the side, piping gas to vats for plastic and sulfur. Its relay boards and sulfur fill the second chest.'); await sleep(3500);
-  await research('industrial-science', 'Time-lapse: researching Chemistry packs. Meanwhile the first assembler starts on engine units.');
+  await research('oil-processing', 'Time-lapse: researching Oil processing.');
+
+  // ---- the oil field ----
+  ui.zoomTo = 0.7;
+  say('Oil. Three wells on the black seeps pump crude into one pipe, and on to a distiller.');
+  await many([['oil-well', ...R(70, 1)], ['oil-well', ...R(70, 5)], ['oil-well', ...R(70, 9)]], 250);
+  await lay('pipe', ...R(73, 1), ...R(73, 11), 0, 70);
+  await many([['distiller', ...R(74, 4)]], 300);
+  say('The distiller splits crude three ways: tar to a tank, gas to a vat for plastic, naphtha to a vat for solid fuel. One pipe each.');
+  await many([['storage-tank', ...R(75, 1)]], 250);
+  await lay('pipe', ...R(78, 4), ...R(81, 4), 0, 80); await many([['reactor-vat', ...R(82, 3)]], 200);
+  await lay('pipe', ...R(75, 8), ...R(75, 10), 0, 80); await lay('pipe', ...R(76, 10), ...R(81, 10), 0, 80); await many([['reactor-vat', ...R(82, 9)]], 200);
+  await many(poles([[69, 4], [69, 10], [74, 13], [78, 7], [81, 7]].map(([x, y]) => R(x, y))), 80);
+  const dist = P.entAt(...R(74, 4)), vA = P.entAt(...R(82, 3)), vB = P.entAt(...R(82, 9));
+  if (dist) dist.recipe = 'crude-distill'; if (vA) { vA.recipe = 'plastic'; vA.inv = { coal: 40 }; } if (vB) vB.recipe = 'solid-fuel';
+  rebuildAll();
+  say('Time-lapse: crude flows through the pipes.'); ui.look = [...R(77, 6)]; await warp(6, 40);
+  await research('sulfur-processing', 'Time-lapse: Sulfur processing.');
+  await research('advanced-electronics', 'Time-lapse: Advanced electronics: plastic and circuits make relay boards.');
+  await research('industrial-science', 'Time-lapse: researching Chemistry packs.');
   a2.recipe = 'blue-science'; stock(chestB, 'relay-board', 150); stock(chestB, 'sulfur', 50);
-  say('Chemistry packs run: relay boards, engine units and sulfur in, packs out, into the lab. Watch the inserters.'); await warp(6, 8);
+  ui.look = [...R(38, 37)]; say('Chemistry packs run: relay boards, engine units and sulfur in, packs out, into the lab.'); await warp(5, 8);
   await research('advanced-smelting', 'Time-lapse: Advanced smelting, for steel furnaces and concrete.');
-  await research('railways', 'Time-lapse: Railways. Trains will haul ore from fields too far away for belts.');
-  bump(G.stats.assembled, 'blue-science', 400);
+  await research('railways', 'Time-lapse: Railways. The next coal field is too far away for a belt.');
+
+  // ---- site two: the coal outpost, by rail and road ----
+  ui.zoomTo = 0.55;
+  say('Site two: a coal field forty tiles west. Drills feed a belt, and inserters load the waiting wagons.');
+  await many([0, 3, 6, 9].map(i => ['electric-drill', ...R(-38 + i, 64), 0]), 150);
+  await lay('belt', ...R(-26, 63), ...R(-38, 63), 3, 40);
+  await many([['train-stop', ...R(-39, 62)], ['inserter', ...R(-38, 62), 0], ['inserter', ...R(-37, 62), 0], ['pole', ...R(-36, 67)], ['pole', ...R(-30, 67)]], 100);
+  say('A railway back to the works, a road beside it, and a station at each end.');
+  await lay('rail', ...R(-40, 61), ...R(10, 61), 0, 25);
+  await lay('road', ...R(-36, 59), ...R(6, 59), 0, 18);
+  await many([['train-stop', ...R(10, 62)], ['inserter', ...R(8, 60), 0], ['inserter', ...R(9, 60), 0], ['iron-chest', ...R(8, 59)], ['iron-chest', ...R(9, 59)], ['pole', ...R(11, 59)]], 110);
+  const rpA = []; for (let x = -36; x <= 60; x += 6) rpA.push(R(x, 60)); await many(poles(rpA), 35);
+  rebuildAll();
+  const coalTrain = placeTrain(P, ...R(-14, 61), 3); if (coalTrain) trains.push(coalTrain); else fails++;
+  say('A freight train, a locomotive at each end. It shuttles coal from the field to the works.');
+  ui.look = [...R(-34, 62)]; ui.zoomTo = 0.7; await warp(6, 12);
+  ui.look = null; await warp(4, 20);
   await research('computing', 'Time-lapse: hours of chemistry packs later, Computing ends the Industrial Age.');
-  await sleep(2500);
+  await sleep(1500);
 
   // ---- Computer Age: quartz from the deep ----
+  ui.look = null; ui.zoomTo = 0.85;
   say('The Computer Age runs on silicon, and silicon comes from quartz. Quartz only lies underground, so I go down.');
-  const st = ring(sx + 2, sy + 11, 6, (x, y) => P.canPlace('mine-stairs', x, y, 0) && LAND(P, x + 1, y));
-  await walkTo(st[0] + 1.5, st[1] + 0.5, 6000); put('mine-stairs', ...st); await step(600);
+  const st = ring(...R(54, 30), 6, (x, y) => P.canPlace('mine-stairs', x, y, 0) && LAND(P, x + 1, y));
+  await walkTo(st[0] + 1.5, st[1] + 0.5, 4000); put('mine-stairs', ...st); await step(600);
   await walkTo(st[0] + 0.5, st[1] + 0.5, 3000); useStairs(); K.sfx('place'); await sleep(1800);
   const D = G.layers[1];
   let qz = null, bd = 1e9; for (let y = st[1] - 12; y <= st[1] + 12; y++) for (let x = st[0] - 12; x <= st[0] + 12; x++) if (D.inb(x, y) && D.ore[D.idx(x, y)] === 5) { const d = Math.abs(x - st[0]) + Math.abs(y - st[1]); if (d < bd) { bd = d; qz = [x, y]; } }
@@ -221,54 +314,104 @@ async function run2() {
       if (x !== qz[0]) x += Math.sign(qz[0] - x); else y += Math.sign(qz[1] - y);
       const k = D.idx(x, y);
       if (D.tile[k] === T_ROCK) { const got = D.ore[k] ? ORE[D.ore[k]] : null; D.dig(x, y); G.events.push({ type: 'dig', x, y }); invAdd(G.inv, 'stone', 2); if (got) { invAdd(G.inv, got, 3); bump(G.stats.hand, got, 3); G.events.push({ type: 'gain', item: got, n: 3, x, y }); } }
-      G.player.x = x + 0.5; G.player.y = y + 0.5; await sleep(260);
+      G.player.x = x + 0.5; G.player.y = y + 0.5; await sleep(200);
     }
   }
   // keep the mine dry, or it floods and caves in during the time-lapses
   const sc = D.caveAt(st[0], st[1]), mp = ring(st[0], st[1], 8, (x, y) => D.canPlace('newcomen-pump', x, y, 0) && D.caveAt(x, y) === sc);
-  if (mp) { G.player.x = mp[0] + 2.5; G.player.y = mp[1] + 0.5; minePump = (() => { const P0 = G.planet; return put('newcomen-pump', ...mp); })(); if (minePump) minePump.fuel = { item: 'coal', n: 20 }; say('A Newcomen pump keeps the mine dry while I work.'); await sleep(2500); }
-  say('Time-lapse: electric drills on the seam and a mine lift haul 300 quartz to the surface.'); await sleep(3500);
+  if (mp) { G.player.x = mp[0] + 2.5; G.player.y = mp[1] + 0.5; minePump = put('newcomen-pump', ...mp); if (minePump) minePump.fuel = { item: 'coal', n: 20 }; say('A Newcomen pump keeps the mine dry.'); await sleep(2000); }
+  say('Time-lapse: electric drills on the seam and a mine lift haul 300 quartz to the surface.'); await sleep(3000);
   invAdd(G.inv, 'quartz', 300); bump(G.stats.mined, 'quartz', 300);
   G.player.x = st[0] + 0.5; G.player.y = st[1] + 0.5; useStairs(); K.sfx('place'); await sleep(1500);
   await research('silicon', 'Time-lapse: researching Silicon.');
   say('A steel furnace turns quartz into silicon, and an assembler turns silicon into processors.');
-  const sf = put('steel-furnace', ...S(1, 7)); sf.fuel = { item: 'coal', n: 50 }; sf.inp = { item: 'quartz', n: 50 }; invTake(G.inv, 'quartz', 50);
-  const a3 = put('assembler-2', ...S(4, 7)); a3.recipe = 'processor'; a3.inv = { silicon: 20, 'relay-board': 10, 'copper-cable': 40 };
-  await warp(6, 10);
+  ui.look = [...R(36, 41)];
+  const sf = put('steel-furnace', ...R(32, 40)); if (sf) { sf.fuel = { item: 'coal', n: 50 }; sf.inp = { item: 'quartz', n: 50 }; invTake(G.inv, 'quartz', 50); }
+  const a3 = put('assembler-2', ...R(35, 40)); if (a3) { a3.recipe = 'processor'; a3.inv = { silicon: 20, 'relay-board': 10, 'copper-cable': 40 }; }
+  await warp(5, 10);
   bump(G.stats.assembled, 'processor', 120);
-  await research('solar-energy', 'Time-lapse: Solar energy. Free power from the sun, no coal.');
-  say('Solar panels beside the silo site. They take load off the boiler.');
-  for (const [x, y] of [S(17, 7), S(20, 7), S(17, 10), S(20, 10)]) { put('solar-panel', x, y); await step(300); }
-  await research('computing-science', 'Time-lapse: Logic packs, made from processors.');
-  const a4 = put('assembler-2', ...S(8, 7)); a4.recipe = 'purple-science'; a4.inv = { processor: 4, 'engine-unit': 4, 'steel-plate': 8 };
-  await research('rocketry', 'Time-lapse: Rocketry, with all four kinds of pack. This ends the Computer Age.');
-  await sleep(2500);
+  await research('solar-energy', 'Time-lapse: Solar energy.');
 
-  // ---- Space Age: the silo and the rocket ----
+  // ---- the solar field ----
+  ui.zoomTo = 0.5; 
+  say('A solar field east of the copper smelters: forty-eight panels, with battery banks for the night.');
+  const sol = [];
+  for (let r = 0; r < 6; r++) { const y = 25 + 3 * r; for (const x of [68, 71, 75, 78, 82, 85, 89, 92]) sol.push(['solar-panel', ...R(x, y)]); for (const x of [67, 74, 81, 88, 95]) sol.push(['pole', ...R(x, y + 1)]); }
+  await many(sol, 45);
+  const bat = []; for (let i = 0; i < 8; i++) bat.push(['battery-bank', ...R(68 + 3 * i, 43)]); 
+  await many(bat, 90);
+  await research('computing-science', 'Time-lapse: Logic packs, made from processors.');
+  const a4 = put('assembler-2', ...R(39, 40)); if (a4) { a4.recipe = 'purple-science'; a4.inv = { processor: 4, 'engine-unit': 4, 'steel-plate': 8 }; }
+  await research('rocketry', 'Time-lapse: Rocketry, with all four kinds of pack. This ends the Computer Age.');
+  await sleep(1500);
+
+  // ---- a look at the whole thing ----
+  say('The works so far, from above.'); ui.look = [...R(40, 34)]; ui.zoomTo = 0.3; await warp(6, 6);
   await research('rocket-silo', 'The Space Age. Time-lapse: researching the Rocket silo.');
-  say('Time-lapse: 100 concrete, 50 steel, 20 processors and 20 engine units become a rocket silo.');
-  await walkTo(sx + 17.5, sy + 6.2, 6000);
-  const silo = put('rocket-silo', ...S(18, 0)); await sleep(2500);
-  say('Each rocket part takes a low density structure, rocket fuel and a control unit. A rocket takes a hundred parts.');
-  const buildRocket = async () => {
+
+  // ---- site three: the spaceport, far from everything ----
+  ui.zoomTo = 0.55;
+  say('A launch plume burns everything near the pad, so the spaceport goes far out east, with a new railway to feed it.');
+  await many([['train-stop', ...R(61, 62)], ['inserter', ...R(62, 62), 0], ['inserter', ...R(63, 62), 0], ['iron-chest', ...R(62, 63)], ['iron-chest', ...R(63, 63)]], 110);
+  const depot = [P.entAt(...R(62, 63)), P.entAt(...R(63, 63))].filter(Boolean);
+  await lay('rail', ...R(61, 61), ...R(142, 61), 0, 22);
+  await lay('road', ...R(66, 63), ...R(137, 63), 0, 14); await lay('road', ...R(137, 59), ...R(137, 4), 0, 14);
+  const rpB = []; for (let x = 64; x <= 136; x += 6) rpB.push(R(x, 60)); await many(poles(rpB), 30);
+  say('At the spaceport the wagons unload onto a belt that runs past the launch pads.');
+  await many([['train-stop', ...R(142, 62)], ['inserter', ...R(140, 60), 0], ['inserter', ...R(141, 60), 0]], 110);
+  await lay('belt', ...R(140, 59), ...R(140, 59), 1); await lay('belt', ...R(141, 59), ...R(141, 5), 0, 25);
+  await many(poles([58, 52, 47, 41, 35, 29, 23, 17, 11, 5].map(y => R(142, y))), 40);
+  say('The first launch pad: one rocket silo, with six tiles of bare ground around it.');
+  ui.look = [...R(145, 44)]; ui.zoomTo = 0.7;
+  const silo = put('rocket-silo', ...R(143, 42)); await many([['inserter', ...R(142, 43), 1]], 200);
+  rebuildAll();
+  // the inserters take the first item a chest lists, so the depot rotates its order to send all three out
+  let rot = 0;
+  const fillDepot = () => { const ks = Object.keys(RECIPE['rocket-part'].in); rot = (rot + 1) % ks.length; for (const c of depot) { const inv = {}; for (let i = 0; i < ks.length; i++) { const k = ks[(i + rot) % ks.length]; inv[k] = Math.max(c.inv[k] || 0, 200); } c.inv = inv; } };
+  fillDepot();
+  const partsTrain = placeTrain(P, ...R(100, 61), 3); if (partsTrain) trains.push(partsTrain); else fails++;
+  say('The assembly lines fill the depot with rocket fuel, structures and control units, and a second train carries them out.');
+  ui.look = [...R(62, 61)]; for (let i = 0; i < 8; i++) { fillDepot(); await warp(0.5, 12); }
+  ui.look = [...R(141, 50)]; await warp(5, 16);
+  ui.look = null;
+  if (FAST) console.log('demo fails', fails);
+  const silos = [silo].filter(Boolean);
+  // the time-lapse tops up the depot and the silos so the rockets come together in seconds
+  const buildRockets = async (list, label) => {
     const t1 = performance.now(); ui.warp = 30;
-    while (!stop && silo.parts < partsNeeded() && performance.now() - t1 < 60000) { for (const k of Object.keys(RECIPE['rocket-part'].in)) stock(silo, k, 20); feed(); say(`Time-lapse: building the rocket, ${silo.parts} of ${partsNeeded()} parts.`); await sleep(200); }
-    ui.warp = 0; silo.parts = Math.max(silo.parts, partsNeeded()); // the rest of the time-lapse
+    while (!stop && list.some(s => s.parts < partsNeeded()) && performance.now() - t1 < 45000) {
+      fillDepot(); for (const s of list) for (const k of Object.keys(RECIPE['rocket-part'].in)) stock(s, k, 20); feed();
+      say(`Time-lapse: building ${label}, ${Math.min(...list.map(s => s.parts))} of ${partsNeeded()} parts.`); await sleep(200);
+    }
+    ui.warp = 0; for (const s of list) s.parts = Math.max(s.parts, partsNeeded());
   };
-  await buildRocket();
+  ui.look = [...R(145, 40)];
+  await buildRockets(silos, 'the first rocket');
   say('The first payload is not a crew. It is a survey satellite: it maps the planets and sends back orbit packs.');
   silo.payload = 'survey-satellite'; K.openWin('ent', silo); await sleep(3500); K.closeWin();
   launchOrbit(silo); await sleep(5000);
-  say('1,000 orbit packs land in the silo. Colonization needs four launches and orbit packs in the labs.'); await sleep(3500);
-  say('Time-lapse: three more satellites go up.'); G.stats.launches = Math.max(G.stats.launches || 0, 4); G.sats = Math.max(G.sats, 4); await sleep(3000);
-  await research('colonization', 'Time-lapse: researching Colonization, with orbit packs from the satellites.');
-  await buildRocket();
+  say('1,000 orbit packs come back. More launches unlock more research, so the spaceport grows.'); await sleep(3500);
+
+  // ---- more launch pads, each with its own clear ground ----
+  ui.zoomTo = 0.5; ui.look = [...R(145, 26)];
+  say('Two more launch pads up the belt, each eighteen tiles from the last so no plume reaches another silo.');
+  for (const y of [24, 6]) { at(...R(145, y + 2)); const s = put('rocket-silo', ...R(143, y)); if (s) silos.push(s); else fails++; await many([['inserter', ...R(142, y + 1), 1]], 300); }
+  rebuildAll();
+  await buildRockets(silos, 'three rockets at once');
+  say('Three satellites, three plumes.');
+  for (const s of silos) { s.payload = 'survey-satellite'; launchOrbit(s); await sleep(400); }
+  await sleep(5000);
+  G.stats.launches = Math.max(G.stats.launches || 0, 4); G.sats = Math.max(G.sats, 4);
+  await research('colonization', 'Time-lapse: four launches done. Researching Colonization with orbit packs.');
+  ui.look = [...R(145, 44)]; ui.zoomTo = 0.8;
+  await buildRockets([silo], 'the colony rocket');
   say('Now the payload. I craft a colony pod: drills, solar panels, assemblers and processors packed for another world.');
+  G.player.x = OX + 145.5; G.player.y = OY + 49.5; ui.look = null;
   Object.assign(G.inv, { 'steel-plate': Math.max(G.inv['steel-plate'] || 0, 20), processor: 10, 'electric-drill': 4, 'solar-panel': 4, assembler: 2 });
   craft('colony-pod', 1); ui.warp = 4; await sleep(5000); ui.warp = 0;
   if (G.inv['colony-pod']) { insert(silo, 'colony-pod'); invTake(G.inv, 'colony-pod'); } else silo.payload = 'colony-pod';
-  K.openWin('ent', silo); say('Pod loaded, rocket ready. Velm, the cold blue world, is the target. I climb aboard.'); await sleep(5000);
-  launchRocket(silo, 'velm');
+  K.openWin('ent', silo); say('Pod loaded, rocket ready. Velm, the cold blue world, is the target. I climb aboard.'); await sleep(5000); K.closeWin();
+  const why = launchRocket(silo, 'velm'); if (why) console.warn('demo: launch', why);
   while (!stop && G.flight && G.flight.t < FLIGHT.up) await sleep(100);
   $('cap').style.display = 'none';
   while (!stop && G.flight && !G.flight.arrived) await sleep(100);
@@ -299,7 +442,48 @@ async function run2() {
     say(d0 && d0.status === 'working' ? `The first drill on Velm is running: ${ch ? Object.values(ch.inv).reduce((a, b) => a + b, 0) : 0} ore in the chest already.` : 'The drill is in place; it needs a pole within reach of the hub to run.');
     await sleep(5000);
   }
-  say('That is the arc: steam, industry, computers, a rocket and a second world. Press M to see the system. The Solar System Age is next.'); await sleep(8000);
+  // ---- the long game: years of time-lapse to the Dyson sphere ----
+  say('Time-lapse: from here on, years instead of hours.'); await sleep(3000);
+  travel('home'); while (!stop && G.flight) await sleep(100); await sleep(800);
+  const home = G.worlds[0].layers[0];
+  const doneUpTo = n => { G.stats.launches = Math.max(G.stats.launches || 0, n); for (const t of TECHS) if ((t.launches || 0) <= n && t.id !== 'planet-breaking' && t.id !== 'dyson-swarm') G.tech.done[t.id] = true; };
+  for (const [n, txt] of [[16, 'Reusable rockets: a launch now needs 25 parts, then 10.'], [64, 'Colonies on Gorr for tungsten, Nix for ice, Ashen for copper. Cargo rockets trade between them.'], [256, 'Mining ships and the orbital yard.'], [1024, 'The swarm can begin.']]) {
+    doneUpTo(n);
+    if (n === 64) for (const pid of ['gorr', 'nix', 'ashen']) if (!worldOf(pid)) { const w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; w.layers[0].place('colony-hub', x, y, 0); }
+    say(`${n.toLocaleString()} launches. ${txt}`); await sleep(3200);
+  }
+  rebuildAll();
+  // three more pads in a second column, clear of the first
+  ui.look = [...R(152, 30)]; ui.zoomTo = 0.42;
+  say('The spaceport doubles: three more pads in a second row, twelve tiles out so the plumes never touch.');
+  for (const y of [42, 24, 6]) { at(...R(162, y + 2)); const s = put('rocket-silo', ...R(160, y)); if (s) silos.push(s); else fails++; await step(300); }
+  await many(poles([[148, 23], [154, 23], [148, 41], [154, 41], [158, 23], [158, 41], [158, 5], [158, 11], [158, 17], [158, 29], [158, 35], [158, 47], [158, 53]].map(([x, y]) => R(x, y))), 40);
+  rebuildAll();
+  G.tech.done['dyson-swarm'] = true;
+  const many_ = (k, n) => { const w = ((ITEMS[k] || {}).name || k).toLowerCase(); return `${n.toLocaleString()} ${n > 1 && !/(alloy|s)$/.test(w) ? w + 's' : w}`; };
+  const C = SPHERE.collectors, bill = r => Object.entries(r.in).map(([k, n]) => many_(k, n * C)).join(', ');
+  say(`The swarm needs ${C.toLocaleString()} Dyson collectors: ${bill(RECIPE['dyson-collector'])}, and a rocket for each.`); await sleep(6500);
+  // volleys from all six pads, then the time-lapse fills in the rest
+  for (let v = 0; v < 3 && !stop; v++) {
+    for (const s of silos) { s.parts = partsNeeded(); s.payload = 'dyson-collector'; const why = launchOrbit(s); if (why) console.warn('demo: orbit', why); }
+    say(`Collectors away: six rockets at a time.`); await warp(2.5, 4);
+  }
+  ui.zoomTo = 0.8; ui.look = null;
+  K.space.open('home'); await sleep(1500);
+  const swarmTo = async (to, ms, label) => { const from = G.dyson.swarm, t0 = performance.now(); while (!stop && performance.now() - t0 < ms) { G.dyson.swarm = Math.round(from + (to - from) * (performance.now() - t0) / ms); say(`${label} ${G.dyson.swarm.toLocaleString()} of ${C.toLocaleString()} collectors around the sun.`); await sleep(150); } G.dyson.swarm = to; };
+  await swarmTo(C, 9000, 'Time-lapse, decades:');
+  say(`The other part of the shell is mass. Mining ships strip the asteroid belt: ${SPHERE.belt.toLocaleString()} tonnes of ore.`);
+  { const t0 = performance.now(); while (!stop && performance.now() - t0 < 6000) { G.dyson.asteroids = Math.round(SPHERE.belt * (performance.now() - t0) / 6000); await sleep(150); } G.dyson.asteroids = SPHERE.belt; G.dyson.ships = Math.max(G.dyson.ships || 0, 200); }
+  G.tech.done['planet-breaking'] = true;
+  const brk = RECIPE['planet-breaker'].in;
+  say(`Then the planets. Each planet breaker costs ${Object.entries(brk).map(([k, n]) => many_(k, n)).join(', ')}, and draws 40 MW for years.`); await sleep(6000);
+  for (const pid of ['ashen', 'velm', 'gorr', 'nix']) {
+    const w = worldOf(pid); if (!w || w.gone) continue;
+    dismantle(w); say(`${PLANET[pid].name} is taken apart for the sphere.`); await sleep(3000);
+  }
+  for (let i = 0; i < 20 && !stop; i++) { tickProgram && tickProgram(); await sleep(100); }
+  say(`The Dyson sphere is complete: ${Math.round(sphereDone() * 100)}% of the sun's light caught. The Galactic Age begins.`); await sleep(8000);
+  K.space.close();
   say('This was a time-lapse demo and it is not saved. Start a new game from Menu to play it yourself.'); await sleep(7000);
   $('cap').style.display = 'none';
 }

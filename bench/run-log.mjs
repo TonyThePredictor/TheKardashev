@@ -21,21 +21,21 @@ export class RunLog {
   constructor({ dir, scenario, player, kind, model }) {
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${scenario}_${String(player).replace(/[^\w.-]+/g, '-')}`;
     fs.mkdirSync(dir, { recursive: true });
-    Object.assign(this, { id, scenario, player, kind, model, file: path.join(dir, id + '.jsonl'), actions: 0, errors: 0, curve: [], started: Date.now() });
+    Object.assign(this, { id, scenario, player, kind, model, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, curve: [], started: Date.now() });
     this.write({ type: 'start', id, scenario, player, kind, model, gameVersion, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
   write(o) { fs.appendFileSync(this.file, JSON.stringify(o) + '\n'); }
-  action(tool, input, out, metrics) {
+  action(tool, input, out, metrics, call = this.calls) {
     this.actions++; if (out.result && out.result.ok === false) this.errors++;
     const last = this.curve[this.curve.length - 1];
     if (!last || last.milestones !== metrics.milestones || last.research !== metrics.research || this.actions % 10 === 0)
       this.curve.push({ action: this.actions, t: metrics.gameSeconds, milestones: metrics.milestones, research: metrics.research, k: metrics.kardashev });
-    this.write({ type: 'action', n: this.actions, tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones });
+    this.write({ type: 'action', n: this.actions, call, tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones });
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {
     const summary = { type: 'summary', id: this.id, gameVersion, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model,
-      score: score(metrics), actions: this.actions, failedActions: this.errors, wallSeconds: Math.round((Date.now() - this.started) / 1000), metrics, curve: this.curve, ...extra };
+      score: score(metrics), actions: this.actions, calls: this.calls, failedActions: this.errors, wallSeconds: Math.round((Date.now() - this.started) / 1000), metrics, curve: this.curve, ...extra };
     this.write(summary);
     return summary;
   }
@@ -43,4 +43,42 @@ export class RunLog {
     const c = SCENARIOS[this.scenario];
     return { actions: c.maxActions - this.actions, gameSeconds: Math.round(c.maxGameSeconds - metrics.gameSeconds) };
   }
+}
+
+// One agent call, logged and budgeted: a single tool, or kardashev_batch with up
+// to 20 steps (kardashev_wait allowed). Every step counts as one action against
+// the scenario budget, so a batch makes play cheaper in calls and tokens, not
+// stronger. log.calls counts the calls themselves.
+const BATCH_MAX = 20;
+const compact = (r, full) => {
+  if (!r || typeof r !== 'object' || full) return r;
+  const j = JSON.stringify(r);
+  return j.length <= 400 ? r : { ok: r.ok, ...(r.error ? { error: r.error } : {}), note: 'result shortened in a batch: read it with its own call' };
+};
+export async function act(game, log, tool, input = {}) {
+  log.calls++;
+  const one = async (name, inp) => {
+    const m0 = await game.metrics(), left = log.budgetLeft(m0);
+    if (left.actions <= 0 || left.gameSeconds <= 0) return { result: { ok: false, error: 'budget spent: the run is over', budgetSpent: true }, gameSeconds: 0, m: m0 };
+    const out = await game.call(name, inp);
+    const m = await game.metrics(); log.action(name, inp, out, m);
+    return { ...out, m };
+  };
+  if (tool !== 'kardashev_batch') {
+    const out = await one(tool, input);
+    return { result: out.result, gameSeconds: out.gameSeconds, metrics: out.m };
+  }
+  const steps = input && input.steps;
+  const bad = !Array.isArray(steps) || !steps.length ? 'steps: give a list of {tool, input}' : steps.length > BATCH_MAX ? `at most ${BATCH_MAX} steps in one batch` : null;
+  if (bad) return { result: { ok: false, error: bad }, gameSeconds: 0, metrics: await game.metrics() };
+  const results = []; let secs = 0, m = null, ok = true;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i] || {}, raw = String(st.tool || ''), name = raw.startsWith('kardashev_') ? raw : 'kardashev_' + raw;
+    const out = name === 'kardashev_batch' ? { result: { ok: false, error: 'a batch cannot hold another batch' }, gameSeconds: 0, m: await game.metrics() } : await one(name, st.input || {});
+    secs += out.gameSeconds || 0; m = out.m;
+    const failed = !out.result || out.result.ok === false;
+    results.push({ step: i + 1, tool: name, ...compact(out.result, failed || i === steps.length - 1) });
+    if (failed) { ok = false; break; }
+  }
+  return { result: { ok, ran: results.length, of: steps.length, ...(ok ? {} : { stoppedAt: results.length }), results }, gameSeconds: +secs.toFixed(2), metrics: m };
 }

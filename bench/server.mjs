@@ -5,7 +5,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import { Game } from './game.mjs';
-import { RunLog, SCENARIOS } from './run-log.mjs';
+import { RunLog, SCENARIOS, act } from './run-log.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const scenario = arg('scenario', 'steam-sprint'), port = +arg('port', 7311);
@@ -23,9 +23,8 @@ async function handle(body) {
   if (body.op === 'finish' || done) { if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) }); return done; }
   const m0 = await game.metrics(), left = log.budgetLeft(m0);
   if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20) }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
-  const out = await game.call(body.tool, body.input || {});
-  const m = await game.metrics(); log.action(body.tool, body.input, out, m);
-  return { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, budgetLeft: log.budgetLeft(m) } };
+  const out = await act(game, log, body.tool, body.input || {}), m = out.metrics;
+  return { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) } };
 }
 
 http.createServer((req, res) => {

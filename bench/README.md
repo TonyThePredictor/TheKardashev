@@ -6,7 +6,8 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 - **Fixed world.** A scenario names a seed. The harness also seeds `Math.random`, so the map, rivals and weather rolls match from run to run.
 - **Fair clock.** Game time is frozen while the agent thinks. It moves only while an action plays out (walking, mining) or when the agent calls `kardashev_wait` (1 to 300 game seconds, run as fast as the CPU allows). A slow model is not punished for thinking and a fast one gains nothing.
-- **Budgets.** Each scenario caps tool calls and game time. Every call counts, read-only ones included, because looking is part of playing well.
+- **Budgets.** Each scenario caps actions and game time. Every action counts, read-only ones included, because looking is part of playing well.
+- **Batches.** `kardashev_batch` runs up to 20 actions in one call (walk, mine, place, insert, even `kardashev_wait`), stopping at the first failure. Each step still counts as one action, so a batch saves calls and tokens without buying a bigger budget. Logs and summaries record `calls` beside `actions`.
 - **Same tools as the page.** The harness runs the real `index.html` in headless Chromium and calls `KARDASHEV.tools`, so an agent in the harness and an agent using WebMCP in Chrome see the same thing. The one addition is `kardashev_wait`.
 - **A run log.** One JSON line per action, then a summary with the score, metrics and a progress curve (milestones and research against actions and game time).
 

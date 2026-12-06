@@ -17,12 +17,13 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 - `kardashev_wire`, `kardashev_logic`: join buildings with signal wires (12 tiles a wire; poles relay) and set their logic: conditions on inserters, belts, lamps and stations, dial box numbers, comparator and reckoner settings. `inspect` shows a building's wires, the signals on its network and whether its condition holds.
 - `kardashev_blueprints`, `kardashev_blueprint_capture`, `kardashev_blueprint_place`, `kardashev_cancel_plans`: save a box of the factory as a blueprint and stamp it; drones build the planned buildings (needs Builder swarms).
 - `kardashev_planets`, `kardashev_launch`, `kardashev_travel`: see the planets, launch counts, parts per rocket and Dyson progress; launch from a silo (`planet` = a planet id for a colony pod, `orbit` for a satellite, collector or mining ship, `cargo` for the silo's trade route); fly the shuttle between colonies.
+- `kardashev_batch`: several actions in one call, to save round trips and tokens. `steps` is a list of up to 20 `{tool, input}` (any other tool; the `kardashev_` prefix may be left out). Steps run in order and stop at the first failure; each step gets a short result, the last or failed one in full. Example: `{"steps":[{"tool":"walk","input":{"x":104,"y":115}},{"tool":"take","input":{"x":104,"y":119}},{"tool":"insert","input":{"x":104,"y":115,"item":"coal","count":20}}]}`. Batch steps whose result you do not need to read; look before you batch.
 
 Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await KARDASHEV.api.look(12)`).
 
 ## Benchmark
 
-The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. See `bench/README.md` in the source repository.
+The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. Every step of a `kardashev_batch` counts as one action, so batching makes a run cheaper, not longer; the log records calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. See `bench/README.md` in the source repository.
 
 ## Tips
 

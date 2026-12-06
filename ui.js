@@ -106,7 +106,7 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter'].includes(ent.k)) openEntity(ent);
   }
 }
 function primaryUp() { ui.mouse.l = false; ui.drag = null; }
@@ -319,6 +319,9 @@ function entityHTML(e) {
     if (e.k === 'boiler') h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Water: <b style="color:var(--ink)">${e.water ? 'yes' : 'no'}</b><span>Engines attached: ${e.engines ? e.engines.length : 0} (best is 2)</span><span>Output ${fmtW((e.cap || 0) * (e.load || 0))} of ${fmtW(e.cap || 0)}</span></div>`;
     h += `</div>${prog}`;
   }
+  if ((e.k === 'pipe' || e.k === 'tank') && e.fnet) { const n = e.fnet;
+    h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Fluid: <b style="color:var(--ink)">${n.fluid ? esc(FLUIDS[n.fluid].name) : 'none yet'}</b><span>${Math.round(n.amt).toLocaleString()} of ${n.cap.toLocaleString()} in this network (${n.members.length} pieces)</span><span>Machines attached: ${n.machines.length}</span></div><p style="color:var(--mute);font-size:13px;margin:6px 0">A network holds one fluid. Flush it to empty the whole network and use it for something else.</p><button class="btn" data-act="flush">Flush network</button>`; }
+  if (e.k === 'splitter') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Shares items between the two belts in front, lane by lane. Holding ${e.items.length} item${e.items.length === 1 ? '' : 's'}.</p>`;
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
   if (e.k === 'assembler') {
     h += `<div class="mach">${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
@@ -355,7 +358,7 @@ function entityHTML(e) {
       <div class="confirm">${G.worlds.filter(w => w.id !== G.player.w).map(w => `<button class="btn" data-go="${w.id}">Shuttle to ${esc(PLANET[w.id].name)}</button>`).join('')}<button class="btn" data-act="system">System view (M)</button></div>`;
   }
   if (e.k === 'solar') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Makes ${fmtW(BUILD['solar-panel'].out)} whenever it is connected. Solar is used before steam, so boilers burn less coal.</p>`;
-  if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps water to any boiler that touches it.</p>`;
+  if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps 1,200 water a second into the pipes it touches, or straight into a boiler that touches it.</p>`;
   // insertable items from the player
   const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' || e.k === 'hub' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || (e.k === 'assembler' && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && it.endsWith('science'))));
   if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
@@ -390,6 +393,7 @@ function winAction(t0, ev) {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act === 'tech') openWin('tech');
+  else if (d.act === 'flush' && e && e.fnet) { flushNet(e.fnet); sfx('pick'); }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.go) { const why = travel(d.go); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }

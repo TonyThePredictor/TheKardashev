@@ -165,6 +165,30 @@ function drawBeltItems(c, e, px, py, S) {
     c.drawImage(icon(it.item), x - ty / l * o * sg - s / 2, y + tx / l * o * sg - s / 2, s, s);
   }
 }
+// pipes reach toward neighbours they join
+function drawPipe(c, e, px, py, S) {
+  const cx = px + S / 2, cy = py + S / 2, P = e.icon ? null : G.layers[-e.z], tun = BUILD[e.type].tunnel;
+  const arms = [];
+  for (let d = 0; d < 4; d++) {
+    const [dx, dy] = DIRS[d];
+    if (e.icon) { if (d === 1 || d === 3) arms.push(d); continue; }
+    const o = P && P.entAt(e.x + dx, e.y + dy);
+    if (o && (isFluidMember(o) || isFluidMachine(o)) && pipeJoins(e, o)) arms.push(d);
+  }
+  const n = e.fnet, col = n && n.fluid ? FLUIDS[n.fluid].col : null, lv = n && n.cap ? n.amt / n.cap : 0;
+  c.lineCap = 'round';
+  const seg = (lw, st) => { c.strokeStyle = st; c.lineWidth = lw; c.beginPath(); for (const d of arms) { c.moveTo(cx, cy); c.lineTo(cx + DIRS[d][0] * S / 2, cy + DIRS[d][1] * S / 2); } if (!arms.length) { c.moveTo(cx - 0.01, cy); c.lineTo(cx, cy); } c.stroke(); };
+  seg(S * 0.42, '#3e454c'); seg(S * 0.32, '#8d99a4');
+  if (col && lv > 0.01) { c.globalAlpha = 0.35 + lv * 0.65; seg(S * 0.14, col); c.globalAlpha = 1; }
+  c.fillStyle = '#6d7882'; c.beginPath(); c.arc(cx, cy, S * 0.2, 0, 7); c.fill();
+  if (tun) {
+    c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+    c.fillStyle = '#3b3631'; rr(c, -S * 0.36, e.tin === false ? 0 : -S * 0.5, S * 0.72, S * 0.5, S * 0.1); c.fill();
+    c.fillStyle = '#8d99a4'; c.fillRect(-S * 0.36, e.tin === false ? 0 : -S * 0.12, S * 0.72, S * 0.12);
+    if (!e.mate && !e.icon) { c.fillStyle = 'rgba(255,90,60,.8)'; c.beginPath(); c.arc(0, S * 0.25, S * 0.07, 0, 7); c.fill(); }
+    c.restore();
+  }
+}
 function drawSplitter(c, e, px, py, S) {
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, along = (e.dir & 1) ? h : w;
   c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
@@ -242,6 +266,16 @@ function drawEntity(c, e, px, py, S, time) {
       c.fillStyle = '#6b4626'; c.beginPath(); c.arc(cx, cy, S * 0.17, 0, 7); c.fill();
       c.fillStyle = '#8a5f37'; c.fillRect(cx - S * 0.36, cy - S * 0.33, S * 0.72, S * 0.12);
       c.fillStyle = '#d5e6ef'; for (const o of [-0.3, 0.3]) { c.beginPath(); c.arc(cx + o * S, cy - S * 0.33, S * 0.06, 0, 7); c.fill(); }
+      break;
+    }
+    case 'pipe': drawPipe(c, e, px, py, S); break;
+    case 'tank': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px + w, py + h, '#9aa4ad', '#4f575e'); c.beginPath(); c.arc(cx, cy, w * 0.46, 0, 7); c.fill();
+      c.fillStyle = '#3b4248'; c.beginPath(); c.arc(cx, cy, w * 0.36, 0, 7); c.fill();
+      const n = e.fnet, f = n && n.fluid ? FLUIDS[n.fluid].col : '#222', lv = n && n.cap ? n.amt / n.cap : 0;
+      c.fillStyle = f; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, w * 0.3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lv); c.closePath(); c.fill();
+      c.fillStyle = '#c9973f'; for (const [ax, ay] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { c.fillRect(cx + ax * w * 0.46 - S * 0.12, cy + ay * h * 0.46 - S * 0.12, S * 0.24, S * 0.24); }
       break;
     }
     case 'pump': {

@@ -215,16 +215,21 @@ class Planet {
     const dep = (b) => { if (depth.has(b)) return depth.get(b); depth.set(b, 0); let d = 0, c = b.next, n = 0; while (c && n < 4000) { if (depth.has(c) && c !== b) { d += depth.get(c) + 1; break; } d++; c = c.next; n++; if (c === b) break; } depth.set(b, d); return d; };
     for (const b of belts) dep(b);
     this.beltOrder = belts.sort((a, b) => depth.get(a) - depth.get(b));
-    // steam: pump -> boiler -> engines (touching)
+    // fluids first: pipes, tunnels and tanks into networks
+    this.rebuildFluids(ents);
+    // steam: pump -> boiler -> engines, touching or joined by pipes
     const touching = (a, b) => a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h &&
       !((a.x === b.x + b.w || b.x === a.x + a.w) && (a.y === b.y + b.h || b.y === a.y + a.h));
     const boilers = ents.filter(e => e.k === 'boiler'), engines = ents.filter(e => e.k === 'engine'), pumps = ents.filter(e => e.k === 'pump');
+    for (const p of pumps) for (const n of p.fnets || []) if (!n.fluid) n.fluid = 'water';
     for (const en of engines) en.boiler = null;
     for (const bo of boilers) {
-      bo.water = pumps.some(p => touching(p, bo));
+      bo.pumpTouch = pumps.some(p => touching(p, bo));
       bo.engines = [];
-      const q = engines.filter(en => !en.boiler && touching(en, bo));
-      while (q.length) { const en = q.shift(); if (en.boiler) continue; en.boiler = bo; bo.engines.push(en); for (const o of engines) if (!o.boiler && touching(o, en)) q.push(o); }
+      const steamNets = (bo.fnets || []).filter(n => n.fluid !== 'water' && (!n.fluid || n.fluid === 'steam'));
+      for (const n of steamNets) n.fluid = 'steam';
+      const q = engines.filter(en => !en.boiler && (touching(en, bo) || (en.fnets || []).some(n => steamNets.includes(n))));
+      while (q.length) { const en = q.shift(); if (en.boiler) continue; en.boiler = bo; bo.engines.push(en); for (const o of engines) if (!o.boiler && (touching(o, en) || (o.fnets || []).some(n => steamNets.includes(n)))) q.push(o); }
     }
   }
 }

@@ -136,7 +136,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickLayer(P, sat, want); tickFluids(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out;
@@ -160,7 +160,7 @@ function tickWorld(w) {
   for (const bo of boilers) {
     let use = 0; for (const [net, g] of bo.split) use += g * NETS.get(net).load;
     bo.load = bo.cap ? use / bo.cap : 0;
-    if (use > 0) burn(bo, use * TICK);
+    if (use > 0) { burn(bo, use * TICK); if (!bo.pumpTouch) fluidTake(bo, 'water', BUILD.boiler.water * (use / BUILD.boiler.out) * TICK); }
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
@@ -291,7 +291,8 @@ function tickLayer(P, sat, want) {
         if (e.prog >= 1) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= ROCKET_PARTS) G.events.push({ type: 'rocketready' }); }
         break;
       }
-      case 'boiler': e.status = !e.water ? 'nowater' : (!e.fuel && e.energy <= 0) ? 'nofuel' : !e.engines.length ? 'noengine' : 'working'; break;
+      case 'pump': fluidPut(e, 'water', b.rate * TICK); e.status = 'working'; break;
+      case 'boiler': e.water = e.pumpTouch || fluidAvail(e, 'water') > 0; e.status = !e.water ? 'nowater' : (!e.fuel && e.energy <= 0) ? 'nofuel' : !e.engines.length ? 'noengine' : 'working'; break;
       case 'engine': e.status = !e.boiler ? 'noboiler' : e.net < 0 ? 'nopole' : 'working'; break;
       case 'lift': {
         if (!e.down || !e.pair) { e.status = e.up ? 'liftbottom' : ''; break; }
@@ -665,7 +666,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];
@@ -692,6 +693,7 @@ function saveGame() {
       return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
     });
     const ents = [];
+    for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
     for (const w of G.worlds) for (const P of w.layers) for (const e of P.ents.values()) { const o = { w: w.id }; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
     const goalId = GOALS[G.goal] ? GOALS[G.goal].id : 'done';
     // a save made mid-flight lands you at the destination

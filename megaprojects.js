@@ -62,7 +62,7 @@ Object.assign(ITEMS, {
   'hole-tap':        { name: 'Hole tap',        stack: 10, place: 'hole-tap' },
 });
 BUILD['hole-tap'] = { kind: 'receiver', w: 3, h: 3, surface: true };
-const PP = { 'purple-science': 1, 'orbit-pack': 1 };
+const MEGA_PACKS = { 'purple-science': 1, 'orbit-pack': 1 };
 for (const r of [
   { id: 'thought-lattice', out: { 'thought-lattice': 1 }, in: { 'star-matter': 10, 'processor': 40, 'frame-alloy': 10 }, t: 20, tech: 'thinking-shells' },
   { id: 'ring-span',       out: { 'ring-span': 1 },       in: { 'steel-plate': 60, 'concrete': 40, 'low-density-structure': 10, 'processor': 10 }, t: 20, tech: 'ringworlds' },
@@ -71,19 +71,19 @@ for (const r of [
   { id: 'hole-tap',        out: { 'hole-tap': 1 },        in: { 'tungsten-plate': 30, 'processor': 30, 'cryo-cell': 10 }, t: 10, tech: 'hole-taps' },
 ]) { RECIPES.push(r); RECIPE[r.id] = r; }
 for (const t of [
-  { id: 'stellar-engineering', name: 'Stellar engineering', cost: PP, units: 4000, t: 10, needs: ['seed-ships'], minAge: 'galactic', age: 'beyond',
+  { id: 'stellar-engineering', name: 'Stellar engineering', cost: MEGA_PACKS, units: 4000, t: 10, needs: ['seed-ships'], minAge: 'galactic', age: 'beyond',
     req: () => !!(G.galaxy && G.galaxy.done && G.galaxy.done.length), reqText: 'a finished sphere around another star',
     text: 'Ends the Galactic Age. Needs a finished sphere around another star. Megaprojects: whole structures around stars, built a rocket at a time.' },
-  { id: 'thinking-shells', name: 'Thinking shells', cost: PP, units: 3000, t: 10, needs: ['stellar-engineering'],
+  { id: 'thinking-shells', name: 'Thinking shells', cost: MEGA_PACKS, units: 3000, t: 10, needs: ['stellar-engineering'],
     text: `Thought lattice: launched from a world around a star with a finished sphere, each one adds to a thinking shell (a matrioshka brain). ${MEGA.brain.n} make four nested shells; each shell speeds research, to ten times.` },
-  { id: 'ringworlds', name: 'Ringworlds', cost: PP, units: 3000, t: 10, needs: ['stellar-engineering'],
+  { id: 'ringworlds', name: 'Ringworlds', cost: MEGA_PACKS, units: 3000, t: 10, needs: ['stellar-engineering'],
     text: `Ring spans: launched from any settled star, ${MEGA.ring.n} close a ringworld around it, a new world with every ore and no one else on it.` },
-  { id: 'black-hole-engineering', name: 'Black hole engineering', cost: PP, units: 6000, t: 10, needs: ['thinking-shells'],
+  { id: 'black-hole-engineering', name: 'Black hole engineering', cost: MEGA_PACKS, units: 6000, t: 10, needs: ['thinking-shells'],
     req: () => megaCount('brain') > 0, reqText: 'a finished thinking shell (it computes the orbits)',
     text: `Accretion vanes: ${MEGA.engine.n} around the Maw make an engine that feeds on its disk, about 1.3 × 10^36 W: Kardashev 3. A finished thinking shell has to compute the orbits first. Lighting it starts the Heat Death age.` },
-  { id: 'hole-taps', name: 'Hole taps', cost: PP, units: 2000, t: 10, needs: ['black-hole-engineering'],
+  { id: 'hole-taps', name: 'Hole taps', cost: MEGA_PACKS, units: 2000, t: 10, needs: ['black-hole-engineering'],
     text: 'Hole taps catch a sliver of the accretion engine\'s beam on any world: 1 GW each while the disk is bright.' },
-  { id: 'last-lantern', name: 'The Last Lantern', cost: PP, units: 4000, t: 10, needs: ['hole-taps'], req: () => engineLit(), reqText: 'a lit accretion engine',
+  { id: 'last-lantern', name: 'The Last Lantern', cost: MEGA_PACKS, units: 4000, t: 10, needs: ['hole-taps'], req: () => engineLit(), reqText: 'a lit accretion engine',
     text: `Lantern cells: ${MEGA.lantern.n} around the Maw make a refuge that banks the engine's power while the disk still shines. The more of it stands, the faster it banks. Finish it and fill it to end the game.` },
 ]) { TECHS.push(t); TECH[t.id] = t; }
 Object.assign(DESC, {

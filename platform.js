@@ -301,7 +301,7 @@ function drawPlatGround(P, x0, y0, x1, y1, ox, oy, S, time) {
     let x = ((sx * W * 1.2 + px * depth - mx * run * depth) % (W * 1.2) + W * 1.2) % (W * 1.2) - W * 0.1;
     let y = ((sy * H * 1.2 + py * depth - my * run * depth) % (H * 1.2) + H * 1.2) % (H * 1.2) - H * 0.1;
     ctx.fillStyle = `rgba(${215 + k * 40},${215 + k * 25},255,${0.35 + 0.5 * k})`;
-    if (mv > 0.05) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = r * 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + mx * mv * 60 * depth, y + my * mv * 60 * depth); ctx.stroke(); }
+    if (mv > 0.05) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = r * 0.6; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + mx * mv * 34 * depth, y + my * mv * 34 * depth); ctx.stroke(); ctx.globalAlpha = 1; }
     else ctx.fillRect(x, y, r, r);
   }
   // what lies below: a planet's limb, or the rocks of the belt

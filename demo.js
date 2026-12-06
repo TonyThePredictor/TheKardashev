@@ -271,7 +271,7 @@ async function run2() {
   await many(poles([[-21, 15], [-17, 15], [-17, 20], [-21, 23], [-17, 23], [-11, 13], [-4, 13]].map(([x, y]) => R(x, y))), 60);
   for (const m of markets) stock(m, 'bread', 300);
   // the time-lapse covers the harvests the camera skips
-  const pplFeed = setInterval(() => { if (stop) return clearInterval(pplFeed); for (const m of markets) if (G.worlds[0].layers[0].ents.has(m.id)) stock(m, 'bread', 200); }, 1500);
+  const pplFeed = setInterval(() => { if (stop) return clearInterval(pplFeed); for (const m of markets) if (G.worlds[0].layers[0].ents.has(m.id)) stock(m, 'bread', 200); for (const w of G.worlds) for (const h of homesOf(w)) if (h.k === 'hub') stock(h, 'meal-pack', 100); }, 1500);
   say('A market hall hands food out to every home within 12 tiles. And a tavern, because a content village works harder.');
   await many([['tavern', ...R(-11, 28)]], 200);
   say('Time-lapse: people move in. Fed and content, they lend speed to the drills and furnaces within reach of their homes.'); ui.look = [...R(-8, 23)]; ui.zoomTo = 0.9; await warp(6, 40);

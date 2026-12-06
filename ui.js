@@ -252,7 +252,7 @@ function setCursor(it) { if (it) ui.bp = null; if (it !== ui.cursor) ui.wireA = 
 
 // ---------- hotbar ----------
 function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
-function hotbarItems() { return HOTBAR.filter(known); }
+function hotbarItems() { return hotbarGrouped(HOTBAR.filter(it => known(it) && hotbarMet(it))).flatMap(g => g[1]); }
 function hotbarPick(it) {
   if (ui.cursor === it) { setCursor(null); return; }
   if (!(G.inv[it] > 0)) { const r = RECIPES.find(r => r.out[it] && recipeUnlocked(r)); if (r && craft(r.id, 1)) { sfx('craft'); toast(`Crafting ${esc(name(it))}`, 1400); } else { sfx('deny'); toast(`Not enough materials for ${esc(name(it))}`, 1600); } }
@@ -262,7 +262,11 @@ let hbKey = '';
 function renderHotbar() {
   const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor;
   if (key === hbKey) return; hbKey = key;
-  $('hotbar').innerHTML = list.map((it, i) => `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${i < 10 ? ` data-key="${(i + 1) % 10}"` : ''}>${i < 10 ? `<span class="key">${(i + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`).join('');
+  let i = 0;
+  const slot = it => { const n = i++; return `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${n < 10 ? ` data-key="${(n + 1) % 10}"` : ''}>${n < 10 ? `<span class="key">${(n + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`; };
+  const h = $('hand'); h.hidden = !(ui.cursor && BUILD[ui.cursor]);
+  if (!h.hidden) h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}`;
+  $('hotbar').innerHTML = hotbarGrouped(list).map(([g, its]) => `<div class="grp"><i>${g}</i>${its.map(slot).join('')}</div>`).join('');
 }
 // on touch, a short tap acts and a press-and-hold explains
 function longPress(el, sel, act, explain) {
@@ -722,13 +726,19 @@ function renderHUD() {
   const k = kIndex(G.power.smooth + sphereWatts());
   document.querySelector('#tl .dep').classList.toggle('surf', G.player.z === 0 && G.worlds.length < 2);
   $('ageName').textContent = AGES[G.age].name;
-  $('planetName').textContent = (starOf(G.player.w).home ? 'planet ' : '') + PLANET[G.player.w].name;
+  $('planetName').textContent = (starOf(G.player.w).home ? 'planet ' : '') + PLANET[G.player.w].name + ` · age ${G.age + 1} of ${AGES.length}`;
   $('depth').textContent = (G.worlds.length > 1 ? PLANET[G.player.w].name + ' · ' : '') + (G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS);
   const cave = G.player.z < 0 && G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y));
   $('caveRow').hidden = !cave;
   if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; $('wlev').parentNode.classList.toggle('zero', cave.level < 0.005); $('strain').parentNode.classList.toggle('zero', st < 0.005); }
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
+  // show a row only once it means something: power after the first engine runs, climate after the first smoke
+  { const powered = G.power.peak > 0 || G.power.cap > 0; $('pnow').parentNode.hidden = !powered; $('pcap').parentNode.hidden = !powered; $('pbar').parentNode.hidden = !powered;
+    $('bTech').hidden = !(G.goal >= GOALS.findIndex(g => g.id === 'lab') || G.tech.cur || Object.keys(G.tech.done).length); $('res').hidden = $('bTech').hidden;
+    $('kval').hidden = k === null; $('kval').title = 'Kardashev scale: how much power your civilization commands. 1 = a whole planet, 2 = a star, 3 = a galaxy.';
+    $('depth').parentNode.hidden = G.player.z === 0 && G.worlds.length < 2;
+    $('apct').previousElementSibling.textContent = 'Research done'; }
   $('bBp').classList.toggle('locked', !G.tech.done.drones);
   $('bGal').classList.toggle('locked', G.age < AGES.findIndex(a => a.id === 'galactic'));
   { const r = rivalHere(), met = Object.values(G.rivals || {}).some(q => q.contact);
@@ -742,11 +752,11 @@ function renderHUD() {
   { const w = curWorld(), c = climateOf(w), s = weatherOf(w), el = $('clim');
     el.textContent = Math.round(c) + '%' + (s ? ' · ' + STORMS[s.kind].name : '');
     el.style.color = s || c >= 50 ? 'var(--bad)' : c >= 25 ? 'var(--copper)' : '';
-    el.parentNode.classList.toggle('dep', c >= 25 || !!s); }
+    el.parentNode.classList.toggle('dep', c >= 25 || !!s); el.parentNode.hidden = c < 0.5 && !s ; }
   $('pbar').style.width = (G.power.cap ? Math.min(100, G.power.demand / G.power.cap * 100) : 0) + '%';
   $('pbar').style.background = G.power.demand > G.power.cap && G.power.cap ? 'var(--bad)' : '';
   const steam = TECHS.length, done = TECHS.filter(t => G.tech.done[t.id]).length;
-  $('apct').textContent = Math.round(done / steam * 100) + '%';
+  $('apct').textContent = `${done} of ${steam}`; $('apct').parentNode.hidden = done === 0;
   const g = GOALS[G.goal];
   if (g) {
     const [c, t] = g.check(G);

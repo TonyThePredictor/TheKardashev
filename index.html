@@ -200,6 +200,17 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   body.touch #tZin,body.touch #tZout{display:none}
   body.touch #tbtns{grid-template-columns:repeat(2,56px)!important}
 }
+/* hotbar grouped by job, with a word on what is in your hand */
+#hotbar{align-items:flex-end;gap:8px}
+.grp{display:flex;gap:5px;position:relative;padding-top:14px;flex:none}
+.grp>i{position:absolute;top:-2px;left:2px;font:600 11px "Barlow Condensed",sans-serif;color:var(--mute);font-style:normal;white-space:nowrap}
+.grp+.grp{border-left:1px solid rgba(201,151,63,.25);padding-left:8px}.grp+.grp>i{left:10px}
+#hand{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);padding:5px 12px;font-size:14px;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:3}
+#hand b{font:700 17px "Barlow Condensed",sans-serif;color:var(--brass2);margin-right:7px}
+body.demo #hand{display:none!important}
+@media (max-width:700px),(max-height:500px){#hand{bottom:76px;font-size:12px;left:8px;right:8px;transform:none;white-space:normal}.grp>i{font-size:10px}.grp{padding-top:12px}}
+body.touch #hand{bottom:236px}
+@media (max-width:700px){body.touch #hand{bottom:196px}}
 /* the guided first hour: steps with counters and the exact key or gesture */
 #gsteps{margin-top:6px}
 .gstep{display:grid;grid-template-columns:18px 24px 1fr auto;gap:8px;align-items:center;padding:3px 0;font-size:14px;color:#d9ccb2}
@@ -253,6 +264,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   <div id="res"><h3>Research <span style="float:right">T</span></h3><div class="g" id="rname" style="font-size:17px">None selected</div><div class="bar"><i id="rbar" style="width:0"></i></div></div>
 </div>
 
+<div id="hand" class="card" hidden></div>
 <div id="hotbar" class="card"></div>
 <div id="queue"></div>
 <button id="stairs" class="btn primary" hidden></button>

@@ -156,3 +156,36 @@ function drawGuide(goal, mode) {
   ctx.restore();
 }
 const ui_isDemoGuide = () => document.body.classList.contains('demo');
+
+// ---------- the hotbar: grouped by job, only what you have met ----------
+// kind (BUILD[].kind) -> group label. Anything not listed goes in "More".
+const HOT_GROUPS = [
+  ['Move', ['belt', 'splitter', 'inserter', 'chest', 'pipe', 'tank', 'rail', 'road', 'stop', 'trainitem', 'sema', 'lift', 'dock', 'pad', 'stairs', 'prop']],
+  ['Make', ['drill', 'furnace', 'assembler', 'lab', 'well', 'chem', 'mpump', 'compute', 'oversight', 'forge', 'breaker', 'booster']],
+  ['Power', ['pole', 'pump', 'boiler', 'engine', 'solar', 'accu', 'reactor', 'receiver', 'silo']],
+  ['Signals', ['dial', 'combi', 'lamp']],
+  ['Weather', ['rod', 'field', 'scrubber']],
+  ['Defend', ['wall', 'turret', 'barracks', 'tradepost']],
+];
+const HOT_GROUP_OF = {}; for (const [g, ks] of HOT_GROUPS) for (const k of ks) HOT_GROUP_OF[k] = g;
+function hotGroup(it) { const b = BUILD[it]; return (b && HOT_GROUP_OF[b.kind]) || (it === 'signal-wire' ? 'Signals' : 'More'); }
+// met: you hold it, have built or crafted it, research unlocked it, or the guide asks for it now
+function hotbarMet(it) {
+  if ((G.inv[it] || 0) > 0 || (G.stats.built && G.stats.built[it]) || (G.stats.crafted && G.stats.crafted[it])) return true;
+  const r = RECIPES.find(r => r.out[it]); if (!r) return false;
+  if (r.tech) return !!G.tech.done[r.tech];
+  const st = guideStep(GOALS[G.goal]); if (st && st.s.it === it) return true;
+  // later milestones name what they need in their hint
+  const g = GOALS[G.goal]; return !!(g && ITEMS[it] && g.hint && g.hint.toLowerCase().includes(ITEMS[it].name.toLowerCase()));
+}
+function hotbarGrouped(list) {
+  const order = HOT_GROUPS.map(g => g[0]).concat('More'), by = {};
+  for (const it of list) (by[hotGroup(it)] = by[hotGroup(it)] || []).push(it);
+  return order.filter(g => by[g]).map(g => [g, by[g]]);
+}
+// one line on how to use what is in your hand
+function handHint(it) {
+  const b = BUILD[it] || {}, k = b.kind;
+  const H = { drill: 'Place on ore. Burner drills need coal.', furnace: 'Ore in, plates out. Burner ones need coal.', belt: 'Drag to lay a line. R turns it.', inserter: 'Moves items from behind it to the front. R turns it.', chest: 'Storage. Inserters can fill and empty it.', pole: 'Carries power to anything in its square.', pump: 'Place on the shore, facing the water.', boiler: 'Water and coal in, steam out.', engine: 'Steam in, power out.', lab: 'Needs power and research packs.', assembler: 'Pick a recipe; feed it with inserters.', stairs: 'Stand on them and press F to go down.', splitter: 'Splits or joins two belts.', rail: 'Drag to lay track.' };
+  return H[k] || (DESC[it] ? DESC[it].split('. ')[0] + '.' : '');
+}

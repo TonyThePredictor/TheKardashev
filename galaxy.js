@@ -86,6 +86,7 @@ function seedCheck(e, sid) {
   if (G.galaxy.fleets.some(q => q.to === sid)) return `a seed ship is already on its way to ${s.name}`;
   const from = starOf(curWorldIdOf(G.layers[-e.z] || G.planet)), d = lyBetween(from, s);
   if (d > GALAXY.reach) return `${s.name} is ${d.toFixed(1)} light-years away: a seed ship reaches ${GALAXY.reach}`;
+  if (siloHold(e)) return HOLD_MSG;
   return '';
 }
 function launchSeed(e, sid) {

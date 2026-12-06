@@ -188,6 +188,14 @@ const API = {
       how: 'Trade posts sell to the rival and raise relations; keep out of their land and keep climate damage low. Pact at relations >= 0, alliance at >= 60, union (peaceful assimilation) at >= 90 if you are at least half as strong. At war, gun towers (rifle rounds) and laser towers defend; barracks train squads, then attack. War score +100: they surrender (assimilate or raze). -100: you are assimilated and the game ends.' };
   },
   diplomacy(planet, action) { need(); const why = rivalDo(planet, action); return why ? fail(why) : { ok: true, rival: API.rivals().rivals.find(r => r.planet === planet) }; },
+  climate() {
+    need();
+    return { ok: true, here: G.player.w, planets: G.worlds.map(w => { const s = weatherOf(w), sc = ecoState().scar[w.id]; return { planet: w.id, damage: +climateOf(w).toFixed(1), storm: s ? STORMS[s.kind].name : null, stormSecondsLeft: s ? Math.round(s.dur - s.t) : null, forest: +forestShare(w).toFixed(2), barrenTiles: sc ? Object.keys(sc).length : 0 }; }),
+      shortcuts: SHORTCUTS.map(s => ({ tech: s.id, researched: !!G.tech.done[s.id], onHere: shortcutOn(s.id, curWorld()), switchable: shortcutSwitchable(s.id), buys: s.buys, costs: s.costs, cleanPath: s.clean })),
+      weather: RISK.map(r => ({ from: r[0], text: r[2] })),
+      how: 'Damage is per planet. Shortcuts are switched per planet. Storms destroy surface buildings for good; force fields (4 MW, 16 MW in a storm) shield 12 tiles at full power; lightning rods draw lightning within 7. Water wheels, tree nurseries, land reclaimers, scrubbers, clean engines and shielded breaking are the clean paths.' };
+  },
+  shortcut(tech, on, planet) { need(); const why = setShortcut(tech, !!on, planet || G.player.w); return why ? fail(why) : API.climate(); },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -220,6 +228,8 @@ const TOOLS = [
   { name: 'kardashev_cancel_plans', description: 'Cancel every planned (not yet built) building on the current layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.cancelPlans() },
   { name: 'kardashev_rivals', description: 'The rival civilization on each planet: met or not, relations, treaties, age, strength, war score, where their capital is, and how diplomacy and war work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.rivals() },
   { name: 'kardashev_diplomacy', description: 'Act toward the rival on a planet: pact, alliance, union (peaceful assimilation), war, peace, attack (send every trained squad), and after a surrender: assimilate or raze.', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: [...PLANETS.map(p => p.id), ...STARS.filter(s => !s.home).map(s => s.id)] }, action: { type: 'string', enum: ['pact', 'alliance', 'union', 'war', 'peace', 'attack', 'assimilate', 'raze'] } }, required: ['planet', 'action'] }, run: a => API.diplomacy(a.planet, a.action) },
+  { name: 'kardashev_climate', description: 'Climate damage, current storm, forest cover and barren ground on every colonized planet; which shortcut techs are on here, what each buys and costs, and the clean path around it.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.climate() },
+  { name: 'kardashev_shortcut', description: 'Switch a researched shortcut tech on or off on a planet (default: where the engineer is). Off is slower and cleaner. Planet breaking can only be shielded after Shielded breaking.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: SHORTCUTS.map(s => s.id) }, on: { type: 'boolean' }, planet: { type: 'string' } }, required: ['tech', 'on'] }, run: a => API.shortcut(a.tech, a.on, a.planet) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 async function registerWebMCP() {

@@ -622,6 +622,7 @@ function drawEntity(c, e, px, py, S, time) {
       c.fillStyle = '#111'; c.beginPath(); c.arc(cx + look, cy, S * 0.13, 0, 7); c.fill();
       break;
     }
+    case 'wheel': case 'nursery': case 'reclaimer': drawEcoEnt(c, e, px, py, S, time); break;
     case 'scrubber': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = lg(c, px, py, px, py + h, '#7f9a86', '#3d5546'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();

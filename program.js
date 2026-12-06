@@ -38,6 +38,7 @@ function plumeBlockers(e) {
 function launchOrbit(e) {
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
   if (plumeBlockers(e).length) return PLUME_MSG;
+  if (siloHold(e)) return HOLD_MSG;
   if (payloadKind(e.payload) !== 'orbit') return 'load a satellite, collector or mining ship first';
   const item = e.payload; e.payload = null; e.parts = 0;
   liftoff(e, item);
@@ -49,6 +50,7 @@ function launchCargo(e) {
   if (e.parts < partsNeeded()) return 'the rocket is not built yet';
   if (!e.cargo || !Object.keys(e.cargo).length) return 'the cargo hold is empty';
   if (plumeBlockers(e).length) return PLUME_MSG;
+  if (siloHold(e)) return HOLD_MSG;
   const items = e.cargo; e.cargo = {}; e.parts = 0;
   liftoff(e, null);
   G.shipments.push({ from: curWorldIdOf(G.layers[-e.z] || G.planet), dest: e.route, items, eta: G.time + 30 });
@@ -57,7 +59,7 @@ function launchCargo(e) {
 function liftoff(e, payload) {
   const P = G.layers[-e.z];
   G.liftoffs.push({ w: curWorldIdOf(P), x: e.x + e.w / 2, y: e.y + e.h / 2, t: 0, payload, silo: e.id });
-  climateAdd(worldOf(curWorldIdOf(P)), CLIMATE.launch);
+  climateAdd(worldOf(curWorldIdOf(P)), launchStrain());
   bump(G.stats, 'launches');
   G.events.push({ type: 'liftoff', payload, n: launches() });
   const step = LAUNCH_STEPS.find(s => s.n === launches()); if (step) G.events.push({ type: 'milestone-launch', step });

@@ -19,6 +19,13 @@ function entInfo(e) {
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
   if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
+  if (e.cond && e.cond.a) o.condition = { text: condText(e.cond), ...e.cond, holds: e.k === 'lamp' ? !!e.lit : e.k === 'stop' ? !e.closed && e.holdTrain !== 'hold' : e.on !== false };
+  if (e.k === 'stop') { o.condMode = e.condMode || 'open'; if (e.closed) o.closed = true; }
+  if (e.k === 'dial') { o.dial = (e.dial || []).filter(d => d && d.s); o.on = e.dialOn !== false; }
+  if (e.k === 'combi') { o.mode = BUILD[e.type].mode === 'cmp' ? 'comparator' : 'reckoner'; o.ends = combiEnds(e); if (e.calc) o.calc = e.calc; if (e.sigOut) { o.output = e.sigOut; o.outputCount = !!e.outCount; } o.sending = e.cout || {}; }
+  if (e.k === 'sema') { const P = G.layers[-e.z]; o.state = semaState(P, e); o.guards = semaRail(P, e); }
+  if (e.k === 'lamp') o.lit = !!e.lit;
+  if (WIREABLE.has(e.k) && G.layers[-e.z]) { const P = G.layers[-e.z], w = wiresOf(e); if (w.length) { o.wires = w.length; o.signals = { ...netSignals(P, e, 0) }; if (e.k === 'combi') o.signalsFront = { ...netSignals(P, e, 1) }; } }
   if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; }
   return o;
 }
@@ -47,7 +54,7 @@ const API = {
         if (!P.inb(x, y)) { row += ' '; continue; }
         if (x === px && y === py) { row += '@'; continue; }
         const k = P.idx(x, y), e = P.entAt(x, y);
-        if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+', wall: 'W', turret: 'G', rival: 'R' }[e.k] || 'B'; continue; }
+        if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+', wall: 'W', turret: 'G', rival: 'R', rail: 'r', sema: '!', stop: '$', lamp: '*' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
         else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTWUL'[P.ore[k] - 1] : 'ikcsqotwul'[P.ore[k] - 1];
@@ -56,7 +63,7 @@ const API = {
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o/t/w iron/copper(k)/coal/stone/quartz ore, oil seeps, tungsten, ice (w) (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, W wall, G tower, R rival building, B other building',
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o/t/w iron/copper(k)/coal/stone/quartz ore, oil seeps, tungsten, ice (w) (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, W wall, G tower, R rival building, r rail, ! rail semaphore, $ train station, * signal lamp, B other building',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -188,6 +195,29 @@ const API = {
       how: 'Trade posts sell to the rival and raise relations; keep out of their land and keep climate damage low. Pact at relations >= 0, alliance at >= 60, union (peaceful assimilation) at >= 90 if you are at least half as strong. At war, gun towers (rifle rounds) and laser towers defend; barracks train squads, then attack. War score +100: they surrender (assimilate or raze). -100: you are assimilated and the game ends.' };
   },
   diplomacy(planet, action) { need(); const why = rivalDo(planet, action); return why ? fail(why) : { ok: true, rival: API.rivals().rivals.find(r => r.planet === planet) }; },
+  // join two buildings with a signal wire (or cut the wire if they are joined). For comparators and reckoners the tile picks the end: back tile reads, front tile sends.
+  wire(ax, ay, bx, by) {
+    need(); const P = G.planet, a = P.entAt(ax, ay), b = P.entAt(bx, by);
+    if (!G.tech.done['signal-wiring'] && !(G.inv['signal-wire'] > 0)) return fail('research Signal wiring first');
+    for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return fail('out of reach');
+    const r = wireToggle(P, a, a ? portAt(a, ax, ay) : 0, b, b ? portAt(b, bx, by) : 0);
+    return r.ok ? { ok: true, cut: r.cut, a: entInfo(a), b: entInfo(b) } : fail(r.error);
+  },
+  // set the wire logic of a building: a condition (inserter, belt, station, lamp, comparator), a station mode, a dial box's numbers, a comparator's output, a reckoner's sum
+  logic(x, y, o = {}) {
+    need(); const e = G.planet.entAt(x, y); if (!e || !['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k)) return fail('no inserter, belt, station, lamp, dial box, comparator or reckoner there');
+    const sigOk = k => !k || ITEMS[k]; const bad = [];
+    const expr = (c, ops) => { if (!c) return undefined; if (!c.signal) return null; if (!sigOk(c.signal) || !sigOk(c.signal2)) bad.push('unknown signal'); const op = c.op || ops[0]; if (!ops.includes(op)) bad.push('op must be one of ' + ops.join(' ')); const r = { a: c.signal, op, b: c.value | 0 }; if (c.signal2) r.bs = c.signal2; return r; };
+    const cond = expr(o.condition, COND_OPS), calc = o.calc && expr(o.calc, CALC_OPS);
+    if (bad.length) return fail(bad[0]);
+    if (cond !== undefined) { if (cond) e.cond = cond; else { delete e.cond; e.on = undefined; e.halt = false; e.closed = false; e.holdTrain = undefined; } }
+    if (o.mode && e.k === 'stop') e.condMode = o.mode === 'leave' ? 'leave' : 'open';
+    if (o.dial && e.k === 'dial') e.dial = o.dial.slice(0, 3).map(d => d && sigOk(d.signal) ? { s: d.signal, n: d.count | 0 } : null);
+    if (o.on !== undefined && e.k === 'dial') e.dialOn = !!o.on;
+    if (e.k === 'combi' && o.output) { if (!sigOk(o.output)) return fail('unknown signal'); if (BUILD[e.type].mode === 'cmp') { e.sigOut = o.output; e.outCount = !!o.outputCount; } else if (calc) calc.out = o.output; }
+    if (e.k === 'combi' && calc && BUILD[e.type].mode === 'calc') e.calc = { ...calc, out: calc.out || o.output || (e.calc && e.calc.out) };
+    return { ok: true, building: entInfo(e) };
+  },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -220,6 +250,8 @@ const TOOLS = [
   { name: 'kardashev_cancel_plans', description: 'Cancel every planned (not yet built) building on the current layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.cancelPlans() },
   { name: 'kardashev_rivals', description: 'The rival civilization on each planet: met or not, relations, treaties, age, strength, war score, where their capital is, and how diplomacy and war work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.rivals() },
   { name: 'kardashev_diplomacy', description: 'Act toward the rival on a planet: pact, alliance, union (peaceful assimilation), war, peace, attack (send every trained squad), and after a surrender: assimilate or raze.', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: [...PLANETS.map(p => p.id), ...STARS.filter(s => !s.home).map(s => s.id)] }, action: { type: 'string', enum: ['pact', 'alliance', 'union', 'war', 'peace', 'attack', 'assimilate', 'raze'] } }, required: ['planet', 'action'] }, run: a => API.diplomacy(a.planet, a.action) },
+  { name: 'kardashev_wire', description: 'Join two buildings with a signal wire (12 tiles at most, uses one signal wire), or cut the wire if they are already joined. Wireable: chests, belts, inserters, train stations, lamps, dial boxes, comparators, reckoners and poles (poles relay). On a comparator or reckoner the tile you name picks the end: the back tile reads, the front tile (where it faces) sends. A network carries the sum of what its members send: chest contents, items on a belt, a stopped train\'s cargo plus sig-t = 1 at a station, dial box numbers and comparator/reckoner results.', inputSchema: { type: 'object', properties: { ax: { type: 'integer' }, ay: { type: 'integer' }, bx: { type: 'integer' }, by: { type: 'integer' } }, required: ['ax', 'ay', 'bx', 'by'] }, run: a => API.wire(a.ax, a.ay, a.bx, a.by) },
+  { name: 'kardashev_logic', description: 'Set the wire logic of the building at x,y. condition {signal, op (> < = ≥ ≤ ≠), value or signal2} switches an inserter, belt or lamp, opens a station (mode "open": closed stations are skipped) or holds trains until it holds (mode "leave"); signal null clears it. Dial box: dial [{signal, count}] up to 3, on true/false. Comparator: condition plus output signal and outputCount (send the count read instead of 1). Reckoner: calc {signal, op (+ − × ÷ %), value or signal2} and output signal. Signals are item ids or sig-a, sig-b, sig-c, sig-t.', inputSchema: { type: 'object', properties: { ...xy, condition: { type: ['object', 'null'] }, mode: { type: 'string', enum: ['open', 'leave'] }, dial: { type: 'array' }, on: { type: 'boolean' }, output: { type: 'string' }, outputCount: { type: 'boolean' }, calc: { type: 'object' } }, required: ['x', 'y'] }, run: a => API.logic(a.x, a.y, a) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 async function registerWebMCP() {

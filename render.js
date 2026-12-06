@@ -23,9 +23,13 @@ function tileColor(P, i) {
   return `rgb(${b[0] + s | 0},${b[1] + s | 0},${b[2] + s * 0.6 | 0})`;
 }
 function buildTileColors(P) { P.col = new Array(P.W * P.H); P.rgb = new Uint8ClampedArray(P.W * P.H * 4); for (let i = 0; i < P.col.length; i++) { P.col[i] = tileColor(P, i); const m = P.col[i].match(/\d+/g); P.rgb[i * 4] = +m[0]; P.rgb[i * 4 + 1] = +m[1]; P.rgb[i * 4 + 2] = +m[2]; P.rgb[i * 4 + 3] = 255; } }
-function setTileCol(P, k) { P.col[k] = tileColor(P, k); if (P.rgb) { const m = P.col[k].match(/\d+/g); P.rgb[k * 4] = +m[0]; P.rgb[k * 4 + 1] = +m[1]; P.rgb[k * 4 + 2] = +m[2]; } }
-// ---- the new look (a preview while the overhaul is decided): #gfx2 in the address turns it on ----
-const GFX = { hd: /gfx2/.test(location.hash) };
+function setTileCol(P, k) { P.shore = null; P.col[k] = tileColor(P, k); if (P.rgb) { const m = P.col[k].match(/\d+/g); P.rgb[k * 4] = +m[0]; P.rgb[k * 4 + 1] = +m[1]; P.rgb[k * 4 + 2] = +m[2]; } }
+// ---- the new look: on by default; #gfx1 in the address brings back the flat look. lite drops the costly passes on slow devices ----
+const GFX = { hd: !/gfx1/.test(location.hash), lite: /lite/.test(location.hash), ft: 16, slow: 0 };
+function gfxFrame(ms) { // watch the frame time and go lite when a device keeps struggling
+  GFX.ft = GFX.ft * 0.95 + Math.min(100, ms) * 0.05;
+  if (!GFX.lite && !/hq/.test(location.hash) && GFX.ft > 34) { if ((GFX.slow += ms) > 4000) { GFX.lite = true; GFX.slow = 0; } } else GFX.slow = 0;
+}
 const TERR = document.createElement('canvas'), TERRX = TERR.getContext('2d');
 // a tile of soft noise, laid over the ground so it reads as soil and grass rather than squares
 const DETAIL = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), im = g.createImageData(256, 256);
@@ -43,6 +47,36 @@ function drawTerrainHD(P, x0, y0, x1, y1, ox, oy, S) {
   if (!DETAIL_PAT) DETAIL_PAT = ctx.createPattern(DETAIL, 'repeat');
   const k = S / 48; DETAIL_PAT.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
   ctx.save(); ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.75; ctx.fillStyle = DETAIL_PAT; ctx.fillRect(0, 0, CW, CH); ctx.restore();
+}
+// crisp shores: a contour through the tile centres (marching squares) gives water a clean, rounded edge with foam on it
+function contour(P, inside) {
+  const fill = new Path2D(), edge = new Path2D(), W = P.W, H = P.H;
+  const m = (x, y) => inside(P.tile[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))]);
+  for (let y = -1; y < H; y++) for (let x = -1; x < W; x++) {
+    const c = [m(x, y), m(x + 1, y), m(x + 1, y + 1), m(x, y + 1)], n = c[0] + c[1] + c[2] + c[3]; if (!n) continue;
+    const X = x + 0.5, Y = y + 0.5;
+    if (n === 4) { fill.rect(X, Y, 1, 1); continue; }
+    const pt = [[X, Y], [X + 1, Y], [X + 1, Y + 1], [X, Y + 1]], poly = [];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) & 3; if (c[i]) poly.push([pt[i][0], pt[i][1], 0]); if (c[i] !== c[j]) poly.push([(pt[i][0] + pt[j][0]) / 2, (pt[i][1] + pt[j][1]) / 2, 1]); }
+    fill.moveTo(poly[0][0], poly[0][1]); for (let i = 1; i < poly.length; i++) fill.lineTo(poly[i][0], poly[i][1]); fill.closePath();
+    for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length]; if (a[2] && b[2]) { edge.moveTo(a[0], a[1]); edge.lineTo(b[0], b[1]); } }
+  }
+  return { fill, edge };
+}
+function drawShores(P, ox, oy, S, time) {
+  if (!P.shore) P.shore = { w: contour(P, t => t === T_WATER || t === T_DEEP), d: contour(P, t => t === T_DEEP) };
+  const pl = PLANET[P.id], sand = pl && pl.ground ? pl.ground[T_SAND] : TILE_BASE[T_SAND];
+  ctx.save(); ctx.translate(ox, oy); ctx.scale(S, S); ctx.lineJoin = ctx.lineCap = 'round';
+  // wet sand just outside the water, then the water itself, then the deep shelf
+  ctx.strokeStyle = `rgba(${sand[0] * 0.62 | 0},${sand[1] * 0.6 | 0},${sand[2] * 0.55 | 0},.85)`; ctx.lineWidth = 0.62; ctx.stroke(P.shore.w.edge);
+  ctx.fillStyle = 'rgba(52,112,138,.92)'; ctx.fill(P.shore.w.fill);
+  ctx.strokeStyle = 'rgba(96,160,170,.55)'; ctx.lineWidth = 0.34; ctx.stroke(P.shore.w.edge);
+  ctx.fillStyle = 'rgba(22,60,96,.65)'; ctx.fill(P.shore.d.fill);
+  ctx.strokeStyle = 'rgba(22,60,96,.35)'; ctx.lineWidth = 0.5; ctx.stroke(P.shore.d.edge);
+  // foam that breathes in and out along the beach
+  const a = 0.45 + Math.sin(time * 1.6) * 0.2;
+  ctx.strokeStyle = `rgba(235,245,240,${a.toFixed(3)})`; ctx.lineWidth = 0.07 + Math.sin(time * 1.6) * 0.025; ctx.setLineDash([0.5, 0.22]); ctx.lineDashOffset = time * 0.15; ctx.stroke(P.shore.w.edge); ctx.setLineDash([]);
+  ctx.restore();
 }
 // light and air over the finished frame: a warm sun from the top left, cool shade toward the bottom right, a soft vignette
 function gradeHD() {
@@ -210,8 +244,11 @@ function drawBelt(c, e, px, py, S, time) {
   const p = beltPath(e, px, py, S);
   c.lineCap = 'butt';
   c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]);
+  if (GFX.hd) { c.strokeStyle = 'rgba(15,12,10,.75)'; c.lineWidth = S * 0.96; c.stroke(); }
   c.strokeStyle = BELT_COL[e.type]; c.lineWidth = S * 0.86; c.stroke();
+  if (GFX.hd) { c.strokeStyle = 'rgba(255,236,190,.35)'; c.lineWidth = S * 0.74; c.stroke(); c.strokeStyle = shade2(BELT_COL[e.type], -0.35); c.lineWidth = S * 0.7; c.stroke(); }
   c.strokeStyle = '#2a2724'; c.lineWidth = S * 0.66; c.stroke();
+  if (GFX.hd) { c.strokeStyle = '#36322d'; c.lineWidth = S * 0.5; c.stroke(); }
   // lane divider
   c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = Math.max(1, S * 0.03); c.stroke();
   if (BUILD[e.type].tunnel) { drawTunnelHood(c, e, px, py, S); return; }
@@ -261,8 +298,14 @@ function drawRail(c, e, px, py, S) {
 function drawLoco(c, x, y, S, ang, icon) {
   c.save(); c.translate(x, y); c.rotate(ang);
   c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -S * 0.5, -S * 0.32, S * 1.0, S * 0.7, S * 0.1); c.fill();
-  c.fillStyle = '#8a2f24'; rr(c, -S * 0.48, -S * 0.34, S * 0.96, S * 0.68, S * 0.12); c.fill();
+  c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#c04a36', '#5e1c14') : '#8a2f24'; rr(c, -S * 0.48, -S * 0.34, S * 0.96, S * 0.68, S * 0.12); c.fill();
   c.fillStyle = '#2a2724'; rr(c, -S * 0.42, -S * 0.22, S * 0.5, S * 0.44, S * 0.06); c.fill();
+  if (GFX.hd) { // cab glass, a boiler barrel with bands, and a lamp that throws light ahead
+    c.fillStyle = lg(c, 0, -S * 0.2, 0, S * 0.2, '#9fc6d8', '#35505e'); rr(c, -S * 0.38, -S * 0.18, S * 0.18, S * 0.36, S * 0.04); c.fill();
+    c.fillStyle = lg(c, 0, -S * 0.2, 0, S * 0.2, '#4a4642', '#1c1a18'); rr(c, -S * 0.16, -S * 0.2, S * 0.3, S * 0.4, S * 0.15); c.fill();
+    c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.04; for (const bx of [-0.08, 0.04]) { c.beginPath(); c.moveTo(S * bx, -S * 0.19); c.lineTo(S * bx, S * 0.19); c.stroke(); }
+    const lt = c.createLinearGradient(S * 0.4, 0, S * 1.6, 0); lt.addColorStop(0, 'rgba(255,240,190,.35)'); lt.addColorStop(1, 'rgba(255,240,190,0)'); c.fillStyle = lt; c.beginPath(); c.moveTo(S * 0.45, -S * 0.05); c.lineTo(S * 1.6, -S * 0.35); c.lineTo(S * 1.6, S * 0.35); c.lineTo(S * 0.45, S * 0.05); c.fill();
+  }
   c.fillStyle = '#c9973f'; c.fillRect(S * 0.18, -S * 0.3, S * 0.08, S * 0.6);
   c.fillStyle = '#f3e6c8'; c.beginPath(); c.arc(S * 0.4, 0, S * 0.07, 0, 7); c.fill();
   c.restore();
@@ -272,8 +315,10 @@ function drawTrain(c, t, ox, oy, S) {
     const p = carPos(t, i), x = ox + p.x * S, y = oy + p.y * S;
     if (i === 0 || i === t.cars - 1) { drawLoco(c, x, y, S, p.ang + (i ? Math.PI : 0)); continue; }
     c.save(); c.translate(x, y); c.rotate(p.ang);
-    c.fillStyle = '#4e565e'; rr(c, -S * 0.46, -S * 0.34, S * 0.92, S * 0.68, S * 0.08); c.fill();
+    c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -S * 0.44, -S * 0.3, S * 0.96, S * 0.7, S * 0.08); c.fill();
+    c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#76818b', '#363d44') : '#4e565e'; rr(c, -S * 0.46, -S * 0.34, S * 0.92, S * 0.68, S * 0.08); c.fill();
     c.fillStyle = '#2f353b'; c.fillRect(-S * 0.38, -S * 0.24, S * 0.76, S * 0.48);
+    if (GFX.hd) { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = Math.max(1, S * 0.03); for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(S * k * 0.15, -S * 0.24); c.lineTo(S * k * 0.15, S * 0.24); c.stroke(); } }
     const inv = t.invs[i - 1], n = inv ? Object.keys(inv) : [];
     if (n.length) { const ic = icon(n[0]), s2 = S * 0.42; c.rotate(-p.ang); c.drawImage(ic, -s2 / 2, -s2 / 2, s2, s2); }
     c.restore();
@@ -316,8 +361,31 @@ function drawSplitter(c, e, px, py, S) {
   c.strokeStyle = '#d9c38a'; c.lineWidth = S * 0.06; c.beginPath(); c.moveTo(-W / 4, S * 0.1); c.lineTo(0, -S * 0.02); c.lineTo(W / 4, S * 0.1); c.stroke();
   c.restore();
 }
+// the building layer: machines are drawn on their own canvas, then lit as a set: a warm rim where the sun falls (top left),
+// a dark rim on the far side, and a thin outline, so every machine reads as a solid object on a phone too
+const ENT = document.createElement('canvas'), ENTX = ENT.getContext('2d'), SIL = document.createElement('canvas'), SILX = SIL.getContext('2d'), RIM = document.createElement('canvas'), RIMX = RIM.getContext('2d');
+function layerBegin() {
+  for (const c of [ENT, SIL, RIM]) if (c.width !== cv.width || c.height !== cv.height) { c.width = cv.width; c.height = cv.height; }
+  ENTX.setTransform(1, 0, 0, 1, 0, 0); ENTX.clearRect(0, 0, ENT.width, ENT.height); ENTX.setTransform(DPR, 0, 0, DPR, 0, 0); return ENTX;
+}
+function layerEnd(S, night) {
+  const W = ENT.width, H = ENT.height, d = Math.max(1, Math.round(Math.min(4, S * 0.07) * DPR));
+  ENTX.setTransform(1, 0, 0, 1, 0, 0);
+  SILX.globalCompositeOperation = 'copy'; SILX.drawImage(ENT, 0, 0); SILX.globalCompositeOperation = 'source-in'; SILX.fillStyle = '#000'; SILX.fillRect(0, 0, W, H);
+  const rim = (dx, dy, col, a) => {
+    RIMX.globalCompositeOperation = 'copy'; RIMX.drawImage(SIL, 0, 0); RIMX.globalCompositeOperation = 'destination-out'; RIMX.drawImage(SIL, dx, dy);
+    RIMX.globalCompositeOperation = 'source-in'; RIMX.fillStyle = col; RIMX.fillRect(0, 0, W, H);
+    ENTX.globalCompositeOperation = 'source-atop'; ENTX.globalAlpha = a; ENTX.drawImage(RIM, 0, 0); ENTX.globalAlpha = 1; ENTX.globalCompositeOperation = 'source-over';
+  };
+  rim(d, d, '#fff1cf', 0.42 * (1 - night * 0.7));
+  rim(-d, -d, '#0a0814', 0.5);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const o = Math.max(1, Math.round(DPR)); ctx.globalAlpha = 0.55;
+  for (const [x, y] of [[o, 0], [-o, 0], [0, o], [0, -o]]) ctx.drawImage(SIL, x, y);
+  ctx.globalAlpha = 1; ctx.drawImage(ENT, 0, 0); ctx.restore();
+}
 function shadow(c, px, py, w, h, S) {
-  if (GFX.hd && c === ctx) { for (const [o, a] of [[0.55, 0.08], [0.38, 0.1], [0.22, 0.16]]) { c.fillStyle = `rgba(10,8,20,${a})`; rr(c, px + S * o * 0.9, py + S * o, w + S * o * 0.2, h + S * o * 0.2, S * (0.15 + o)); c.fill(); } return; }
+  if (GFX.hd && (c === ctx || c === ENTX)) { c = ctx; for (const [o, a] of [[0.55, 0.08], [0.38, 0.1], [0.22, 0.16]]) { c.fillStyle = `rgba(10,8,20,${a})`; rr(c, px + S * o * 0.9, py + S * o, w + S * o * 0.2, h + S * o * 0.2, S * (0.15 + o)); c.fill(); } return; }
   c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, px + S * 0.18, py + S * 0.22, w - S * 0.1, h - S * 0.1, S * 0.15); c.fill();
 }
 function chute(c, e, px, py, S, col) {
@@ -328,7 +396,20 @@ function chute(c, e, px, py, S, col) {
   c.restore();
 }
 function shade2(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
-function glow(c, x, y, r, a) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,190,80,${a})`); g.addColorStop(0.5, `rgba(255,110,30,${a * 0.5})`); g.addColorStop(1, 'rgba(255,80,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+// glows asked for while drawing the building layer wait and are laid on after it, so the layer's outline never darkens them
+const DEFER = [];
+function glow(c, x, y, r, a, rgb) { if (c === ENTX) { DEFER.push([x, y, r, a, rgb]); return; } if (rgb) return tglow(c, x, y, r, a, rgb); glow0(c, x, y, r, a); }
+function tglow(c, x, y, r, a, rgb) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+// a status lamp on every powered machine: green blinking while it works, amber idle, red without power
+function machineLamp(c, e, px, py, S, time) {
+  const B = BUILD[e.type]; if (!B || !B.elec || e.w < 2 || e.icon) return;
+  const st = e.status, on = st === 'working', col = on ? '125,255,150' : st === 'nopower' ? '255,90,70' : '255,200,90';
+  const x = px + e.w * S - S * 0.3, y = py + S * 0.3, r = Math.max(1.4, S * 0.065), lit = !on || (time * 1.3 + e.x * 0.37 + e.y * 0.21) % 1 < 0.8;
+  c.fillStyle = '#16120f'; c.beginPath(); c.arc(x, y, r * 1.7, 0, 7); c.fill();
+  c.fillStyle = lit ? `rgb(${col})` : '#2c3a2e'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
+  if (lit) glow(c, x, y, r * 5, 0.35 + (1 - sunlight()) * 0.4, col);
+}
+function glow0(c, x, y, r, a) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,190,80,${a})`); g.addColorStop(0.5, `rgba(255,110,30,${a * 0.5})`); g.addColorStop(1, 'rgba(255,80,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
 function drawEntity(c, e, px, py, S, time) {
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, t = e.anim || 0;
@@ -813,6 +894,14 @@ function drawPlayer(c, p, S, time) {
   c.restore();
 }
 
+// the network keeps every link in reach; on screen each network shows only its shortest spanning wires (same connections, no web)
+function tidyWires(P) {
+  const ws = P.wires || []; if (P.tidy && P.tidy.src === ws && P.tidy.n === ws.length) return P.tidy.out;
+  const par = new Map(), f = x => { while (par.has(x) && par.get(x) !== x) x = par.get(x); return x; }, d = ([a, b]) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2;
+  const out = [];
+  for (const w of [...ws].sort((p, q) => d(p) - d(q))) { const ra = f(w[0]), rb = f(w[1]); if (ra === rb) continue; par.set(ra, rb); if (!par.has(rb)) par.set(rb, rb); out.push(w); }
+  P.tidy = { src: ws, n: ws.length, out }; return out;
+}
 // ---------- main draw ----------
 function draw(time, ui) {
   const P = G.planet, S = 32 * cam.zoom, deep = P.z < 0;
@@ -825,7 +914,7 @@ function draw(time, ui) {
   const ox = CW / 2 - cam.x * S, oy = CH / 2 - cam.y * S;
   ctx.fillStyle = deep ? '#120e0b' : '#1b2a1a'; ctx.fillRect(0, 0, CW, CH);
   const S1 = S + 0.6;
-  if (GFX.hd && !deep) drawTerrainHD(P, x0, y0, x1, y1, ox, oy, S);
+  if (GFX.hd && !deep) { drawTerrainHD(P, x0, y0, x1, y1, ox, oy, S); drawShores(P, ox, oy, S, time); }
   else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x; ctx.fillStyle = tileCol[i]; ctx.fillRect(ox + x * S, oy + y * S, S1, S1);
   }
@@ -883,8 +972,11 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
-  for (const e of vis) if (e.k !== 'belt') drawEntity(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
-  for (const t of trainsOn(P)) drawTrain(ctx, t, ox, oy, S);
+  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = 1 - sunlight();
+  for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
+  for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
+  if (layered) layerEnd(S, deep ? 1 : night);
+  for (const g of DEFER) glow(ctx, ...g); DEFER.length = 0;
   // buildings falling into a cave-in
   for (const f of falls) {
     const e = f.e, k = Math.min(1, f.t / 1.2), sc = 1 - k * 0.7, w = e.w * S, h = e.h * S, cx = ox + (e.x + e.w / 2) * S, cy = oy + (e.y + e.h / 2) * S + k * k * S;
@@ -917,9 +1009,18 @@ function draw(time, ui) {
       ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(cx + S * 0.35, cy + S * 0.3, S * 0.6, S * 0.4, 0, 0, 7); ctx.fill();
       ctx.fillStyle = '#4a3220'; ctx.fillRect(cx - S * 0.07, cy - S * 0.1, S * 0.14, S * 0.4);
       const g = 0.75 + h * 0.4, pt = PLANET[P.id] && PLANET[P.id].trees, cols = pt ? pt : h < 0.5 ? ['#24401f', '#335a2a', '#4d7a3a'] : ['#2f3d1c', '#4a5a26', '#6d7d36'];
+      if (GFX.hd && S > 10) { // a fuller crown: lobes around a centre, dark underside, sunlit top, a little sway
+        const sw = Math.sin(time * 0.9 + x * 0.5 + y * 0.3) * S * 0.025, tx = cx + sw, ty = cy - S * 0.22;
+        ctx.fillStyle = 'rgba(10,14,8,.5)'; ctx.beginPath(); ctx.arc(tx + S * 0.04, ty + S * 0.06, S * 0.6 * g, 0, 7); ctx.fill();
+        ctx.fillStyle = cols[0]; ctx.beginPath(); for (let k = 0; k < 5; k++) { const a = k * 1.257 + h * 6; ctx.moveTo(tx + Math.cos(a) * S * 0.28 * g + S * 0.3 * g, ty + Math.sin(a) * S * 0.28 * g); ctx.arc(tx + Math.cos(a) * S * 0.28 * g, ty + Math.sin(a) * S * 0.28 * g, S * 0.3 * g, 0, 7); } ctx.fill();
+        ctx.fillStyle = cols[1]; ctx.beginPath(); ctx.arc(tx - S * 0.08, ty - S * 0.1, S * 0.4 * g, 0, 7); ctx.fill();
+        ctx.fillStyle = cols[2]; ctx.beginPath(); ctx.arc(tx - S * 0.16, ty - S * 0.2, S * 0.22 * g, 0, 7); ctx.arc(tx + S * 0.12, ty - S * 0.24, S * 0.12 * g, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(255,240,190,.18)'; ctx.beginPath(); ctx.arc(tx - S * 0.2, ty - S * 0.26, S * 0.1 * g, 0, 7); ctx.fill();
+      } else {
       ctx.fillStyle = cols[0]; ctx.beginPath(); ctx.arc(cx, cy - S * 0.2, S * 0.55 * g, 0, 7); ctx.fill();
       ctx.fillStyle = cols[1]; ctx.beginPath(); ctx.arc(cx - S * 0.08, cy - S * 0.3, S * 0.42 * g, 0, 7); ctx.fill();
       ctx.fillStyle = cols[2]; ctx.beginPath(); ctx.arc(cx - S * 0.18, cy - S * 0.42, S * 0.2 * g, 0, 7); ctx.fill();
+      }
     } else {
       ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(cx + S * 0.2, cy + S * 0.25, S * 0.6, S * 0.35, 0, 0, 7); ctx.fill();
       ctx.fillStyle = '#6b665d'; ctx.beginPath(); ctx.ellipse(cx, cy + S * 0.05, S * 0.62, S * 0.45, 0, 0, 7); ctx.fill();
@@ -928,8 +1029,8 @@ function draw(time, ui) {
     }
   }
   // wires
-  ctx.strokeStyle = 'rgba(40,25,15,.85)'; ctx.lineWidth = Math.max(1, S * 0.04);
-  for (const [a, b] of P.wires || []) {
+  ctx.strokeStyle = GFX.hd ? 'rgba(30,20,14,.6)' : 'rgba(40,25,15,.85)'; ctx.lineWidth = Math.max(1, S * (GFX.hd ? 0.03 : 0.04));
+  for (const [a, b] of GFX.hd ? tidyWires(P) : P.wires || []) {
     if (a.k !== 'pole' || b.k !== 'pole') { const ax = ox + (a.x + a.w / 2) * S, ay = oy + (a.y + 0.2) * S, bx = ox + (b.x + b.w / 2) * S, by = oy + (b.y + 0.2) * S; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke(); continue; }
     for (const o of [-0.3, 0.3]) {
       const ax = ox + (a.x + 0.5 + o) * S, ay = oy + (a.y + 0.17) * S, bx = ox + (b.x + 0.5 + o) * S, by = oy + (b.y + 0.17) * S;
@@ -956,11 +1057,19 @@ function draw(time, ui) {
     ctx.fillText(sym[1] === 'fuel' ? '!' : sym[1] === 'power' ? 'ϟ' : sym[1] === 'water' ? '≈' : sym[1] === 'x' ? '×' : '?', cx, cy + 1);
   }
   // particles
-  for (const p of parts) {
+  if (GFX.hd) for (const p of parts) { // soft puffs that swell as they rise; sparks glow
+    const a = p.life / p.max, R = p.r * S * (p.spark ? 1.2 : 2.6 - a * 1.4) * 1.6;
+    ctx.globalAlpha = Math.min(1, (p.spark ? a : Math.min(1, (1 - a) * 6) * a) * p.alpha * (p.spark ? 1 : 1.3));
+    if (p.spark) ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(puff(p.col), ox + p.x * S - R, oy + p.y * S - R, R * 2, R * 2);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  else for (const p of parts) {
     const a = p.life / p.max;
     ctx.fillStyle = p.col.replace('A', (a * p.alpha).toFixed(3));
     ctx.beginPath(); ctx.arc(ox + p.x * S, oy + p.y * S, p.r * S * (1.6 - a * 0.6), 0, 7); ctx.fill();
   }
+  ctx.globalAlpha = 1;
   // hover / ghost
   if (ui.hover) {
     const h = ui.hover;
@@ -1093,12 +1202,28 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
     else if (e.k === 'pole' && e.net >= 0) light(x, y, S * 2.5, 0.5);
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(darkCv, 0, 0); ctx.restore();
+  if (!night || !GFX.hd) return;
+  // the lights themselves: furnace mouths and lit windows throw coloured light onto the ground around them
+  const k = Math.min(1, night / 0.6); ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const e of vis) {
+    const x = ox + (e.x + e.w / 2) * S, y = oy + (e.y + e.h / 2) * S, B = BUILD[e.type] || {};
+    if ((e.k === 'furnace' && e.working) || (e.k === 'boiler' && e.load > 0)) tglow(ctx, x, y + S * 0.3, S * 2.6 * (1 + Math.sin(time * 11 + e.x) * 0.04), 0.32 * k, '255,140,50');
+    else if (e.status === 'working' && B.elec && e.w >= 2) { tglow(ctx, x, oy + (e.y + e.h + 0.3) * S, S * e.w * 0.8, 0.09 * k, '255,215,150'); for (let i = 0; i < Math.min(3, e.w); i++) tglow(ctx, ox + (e.x + 0.6 + i * (e.w - 1.2) / Math.max(1, Math.min(3, e.w) - 1)) * S, oy + (e.y + e.h - 0.2) * S, S * 0.3, 0.32 * k, '255,220,140'); }
+    else if (e.k === 'pole' && e.net >= 0) tglow(ctx, x, y - S * 0.33, S * 1.4, 0.3 * k, '255,210,140');
+  }
+  tglow(ctx, ox + G.player.x * S, oy + G.player.y * S, S * 3, 0.2 * k, '255,200,130');
+  ctx.restore();
 }
+// soft round sprites for smoke and sparks, one per colour
+const PUFF = {};
+function puff(col) { if (PUFF[col]) return PUFF[col]; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, col.replace('A', '1')); r.addColorStop(0.45, col.replace('A', '.6')); r.addColorStop(1, col.replace('A', '0')); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return PUFF[col] = c; }
 
 function spawnParticles(dt) {
   const P = G.planet;
   for (const e of P.ents.values()) {
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
+    if (GFX.hd && (e.k === 'furnace' && e.working || e.k === 'boiler' && e.load > 0.3) && Math.random() < dt * 2.5) parts.push({ x: cx + (Math.random() - .5) * .5, y: cy + .4, vx: (Math.random() - .5) * .8, vy: -.6 - Math.random() * .8, r: .05, life: .7, max: .7, col: 'rgba(255,170,70,A)', alpha: .9, spark: true });
     if (e.k === 'furnace' && e.working && Math.random() < dt * 5) parts.push({ x: cx + (Math.random() - .5) * .3, y: cy - .3, vx: .15 + Math.random() * .1, vy: -.5, r: .14, life: 2.4, max: 2.4, col: 'rgba(70,64,60,A)', alpha: .55 });
     if (e.k === 'drill' && e.status === 'working' && BUILD[e.type].burner && Math.random() < dt * 3) parts.push({ x: cx + .4, y: cy + .3, vx: .15, vy: -.4, r: .1, life: 1.8, max: 1.8, col: 'rgba(60,55,50,A)', alpha: .5 });
     if (e.k === 'boiler' && e.load > 0.02 && Math.random() < dt * (2 + 6 * e.load)) parts.push({ x: e.x + e.w - .4, y: e.y + .3, vx: .2, vy: -.6, r: .16, life: 2.6, max: 2.6, col: 'rgba(60,50,45,A)', alpha: .6 });

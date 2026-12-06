@@ -50,8 +50,37 @@ function flightPath(f) {
   return u => { const a = 1 - u; return [a * a * A[0] + 2 * a * u * C[0] + u * u * B[0], a * a * A[1] + 2 * a * u * C[1] + u * u * B[1], a * a * A[2] + 2 * a * u * C[2] + u * u * B[2]]; };
 }
 
-function drawSphere(p, R, col, sun, ring) {
+// a turning surface for each planet: noise continents and cloud bands in its own colours, wrapped around the disc
+const TEX = {};
+function planetTex(id, col) {
+  if (TEX[id]) return TEX[id]; const W = 256, H = 128, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), im = g.createImageData(W, H);
+  const n = parseInt(col.slice(1), 16), r0 = n >> 16, g0 = (n >> 8) & 255, b0 = n & 255, seed = [...id].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7) % 997, gas = id === 'gorr', sea = id === 'home';
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const a = x / W * 6.283, cx = Math.cos(a) * 3, cz = Math.sin(a) * 3; // sample on a cylinder so the seam does not show
+    let v = gas ? (Math.sin(y / H * 26 + fbm(cx + seed, y / 22 + cz, 3, 2) * 1.2) * 0.4 + fbm(cx * 2 + seed, y / 9, 3, 2) * 0.4) : fbm(cx + seed, cz + y / 20, 4, 2) * 1.6 + fbm(cx * 3 + seed, y / 7 + cz * 3, 3, 2) * 0.5;
+    const k = Math.max(-0.55, Math.min(0.5, v * 0.55)), lat = Math.abs(y / H - 0.5) * 2, ice = !gas && lat > 0.86 ? (lat - 0.86) * 5 : 0, o = (y * W + x) * 4;
+    const f = c2 => Math.max(0, Math.min(255, k > 0 ? c2 + (255 - c2) * k * 0.6 : c2 * (1 + k)));
+    if (sea && v < -0.08) { const d = Math.min(1, -v); im.data[o] = 40 - d * 20 + 215 * ice; im.data[o + 1] = 92 - d * 30 + 163 * ice; im.data[o + 2] = 140 - d * 20 + 115 * ice; im.data[o + 3] = 255; continue; }
+    im.data[o] = f(r0) + (255 - f(r0)) * ice; im.data[o + 1] = f(g0) + (255 - f(g0)) * ice; im.data[o + 2] = f(b0) + (255 - f(b0)) * ice; im.data[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); return TEX[id] = c;
+}
+function drawSphere(p, R, col, sun, ring, id) {
   let lx = sun.x - p.x, ly = sun.y - p.y; const l = Math.hypot(lx, ly) || 1; lx /= l; ly /= l;
+  if (GFX.hd && id && R > 5) {
+    const tex = planetTex(id, col), off = ((performance.now() / 1000) * 6 / Math.max(1, Math.sqrt(R))) % 1, w = R * 4;
+    sx.save(); sx.beginPath(); sx.arc(p.x, p.y, R, 0, 7); sx.clip(); sx.imageSmoothingEnabled = true;
+    for (let k = -1; k <= 1; k++) sx.drawImage(tex, p.x - R * 2 + (k - off) * w, p.y - R, w, R * 2);
+    const g = sx.createLinearGradient(p.x + lx * R, p.y + ly * R, p.x - lx * R, p.y - ly * R); // day side, terminator, night side
+    g.addColorStop(0, 'rgba(255,245,220,.25)'); g.addColorStop(0.4, 'rgba(0,0,10,0)'); g.addColorStop(0.62, 'rgba(0,0,12,.62)'); g.addColorStop(1, 'rgba(0,0,12,.96)');
+    sx.fillStyle = g; sx.fillRect(p.x - R, p.y - R, R * 2, R * 2);
+    const lm = sx.createRadialGradient(p.x, p.y, R * 0.55, p.x, p.y, R); lm.addColorStop(0, 'rgba(0,0,12,0)'); lm.addColorStop(1, 'rgba(0,0,12,.5)');
+    sx.fillStyle = lm; sx.fillRect(p.x - R, p.y - R, R * 2, R * 2); sx.restore();
+    const a = sx.createRadialGradient(p.x, p.y, R * 0.92, p.x, p.y, R * 1.22); a.addColorStop(0, 'rgba(150,200,255,0)'); a.addColorStop(0.35, 'rgba(150,200,255,.28)'); a.addColorStop(1, 'rgba(150,200,255,0)');
+    sx.save(); sx.globalCompositeOperation = 'lighter'; sx.fillStyle = a; sx.beginPath(); sx.arc(p.x + lx * R * 0.12, p.y + ly * R * 0.12, R * 1.22, 0, 7); sx.fill(); sx.restore();
+    if (ring) { sx.strokeStyle = ring; sx.lineWidth = 2; sx.beginPath(); sx.arc(p.x, p.y, R + 6, 0, 7); sx.stroke(); }
+    return;
+  }
   const g = sx.createRadialGradient(p.x + lx * R * 0.45, p.y + ly * R * 0.45, R * 0.05, p.x, p.y, R * 1.05);
   g.addColorStop(0, shade(col, 0.45)); g.addColorStop(0.45, col); g.addColorStop(0.85, shade(col, -0.65)); g.addColorStop(1, shade(col, -0.85));
   sx.fillStyle = g; sx.beginPath(); sx.arc(p.x, p.y, R, 0, 7); sx.fill();
@@ -236,7 +265,7 @@ function render(dt) {
       sx.fillStyle = g; sx.beginPath(); sx.arc(q.x, q.y, 16, 0, 7); sx.fill();
     } else {
       const p = b.p, R = Math.max(3, p.r * 1.6 * q.s), here = p.id === G.player.w && !flying;
-      drawSphere(q, R, p.color, sun, here ? '#f2d27a' : colonized(p.id) ? 'rgba(120,255,160,.7)' : view.sel === p.id ? 'rgba(255,255,255,.6)' : null);
+      drawSphere(q, R, p.color, sun, here ? '#f2d27a' : colonized(p.id) ? 'rgba(120,255,160,.7)' : view.sel === p.id ? 'rgba(255,255,255,.6)' : null, p.id);
       sx.font = `600 ${Math.round(clamp(12 + R * 0.08, 12, 22))}px Barlow Condensed, sans-serif`; sx.textAlign = 'center'; sx.textBaseline = 'top';
       sx.fillStyle = 'rgba(0,0,0,.6)'; sx.fillText(p.name, q.x + 1, q.y + R + 7); sx.fillStyle = colonized(p.id) ? '#f2e3bd' : '#b9a98a'; sx.fillText(p.name, q.x, q.y + R + 6);
       hits.push({ id: p.id, x: q.x, y: q.y, r: R + 12 });

@@ -786,6 +786,7 @@ function frame(now) {
   // a strained cave sheds dust from the roof
   if (ui.started && G.player.z < 0) { const c = G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y)); if (c && c.strain > STRAIN_MAX * 0.5 && Math.random() < dt * 8 * c.strain / STRAIN_MAX) { const i = c.tiles[(Math.random() * c.tiles.length) | 0]; parts.push({ x: i % G.planet.W + Math.random(), y: ((i / G.planet.W) | 0) + Math.random(), vx: 0, vy: .3, r: .06, life: 1, max: 1, col: 'rgba(170,150,120,A)', alpha: .8 }); } }
   if (!ui.pad) updateHover(); worldTip();
+  { const now = performance.now(); if (ui.lastFrame && !ui.system && document.visibilityState === 'visible') gfxFrame(now - ui.lastFrame); ui.lastFrame = now; }
   draw(G.time, ui);
   if (window.KARDASHEV.space) window.KARDASHEV.space.frame(dt);
   requestAnimationFrame(frame);

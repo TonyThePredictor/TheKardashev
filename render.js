@@ -183,6 +183,40 @@ function drawBeltItems(c, e, px, py, S) {
     c.drawImage(icon(it.item), x - ty / l * o * sg - s / 2, y + tx / l * o * sg - s / 2, s, s);
   }
 }
+function stopNum(e) { const P = G.layers[-e.z]; return P ? stopsOf(P).indexOf(e) + 1 : 0; }
+function drawRail(c, e, px, py, S) {
+  const cx = px + S / 2, cy = py + S / 2, P = e.icon ? null : G.layers[-e.z];
+  const arms = []; for (let d = 0; d < 4; d++) { if (e.icon ? d % 2 === 1 : P && railAt(P, e.x + DIRS[d][0], e.y + DIRS[d][1])) arms.push(d); }
+  if (!arms.length) arms.push(1, 3);
+  if (arms.length === 1) arms.push((arms[0] + 2) & 3);
+  for (const d of arms) { // sleepers
+    const [dx, dy] = DIRS[d];
+    for (const f of [0.15, 0.4]) { const x = cx + dx * S * f, y = cy + dy * S * f; c.fillStyle = '#5a4128'; c.fillRect(x - (dy ? S * 0.38 : S * 0.06), y - (dx ? S * 0.38 : S * 0.06), dy ? S * 0.76 : S * 0.12, dx ? S * 0.76 : S * 0.12); }
+  }
+  c.strokeStyle = '#9aa4ad'; c.lineWidth = Math.max(1, S * 0.07); c.lineCap = 'round';
+  for (const d of arms) { const [dx, dy] = DIRS[d]; for (const o of [-0.22, 0.22]) { c.beginPath(); c.moveTo(cx + dy * S * o, cy + dx * S * o); c.lineTo(cx + dx * S / 2 + dy * S * o, cy + dy * S / 2 + dx * S * o); c.stroke(); } }
+}
+function drawLoco(c, x, y, S, ang, icon) {
+  c.save(); c.translate(x, y); c.rotate(ang);
+  c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -S * 0.5, -S * 0.32, S * 1.0, S * 0.7, S * 0.1); c.fill();
+  c.fillStyle = '#8a2f24'; rr(c, -S * 0.48, -S * 0.34, S * 0.96, S * 0.68, S * 0.12); c.fill();
+  c.fillStyle = '#2a2724'; rr(c, -S * 0.42, -S * 0.22, S * 0.5, S * 0.44, S * 0.06); c.fill();
+  c.fillStyle = '#c9973f'; c.fillRect(S * 0.18, -S * 0.3, S * 0.08, S * 0.6);
+  c.fillStyle = '#f3e6c8'; c.beginPath(); c.arc(S * 0.4, 0, S * 0.07, 0, 7); c.fill();
+  c.restore();
+}
+function drawTrain(c, t, ox, oy, S) {
+  for (let i = t.cars - 1; i >= 0; i--) {
+    const p = carPos(t, i), x = ox + p.x * S, y = oy + p.y * S;
+    if (i === 0 || i === t.cars - 1) { drawLoco(c, x, y, S, p.ang + (i ? Math.PI : 0)); continue; }
+    c.save(); c.translate(x, y); c.rotate(p.ang);
+    c.fillStyle = '#4e565e'; rr(c, -S * 0.46, -S * 0.34, S * 0.92, S * 0.68, S * 0.08); c.fill();
+    c.fillStyle = '#2f353b'; c.fillRect(-S * 0.38, -S * 0.24, S * 0.76, S * 0.48);
+    const inv = t.invs[i - 1], n = inv ? Object.keys(inv) : [];
+    if (n.length) { const ic = icon(n[0]), s2 = S * 0.42; c.rotate(-p.ang); c.drawImage(ic, -s2 / 2, -s2 / 2, s2, s2); }
+    c.restore();
+  }
+}
 // pipes reach toward neighbours they join
 function drawPipe(c, e, px, py, S) {
   const cx = px + S / 2, cy = py + S / 2, P = e.icon ? null : G.layers[-e.z], tun = BUILD[e.type].tunnel;
@@ -287,6 +321,21 @@ function drawEntity(c, e, px, py, S, time) {
       break;
     }
     case 'pipe': drawPipe(c, e, px, py, S); break;
+    case 'rail': drawRail(c, e, px, py, S); break;
+    case 'stop': {
+      c.fillStyle = '#3b3631'; c.fillRect(cx - S * 0.08, py + S * 0.2, S * 0.16, S * 0.75);
+      c.fillStyle = '#c2473a'; rr(c, cx - S * 0.34, py + S * 0.06, S * 0.68, S * 0.36, S * 0.06); c.fill();
+      c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.26)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e.icon ? 'S' : String(stopNum(e)), cx, py + S * 0.25);
+      break;
+    }
+    case 'trainitem': drawLoco(c, cx, cy, S, -Math.PI / 2 + e.dir * Math.PI / 2, true); break;
+    case 'accu': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#6d7882', '#3b4248'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.12); c.fill();
+      const lv = e.charge ? e.charge / BUILD['battery-bank'].store : 0;
+      for (let k = 0; k < 4; k++) { const bx = px + S * 0.3 + k * S * 0.36; c.fillStyle = '#22272c'; c.fillRect(bx, py + S * 0.35, S * 0.24, h - S * 0.7); c.fillStyle = e.flow < 0 ? '#e8c22e' : '#6fcf6a'; const hh = (h - S * 0.74) * lv; c.fillRect(bx + S * 0.02, py + h - S * 0.37 - hh, S * 0.2, hh); }
+      break;
+    }
     case 'well': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = '#3b3631'; rr(c, px + S * 0.2, py + S * 0.2, w - S * 0.4, h - S * 0.4, S * 0.15); c.fill();
@@ -576,6 +625,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
   for (const e of vis) if (e.k !== 'belt') drawEntity(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
+  for (const t of trainsOn(P)) drawTrain(ctx, t, ox, oy, S);
   // buildings falling into a cave-in
   for (const f of falls) {
     const e = f.e, k = Math.min(1, f.t / 1.2), sc = 1 - k * 0.7, w = e.w * S, h = e.h * S, cx = ox + (e.x + e.w / 2) * S, cy = oy + (e.y + e.h / 2) * S + k * k * S;
@@ -620,6 +670,7 @@ function draw(time, ui) {
     }
   }
   if (deep) drawDark(P, vis, ox, oy, S, time);
+  else { const nt = (1 - sunlight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); }
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {
@@ -744,12 +795,12 @@ function drawCraft(c, P, ox, oy, S, time) {
 }
 
 let darkCv = null;
-function drawDark(P, vis, ox, oy, S, time) {
+function drawDark(P, vis, ox, oy, S, time, night = 0) {
   if (!darkCv) darkCv = document.createElement('canvas');
   if (darkCv.width !== cv.width || darkCv.height !== cv.height) { darkCv.width = cv.width; darkCv.height = cv.height; }
   const d = darkCv.getContext('2d');
   d.setTransform(DPR, 0, 0, DPR, 0, 0); d.globalCompositeOperation = 'source-over';
-  d.clearRect(0, 0, CW, CH); d.fillStyle = 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
+  d.clearRect(0, 0, CW, CH); d.fillStyle = night ? `rgba(6,10,26,${night})` : 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
   d.globalCompositeOperation = 'destination-out';
   const light = (x, y, r, a) => { const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
   const p = G.player, fl = 1 + Math.sin(time * 9) * 0.02;

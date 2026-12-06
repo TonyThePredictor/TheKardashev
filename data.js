@@ -67,6 +67,10 @@ const ITEMS = {
   'battery':         { name: 'Battery',            stack: 200 },
   'relay-board':     { name: 'Relay board',        stack: 200 },
   'solid-fuel':      { name: 'Solid fuel',         stack: 50, fuel: 12e6 },
+  'rail':            { name: 'Rail',               stack: 100, place: 'rail' },
+  'train-stop':      { name: 'Train station',      stack: 10,  place: 'train-stop' },
+  'freight-train':   { name: 'Freight train',      stack: 5,   place: 'freight-train', train: true },
+  'battery-bank':    { name: 'Battery bank',       stack: 50,  place: 'battery-bank' },
   'oil-well':        { name: 'Oil well',           stack: 20, place: 'oil-well' },
   'distiller':       { name: 'Oil distiller',      stack: 10, place: 'distiller' },
   'reactor-vat':     { name: 'Reactor vat',        stack: 10, place: 'reactor-vat' },
@@ -138,6 +142,13 @@ const BUILD = {
   // a coal-fired beam engine that drains the cave it stands in
   'newcomen-pump':   { kind: 'mpump',    w: 2, h: 2, burner: true, power: 200e3, drain: 1.5 },
   'timber-prop':     { kind: 'prop',     w: 1, h: 1 },
+  // trains: rails join their neighbours, a station names a stop, a freight train is a locomotive and two wagons
+  'rail':            { kind: 'rail',     w: 1, h: 1 },
+  'train-stop':      { kind: 'stop',     w: 1, h: 1 },
+  'freight-train':   { kind: 'trainitem', w: 1, h: 1, rot: true },
+  'cargo-wagon':     { kind: 'wagon',    w: 1, h: 1, slots: 40 },
+  // stores surplus power and gives it back when demand outruns supply (at night, mostly)
+  'battery-bank':    { kind: 'accu',     w: 2, h: 2, store: 5e6, rate: 300e3, surface: false },
   // oil: wells on oil seeps, a distiller splits crude, reactor vats do the chemistry
   'oil-well':        { kind: 'well',     w: 3, h: 3, elec: true, power: 90e3, fluid: true, surface: true },
   'distiller':       { kind: 'chem',     w: 4, h: 4, elec: true, power: 420e3, speed: 1, fluid: true, makes: 'distiller' },
@@ -214,6 +225,10 @@ const RECIPES = [
   { id: 'battery',        out: { 'battery': 1 },        in: { 'iron-plate': 1, 'copper-plate': 1 }, fin: { acid: 20 }, t: 4, by: 'vat', tech: 'sulfur-processing' },
   { id: 'lubricant',      name: 'Lubricant', out: {}, in: {}, fin: { tar: 10 }, fout: { lube: 10 }, t: 1, by: 'vat', tech: 'sulfur-processing' },
   { id: 'relay-board',    out: { 'relay-board': 1 },    in: { 'circuit': 2, 'plastic': 2, 'copper-cable': 4 }, t: 6, tech: 'advanced-electronics' },
+  { id: 'rail',           out: { 'rail': 4 },           in: { 'stone': 1, 'iron-plate': 1, 'steel-plate': 1 }, t: 0.5, tech: 'railways' },
+  { id: 'train-stop',     out: { 'train-stop': 1 },     in: { 'circuit': 5, 'iron-plate': 6, 'steel-plate': 3 }, t: 0.5, tech: 'railways' },
+  { id: 'freight-train',  out: { 'freight-train': 1 },  in: { 'engine-unit': 20, 'circuit': 10, 'steel-plate': 50, 'iron-gear': 20 }, t: 8, tech: 'railways' },
+  { id: 'battery-bank',   out: { 'battery-bank': 1 },   in: { 'battery': 5, 'iron-plate': 2 }, t: 10, tech: 'battery-banks' },
   { id: 'rocket-part',    out: {},                      in: { 'low-density-structure': 1, 'rocket-fuel': 1, 'rocket-control-unit': 1 }, t: 3, by: 'silo', tech: 'rocket-silo' },
   // furnace recipes
   { id: 'iron-plate',     out: { 'iron-plate': 1 },     in: { 'iron-ore': 1 }, t: 3.2, by: 'furnace' },
@@ -240,11 +255,13 @@ const TECHS = [
   { id: 'oil-processing',     name: 'Oil processing',     cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['industrial-revolution'], text: 'Oil wells on black seeps, the distiller, reactor vats, plastic and solid fuel.' },
   { id: 'sulfur-processing',  name: 'Sulfur processing',  cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['oil-processing'], text: 'Sulfur, acid, batteries and lubricant.' },
   { id: 'advanced-electronics', name: 'Advanced electronics', cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['oil-processing'], text: 'Relay boards: circuits on plastic.' },
+  { id: 'railways',           name: 'Railways',           cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['engines'], text: 'Rails, stations and freight trains: ore from far-off fields.' },
   { id: 'industrial-science', name: 'Chemistry packs',    cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['engines', 'sulfur-processing', 'advanced-electronics'], text: 'Chemistry packs: relay boards, engines and sulfur.' },
   { id: 'computing',          name: 'Computing',          cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 100, t: 10,
-    needs: ['industrial-science', 'advanced-smelting'], age: 'computer', text: 'Ends the Industrial Age. Opens the Computer Age.' },
+    needs: ['industrial-science', 'advanced-smelting', 'railways'], age: 'computer', text: 'Ends the Industrial Age. Opens the Computer Age.' },
   // Computer Age
   { id: 'silicon',            name: 'Silicon',            cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 75, t: 10, needs: ['computing'], text: 'Smelt quartz from the deep layers into silicon, and make processors.' },
+  { id: 'battery-banks',      name: 'Battery banks',      cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 75, t: 10, needs: ['computing'], text: 'Battery banks store surplus power for the night.' },
   { id: 'solar-energy',       name: 'Solar energy',       cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 75, t: 10, needs: ['silicon'], text: 'Solar panels: free power, no fuel.' },
   { id: 'computing-science',  name: 'Logic packs',        cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 100, t: 10, needs: ['silicon'], text: 'Logic packs: processors, engines and steel.' },
   { id: 'rocketry',           name: 'Rocketry',           cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1 }, units: 150, t: 10,
@@ -307,7 +324,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'rail', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -366,6 +383,10 @@ const DESC = {
   'oil-well': 'Place over a black oil seep. Pumps crude oil into the pipes it touches. Needs electricity.',
   'distiller': 'Splits crude oil into tar, naphtha and fuel gas. Give each output its own pipe, or it stops when one fills up.',
   'reactor-vat': 'Chemistry with fluids: plastic, sulfur, acid, batteries, solid fuel, rocket fuel, and cracking tar and naphtha into lighter fluids.',
+  'rail': 'Lay track by dragging. Rails join the rails beside them; trains take the shortest way and turn back at dead ends.',
+  'train-stop': 'Place beside a rail. Trains visit every station in turn, wait while inserters load or unload them, then move on.',
+  'freight-train': 'Two cargo wagons with a locomotive at each end, so it runs both ways. Place it on a run of at least 4 rails. Fuel it with coal or solid fuel from any station panel.',
+  'battery-bank': 'Stores 5 MJ. Charges from spare power and gives up to 300 kW back when the network runs short, such as solar at night.',
   'processor': 'Silicon, relay boards and cable. The brains of the Computer Age and of rockets.',
   'concrete': 'Bricks and a little iron ore. The rocket silo stands on 100 of it.',
   'low-density-structure': 'A light, strong frame of steel, copper and concrete. One per rocket part.',

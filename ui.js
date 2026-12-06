@@ -49,9 +49,9 @@ function updateHover() {
     ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
   } else if (ui.cursor) {
     const g = ghostPos(t);
-    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
+    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
-    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
+    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
   const B = ui.cursor && BUILD[ui.cursor];
   ui.showPower = !!(B && (ui.cursor === 'pole' || B.elec || B.kind === 'engine' || B.kind === 'lift'));
@@ -106,7 +106,7 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu'].includes(ent.k)) openEntity(ent);
   }
 }
 function primaryUp() { ui.mouse.l = false; ui.drag = null; }
@@ -325,6 +325,13 @@ function entityHTML(e) {
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
   if (e.k === 'well') { let y = 0; const P = G.layers[-e.z]; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}. Wells slow down as the seep tires, but never stop.</span><span>Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
+  if (e.k === 'stop') {
+    const P = G.layers[-e.z], ts = trainsOn(P), st = { moving: 'on the way', stopped: 'at a station, loading', blocked: 'waiting for the track to clear', nofuel: 'out of fuel', nopath: 'no track to the next station', nostop: 'no stations', wait: 'starting', go: 'leaving' };
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 8px">Station ${stopNum(e)} of ${stopsOf(P).length}. ${stopRail(P, e) ? 'Trains stop on the rail beside it.' : '<b style="color:var(--bad)">Place it right beside a rail.</b>'} Every train visits each station in turn and waits while inserters work, then moves on.</p>`;
+    h += ts.length ? ts.map(t => `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa;margin-bottom:6px">Train ${t.id}: <b style="color:var(--ink)">${st[t.state] || t.state}</b><span>Heading for station ${t.stop + 1} · fuel ${t.fuel ? t.fuel.n + ' ' + esc(name(t.fuel.item)) : 'none'} · cargo ${t.invs.map(i => stacks(i)).join(' + ')} of ${t.invs.length * BUILD['cargo-wagon'].slots} stacks</span><span><button class="btn" data-act="fuel:${t.id}">Add fuel</button> <button class="btn" data-act="pickt:${t.id}">Pick up train</button></span></div>`).join('') : '<p style="color:var(--mute);font-size:13px">No trains yet. Craft a freight train and place it on a rail.</p>';
+  }
+  if (e.k === 'accu') { const B = BUILD['battery-bank'];
+    h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Charge: <b style="color:var(--ink)">${Math.round((e.charge || 0) / B.store * 100)}%</b><span>${(e.flow || 0) > 0 ? 'Charging at ' + fmtW(e.flow) : (e.flow || 0) < 0 ? 'Giving ' + fmtW(-e.flow) : 'Idle'}</span><span>Daylight now: ${Math.round(sunlight() * 100)}%</span></div>`; }
   if (e.k === 'chem') {
     const r = e.recipe && RECIPE[e.recipe], fl = (o, sign) => Object.keys(o || {}).map(f => `<span>${sign} ${o[f]} ${esc(FLUIDS[f].name)} <span style="color:var(--mute)">(${Math.round((e.fbuf && e.fbuf[f]) || 0)} inside, ${Math.round(fluidAvail(e, f))} in pipes)</span></span>`).join('');
     h += `<div class="mach">${r ? Object.keys(r.in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${r.in[it]}`)).join('') + (Object.keys(r.out).length ? slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : '') : ''}${r && (r.fin || r.fout) ? `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">${fl(r.fin, 'In:')}${fl(r.fout, 'Out:')}</div>` : ''}</div>${prog}
@@ -403,6 +410,8 @@ function winAction(t0, ev) {
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'flush' && e && e.fnet) { flushNet(e.fnet); sfx('pick'); }
+  else if (d.act && d.act.startsWith('fuel:')) { const t = G.trains.find(q => q.id === +d.act.slice(5)); const f = t && ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (f) { const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n > 0) { invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; sfx('pick'); } } else sfx('deny'); }
+  else if (d.act && d.act.startsWith('pickt:')) { const i = G.trains.findIndex(q => q.id === +d.act.slice(6)); if (i >= 0) { const t = G.trains[i]; for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n); invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); sfx('pick'); } }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.go) { const why = travel(d.go); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }

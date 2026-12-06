@@ -311,7 +311,7 @@ function rebuildWorld(layers) {
   const nets = new Map();
   poles.forEach((p, i) => { p.net = find(i); });
   for (const P of layers) for (const e of P.ents.values()) {
-    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar') || e.k === 'lift') continue;
+    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu') || e.k === 'lift') continue;
     for (const p of poles) {
       if (p.z !== e.z) continue;
       const [ax, ay, bx, by] = poleArea(p);

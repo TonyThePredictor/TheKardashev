@@ -202,6 +202,7 @@ async function run2() {
   a2.recipe = 'blue-science'; stock(chestB, 'relay-board', 150); stock(chestB, 'sulfur', 50);
   say('Chemistry packs run: relay boards, engine units and sulfur in, packs out, into the lab. Watch the inserters.'); await warp(6, 8);
   await research('advanced-smelting', 'Time-lapse: Advanced smelting, for steel furnaces and concrete.');
+  await research('railways', 'Time-lapse: Railways. Trains will haul ore from fields too far away for belts.');
   bump(G.stats.assembled, 'blue-science', 400);
   await research('computing', 'Time-lapse: hours of chemistry packs later, Computing ends the Industrial Age.');
   await sleep(2500);

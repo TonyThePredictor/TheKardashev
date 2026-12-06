@@ -25,7 +25,11 @@ function newGame(seed) {
   G.power = { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 };
   G.goal = 0; G.time = 0; G.age = 0; G.seed = seed;
   G.changedFeat = new Set(); G._fresh = null; G.events = [];
+  resetExt();
 }
+// later-age state kept on G and saved as is
+const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [] }), sats: () => 0 };
+function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
 function invAdd(inv, item, n = 1) { inv[item] = (inv[item] || 0) + n; }
@@ -44,7 +48,7 @@ function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' &&
 function accepts(e, item) {
   const b = BUILD[e.type];
   switch (e.k) {
-    case 'chest': case 'hub': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
+    case 'chest': case 'hub': case 'wagon': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
     case 'silo': if (item === 'colony-pod') return !e.payload; return !!RECIPE['rocket-part'].in[item] && (e.inv[item] || 0) < 20;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50))) return true;
@@ -62,7 +66,7 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'assembler': case 'chem': case 'lab': case 'lift': invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': invAdd(e.inv, item); return true;
     case 'silo': if (item === 'colony-pod') e.payload = item; else invAdd(e.inv, item); return true;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
@@ -75,7 +79,7 @@ function insert(e, item) {
 // items an inserter may take out of e
 function provides(e) {
   switch (e.k) {
-    case 'chest': case 'hub': return Object.keys(e.inv);
+    case 'chest': case 'hub': case 'wagon': return Object.keys(e.inv);
     case 'lift': return Object.keys(e.recv);
     case 'furnace': case 'assembler': case 'chem': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
@@ -84,7 +88,7 @@ function provides(e) {
 }
 function takeFrom(e, item) {
   switch (e.k) {
-    case 'chest': case 'hub': return invTake(e.inv, item);
+    case 'chest': case 'hub': case 'wagon': return invTake(e.inv, item);
     case 'lift': return invTake(e.recv, item);
     case 'furnace': case 'assembler': case 'chem': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
@@ -111,6 +115,9 @@ function burn(e, joules) {
 }
 
 // ---------- tick ----------
+// daylight, 0..1: a 7-minute day with about two minutes of full dark
+const DAY = 420;
+function sunlight(t = G.time) { return Math.max(0, Math.min(1, (Math.cos(2 * Math.PI * t / DAY) + 0.6) / 0.8)); }
 function curWorld() { return G.worlds.find(w => w.id === G.player.w) || G.worlds[0]; }
 function worldOf(pid) { return G.worlds.find(w => w.id === pid); }
 function tick() {
@@ -137,10 +144,11 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); tickFluids(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickLayer(P, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
-  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out;
+  const sun = sunlight();
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   const boilers = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
     e.cap = 0;
@@ -150,6 +158,19 @@ function tickWorld(w) {
     let left = BUILD.boiler.out; e.split = [];
     for (const [net, c] of per) { const g = Math.min(c, left); left -= g; NETS.get(net).cap += g; e.split.push([net, g]); e.cap += g; }
     boilers.push(e);
+  }
+  // battery banks: soak up spare power, give it back when the network runs short
+  const accus = new Map();
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'accu') { if (e.charge === undefined) e.charge = 0; e.flow = 0; if (e.net >= 0) { if (!accus.has(e.net)) accus.set(e.net, []); accus.get(e.net).push(e); } }
+  for (const [id, list] of accus) {
+    const n = NETS.get(id), B = BUILD['battery-bank'];
+    if (n.demand <= n.cap) {
+      const room = list.reduce((s, a) => s + Math.min(B.rate, (B.store - a.charge) / TICK), 0), c = Math.min(n.cap - n.demand, room);
+      if (c > 0) { n.demand += c; for (const a of list) { const g = room ? Math.min(B.rate, (B.store - a.charge) / TICK) / room * c : 0; a.charge += g * TICK; a.flow = g; } }
+    } else {
+      const avail = list.reduce((s, a) => s + Math.min(B.rate, a.charge / TICK), 0), d = Math.min(n.demand - n.cap, avail);
+      if (d > 0) { n.cap += d; for (const a of list) { const g = avail ? Math.min(B.rate, a.charge / TICK) / avail * d : 0; a.charge = Math.max(0, a.charge - g * TICK); a.flow = -g; } }
+    }
   }
   let total = 0, cap = 0, dem = 0;
   for (const n of NETS.values()) {
@@ -429,7 +450,7 @@ function inserterEnds(e) { const [dx, dy] = DIRS[e.dir]; return { sx: e.x - dx, 
 
 function updateInserter(P, e, b, sat, want) {
   const { sx, sy, tx, ty } = inserterEnds(e);
-  const src = P.entAt(sx, sy), dst = P.entAt(tx, ty);
+  const src = wagonAt(P, sx, sy) || P.entAt(sx, sy), dst = wagonAt(P, tx, ty) || P.entAt(tx, ty);
   let f = 1;
   const active = e.phase !== 0 || e.hand;
   if (b.elec) { want(e, active ? b.power : b.power * 0.05); f = sat(e); if (!f) { e.status = 'nopower'; return; } }
@@ -443,7 +464,7 @@ function updateInserter(P, e, b, sat, want) {
     }
     for (const it of provides(src)) {
       if (dst.k === 'belt' ? beltHasRoom(dst, dropLane(dst, e.dir)) : dst.k === 'splitter' ? false : accepts(dst, it)) {
-        if (takeFrom(src, it)) { e.hand = it; e.phase = 1; e.t = 0; break; }
+        if (takeFrom(src, it)) { e.hand = it; e.phase = 1; e.t = 0; wagonBusy(src); break; }
       }
     }
     return;
@@ -454,7 +475,7 @@ function updateInserter(P, e, b, sat, want) {
   if (e.phase === 1 && e.t >= 1) {
     e.t = 1;
     if (!dst) return;
-    if (insertFacing(dst, e.hand, e.dir)) { e.hand = null; e.phase = 2; e.t = 0; } else e.status = 'blocked';
+    if (insertFacing(dst, e.hand, e.dir)) { wagonBusy(dst); e.hand = null; e.phase = 2; e.t = 0; } else e.status = 'blocked';
   } else if (e.phase === 2 && e.t >= 1) { e.t = 0; e.phase = 0; }
 }
 function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
@@ -592,7 +613,7 @@ function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
     if (!P.inb(tx, ty) || SOLID[P.tile[P.idx(tx, ty)]]) return false;
-    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'splitter' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
+    const e = P.entAt(tx, ty); if (e && e.k !== 'belt' && e.k !== 'splitter' && e.k !== 'rail' && e.k !== 'inserter' && e.k !== 'pole' && e.k !== 'stairs' && e.k !== 'prop') return false;
     if (P.feat[P.idx(tx, ty)]) return false;
   }
   return true;
@@ -739,6 +760,7 @@ function saveGame() {
     const flight = G.flight && !G.flight.arrived ? { ...G.flight, t: FLIGHT.arrive - TICK } : G.flight;
     const data = { v: 3, seed: G.seed, player: { ...G.player, mining: null }, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goalId, time: G.time, age: G.age,
       worlds, ents, flight };
+    for (const k in EXT) data[k] = G[k];
     localStorage.setItem('kardashev-save', JSON.stringify(data));
     return true;
   } catch (err) { return false; }
@@ -748,6 +770,7 @@ function loadGame() {
   if (!d || ![1, 2, 3].includes(d.v)) return false;
   newGame(d.seed);
   Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0; G.player.w = G.player.w || 'home';
+  resetExt(); for (const k in EXT) if (d[k] !== undefined) G[k] = d[k];
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];

@@ -326,7 +326,7 @@ async function volley(sl, item, caption) {
 }
 async function beyondScene() {
   const GV = K.space.gal, kNow = () => ((Math.log10(Math.max(1, G.power.smooth + sphereWatts())) - 6) / 10).toFixed(2);
-  const many_ = (k, n) => { const w = ((ITEMS[k] || {}).name || k).toLowerCase(); return `${n.toLocaleString()} ${n > 1 && !/(alloy|s|matter)$/.test(w) ? w + 's' : w}`; };
+  const many_ = (k, n) => { const w = ((ITEMS[k] || {}).name || k).toLowerCase(); return `${n.toLocaleString()} ${n > 1 && !/(alloy|s|matter|concrete)$/.test(w) ? w + 's' : w}`; };
   const bill = item => Object.entries(RECIPE[item].in).map(([k, n]) => many_(k, n)).join(', ');
   const nm = sid => megaStarName(sid);
   // ---- Beyond ----
@@ -341,7 +341,7 @@ async function beyondScene() {
   say(`First, a thinking shell: a brain the size of a star, running on the light the sphere already catches. Each thought lattice is ${bill('thought-lattice')}.`); await sleep(6500);
   await volley(homeSilos, 'thought-lattice', `${MEGA.brain.n} lattices make four nested shells. The first six go up.`);
   K.space.galaxy('home'); GV.zoom = 34; GV.cx = STAR.home.x; GV.cy = STAR.home.y; await sleep(1200);
-  await growMega('brain', 'home', 13000, k => `Time-lapse, centuries: ${megaN('brain', 'home')} of ${MEGA.brain.n} lattices around the Hearth. Research runs ${megaResearchBonus().toFixed(2).replace(/\.?0+$/, '')} times as fast.`);
+  await growMega('brain', 'home', 13000, k => `Time-lapse, centuries: ${megaN('brain', 'home')} of ${MEGA.brain.n} lattices around the Hearth, ${megaShells()} of ${MEGA.brain.shells} shells closed. Research ×${megaResearchBonus().toFixed(2).replace(/\.?0+$/, '')}.`);
   say(aiPath() === 'rsi' ? 'The shells close. The self-improving AI moves into them and grows twice as fast now, so the oversight centers matter more than ever.' : `The shells close. Research runs ${megaResearchBonus().toFixed(0)} times as fast, and the brain can compute what comes next: the orbits around a black hole.`); await sleep(7000);
   // ---- a ringworld ----
   G.tech.done['ringworlds'] = true;

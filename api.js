@@ -34,7 +34,7 @@ const fail = msg => ({ ok: false, error: msg });
 const layerOf = z => G.layers[-(z ?? G.player.z)];
 const DIRN = { north: 0, east: 1, south: 2, west: 3, n: 0, e: 1, s: 2, w: 3 };
 const dirOf = d => typeof d === 'number' ? d & 3 : DIRN[String(d || 'north').toLowerCase()] ?? 0;
-const tileName = t => ['grass', 'dry grass', 'sand', 'water', 'deep water', 'sinkhole', 'rock', 'floor'][t];
+const tileName = t => ['grass', 'dry grass', 'sand', 'water', 'deep water', 'sinkhole', 'rock', 'floor', 'empty space', 'deck'][t];
 function entInfo(e) {
   const o = { type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, dir: ['north', 'east', 'south', 'west'][e.dir], status: e.status || '' };
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
@@ -81,12 +81,12 @@ const API = {
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? '^' : '0';
         else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTWUL'[P.ore[k] - 1] : 'ikcsqotwul'[P.ore[k] - 1];
-        else row += ['.', ',', ':', '~', '~', '*', '#', '_'][t];
+        else row += ['.', ',', ':', '~', '~', '*', '#', '_', ' ', 'o'][t];
       }
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: 'Terrain: @ you, . grass, , dry grass, : sand, ~ water, * sinkhole, # rock, _ dug floor, ^ tree, 0 boulder. Letters are ore only (capital = ore inside rock): i iron, k copper, c coal, s stone, q quartz, o oil seep, t tungsten, w ice, u uranium, l lithium. Buildings: = belt or splitter, % inserter, | pole, > stairs, $ chest, + timber prop, & wall, ! tower, X rival building, - rail, / rail semaphore, [ train station, ) signal lamp, B any other building (see buildings for type, top-left x,y and size).',
+      legend: 'Terrain: @ you, . grass, o platform deck, (blank) empty space round a platform, , dry grass, : sand, ~ water, * sinkhole, # rock, _ dug floor, ^ tree, 0 boulder. Letters are ore only (capital = ore inside rock): i iron, k copper, c coal, s stone, q quartz, o oil seep, t tungsten, w ice, u uranium, l lithium. Buildings: = belt or splitter, % inserter, | pole, > stairs, $ chest, + timber prop, & wall, ! tower, X rival building, - rail, / rail semaphore, [ train station, ) signal lamp, B any other building (see buildings for type, top-left x,y and size).',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -160,7 +160,7 @@ const API = {
     if (it.fuel) o.fuelJoules = it.fuel;
     if (b) { o.building = { kind: b.kind, width: b.w || 1, height: b.h || 1, rotates: !!b.rot, onePerTile: (b.w || 1) === 1 && (b.h || 1) === 1 };
       for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
-    if (ITEMS[item].tile) o.placedOn = ITEMS[item].tile === 'deck' ? 'open cloud on a gas giant, next to an existing deck' : 'sinkholes, water or lava at the surface';
+    if (ITEMS[item].tile) o.placedOn = item === 'hull-plate' ? 'empty space next to the deck of an orbital platform' : ITEMS[item].tile === 'deck' ? 'open cloud on a gas giant, next to an existing deck' : 'sinkholes, water or lava at the surface';
     if (r) o.recipe = { needs: r.in, makes: r.out, seconds: r.t, in: r.by || 'hand or assembler', research: r.tech ? (TECH[r.tech] ? TECH[r.tech].name : r.tech) : null, unlocked: recipeUnlocked(r) };
     return o;
   },
@@ -232,6 +232,13 @@ const API = {
       howTo: 'Finish the Dyson sphere (Galactic Age). Research Star lifting, build a star-lifting forge (it runs on the sphere), make seed cores and a seed ship, put it in a rocket silo and launch it with kardashev_seed at a star in reach. When it lands, travel there with kardashev_travel (world id = star id). Dyson collectors launched from a world around another star build that star\'s sphere.' };
   },
   seed(x, y, star) { need(); const e = G.planet.entAt(x, y); const why = launchSeed(e, star); return why ? fail(why) : { ok: true, launched: 'seed-ship', to: star, arrivesInSeconds: Math.round(G.galaxy.fleets[G.galaxy.fleets.length - 1].eta - G.time) }; },
+  platforms() {
+    need();
+    return { ok: true, here: G.player.w, platforms: (G.plats || []).map(platInfo), stops: platStops().map(s => ({ id: s, name: locName(s), orbit: locOrbit(s), rocks: ROCK_MIX[s] ? { metal: ROCK_MIX[s][0], ice: ROCK_MIX[s][1], carbon: ROCK_MIX[s][2] } : null, sunlight: +platSunAt(s).toFixed(2) })),
+      howTo: 'Research Orbital platforms, craft a platform keel, load it into a rocket silo as an orbit payload and launch it to orbit: a platform unfolds over that planet. Travel there with kardashev_travel (planet = platform id). Lay hull plates (kardashev_place) on empty space touching the deck to grow it. Rock snares catch metal, ice and carbon rock; crush them in assemblers. A silo cargo route to a platform flies cargo up while the platform is over that planet. With Platform thrusters: thrusters (fuel: rocket fuel or propellant cells) fly it with kardashev_platform_fly; rocks hit the deck in flight and in the belt unless rock deflectors shoot them down; drop chutes send what is put in them to the landing pads of the colonized planet below. A route (kardashev_platform_route) flies between stops on its own.' };
+  },
+  platformFly(id, to) { need(); const p = platOf(id || G.player.w); const why = p ? platFly(p, to) : 'no such platform'; return why ? fail(why) : { ok: true, platform: platInfo(p) }; },
+  platformRoute(id, stops, run) { need(); const p = platOf(id || G.player.w); if (!p) return fail('no such platform'); const bad = (stops || []).find(s => !platStops().includes(s)); if (bad) return fail('unknown stop ' + bad); platRoute(p, stops, run); return { ok: true, platform: platInfo(p) }; },
   travel(planet) { need(); const why = travel(planet); return why ? fail(why) : { ok: true, travelling: planet, arrivesInSeconds: FLIGHT.land - (FLIGHT.up - 1.5) }; },
   blueprints() {
     need(); const P = G.planet, gs = ghostsOn(P);
@@ -318,10 +325,13 @@ const TOOLS = [
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, how to colonize the others, and the rules of the strange worlds (Ashen is a lava world, Nix an ice world, Moru a gas giant with no ground).', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
-  { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector or mining ship, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
+  { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector, mining ship or platform keel, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_galaxy', description: 'The galaxy map: nearby stars, which are settled, in reach of a seed ship, their spheres and civilizations, and seed ships in flight.', inputSchema: { type: 'object', properties: {} }, run: () => API.galaxy() },
   { name: 'kardashev_seed', description: 'Launch the seed ship in the silo at x,y (any tile of it) at a star id (see kardashev_galaxy). It flies for decades and lands a starter factory there.', inputSchema: { type: 'object', properties: { ...xy, star: { type: 'string' } }, required: ['x', 'y', 'star'] }, run: a => API.seed(a.x, a.y, a.star) },
-  { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface), or take the courier to a settled star system (use the star id).', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: [...PLANETS.map(p => p.id), ...STARS.filter(s => !s.home).map(s => s.id)] } }, required: ['planet'] }, run: a => API.travel(a.planet) },
+  { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface), or take the courier to a settled star system (use the star id).', inputSchema: { type: 'object', properties: { planet: { type: 'string', description: 'planet id, star id, or platform id (plat-1, plat-2...)' } }, required: ['planet'] }, run: a => API.travel(a.planet) },
+  { name: 'kardashev_platforms', description: 'Orbital platforms: where each is, deck size, mass, thrusters, fuel, snares, deflectors, chutes and route; the places a platform can fly to with their rock mix and sunlight; and how platforms work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.platforms() },
+  { name: 'kardashev_platform_fly', description: 'Fly an orbital platform (default: the one the engineer is on) to a planet of the home system or "belt" (the asteroid belt). Needs Platform thrusters research and a fuelled thruster on its deck.', inputSchema: { type: 'object', properties: { platform: { type: 'string' }, to: { type: 'string', enum: [...PLANETS.map(p => p.id), 'belt'] } }, required: ['to'] }, run: a => API.platformFly(a.platform, a.to) },
+  { name: 'kardashev_platform_route', description: 'Give an orbital platform a route: stops in order (planet ids or "belt"). With run true it waits 20 s at each stop (and lets its drop chutes empty), then flies on, round and round.', inputSchema: { type: 'object', properties: { platform: { type: 'string' }, stops: { type: 'array', items: { type: 'string' } }, run: { type: 'boolean' } }, required: ['stops'] }, run: a => API.platformRoute(a.platform, a.stops, a.run) },
   { name: 'kardashev_blueprints', description: 'List saved blueprints and how many planned buildings on this layer are waiting for drones or parts.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.blueprints() },
   { name: 'kardashev_blueprint_capture', description: 'Save every building fully inside the box x0,y0 to x1,y1 (tile corners, inclusive) as a blueprint, with directions, recipes and requests. Needs Builder swarms research.', inputSchema: { type: 'object', properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, name: { type: 'string' } }, required: ['x0', 'y0', 'x1', 'y1'] }, run: a => API.blueprintCapture(a.x0, a.y0, a.x1, a.y1, a.name) },
   { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings that drones build from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },

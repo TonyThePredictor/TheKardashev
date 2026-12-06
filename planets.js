@@ -169,6 +169,7 @@ function placeRule(type) { // a line for the tooltip when a placement fails
 }
 // tiles items: landfill on sinkholes and water (or lava), sky decks on the clouds of a gas giant
 function tileItemCheck(P, item, x, y) {
+  if (item === 'hull-plate' || P.plat) return item === 'hull-plate' ? tileWhy(P, item, x, y) : 'only hull plates go round a platform deck'; // orbital platforms (platform.js)
   const k = P.inb(x, y) ? P.tile[P.idx(x, y)] : -1;
   if (ITEMS[item].tile === 'deck') {
     if (!isGasW(P) || P.z !== 0) return 'sky decks are for gas giants: there is ground here';
@@ -180,6 +181,7 @@ function tileItemCheck(P, item, x, y) {
   return P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) ? '' : 'landfill goes on sinkholes or water at the surface';
 }
 function tileItemApply(P, item, x, y) {
+  if (item === 'hull-plate') return tileLay(P, item, x, y);
   const k = P.idx(x, y);
   P.tile[k] = ITEMS[item].tile === 'deck' ? T_FLOOR : isLavaW(P) ? T_DRY : T_GRASS;
   if (P.sag) P.sag[k] = 0;

@@ -417,6 +417,49 @@ RECIPES.push(
   { id: 'reclaimer',      out: { 'reclaimer': 1 },       in: { 'steel-plate': 20, 'engine-unit': 4, 'circuit': 10, 'stone-brick': 20 }, t: 5, tech: 'land-reclamation' },
   { id: 'fusion-reactor', out: { 'fusion-reactor': 1 },   in: { 'processor': 300, 'steel-plate': 500, 'battery': 100, 'low-density-structure': 50 }, t: 60, tech: 'cold-fusion' },
 );
+// Orbital platforms: factories that float in orbit and fly between planets (platform.js)
+Object.assign(ITEMS, {
+  'platform-keel':   { name: 'Platform keel',      stack: 1,   payload: 'orbit' },
+  'hull-plate':      { name: 'Hull plate',         stack: 100, tile: true },
+  'metal-rock':      { name: 'Metal rock',         stack: 20 },
+  'ice-rock':        { name: 'Ice rock',           stack: 20 },
+  'carbon-rock':     { name: 'Carbon rock',        stack: 20 },
+  'propellant-cell': { name: 'Propellant cell',    stack: 50, fuel: 40e6 },
+  'rock-snare':      { name: 'Rock snare',         stack: 10, place: 'rock-snare' },
+  'thruster':        { name: 'Thruster',           stack: 10, place: 'thruster' },
+  'deflector':       { name: 'Rock deflector',     stack: 10, place: 'deflector' },
+  'drop-chute':      { name: 'Drop chute',         stack: 10, place: 'drop-chute' },
+  'platform-helm':   { name: 'Platform helm',      stack: 1,  place: 'platform-helm' },
+});
+Object.assign(BUILD, {
+  // the heart of a platform: bridge, storage, a small reactor and a power pole in one (a colony hub that flies)
+  'platform-helm':   { kind: 'hub',      w: 4, h: 4, slots: 48, out: 400e3, surface: true },
+  // nets drifting rock as it passes: more in transit and in the asteroid belt
+  'rock-snare':      { kind: 'snare',    w: 3, h: 3, elec: true, power: 300e3, slots: 8, surface: true },
+  // pushes the platform; burns rocket fuel or propellant cells while it flies
+  'thruster':        { kind: 'thruster', w: 3, h: 4, burner: true, power: 3e6, surface: true },
+  // shoots down rocks headed for the deck within 11 tiles
+  'deflector':       { kind: 'deflector', w: 2, h: 2, elec: true, power: 300e3, range: 11, surface: true },
+  // drops what is put in it to the landing pads of the planet below
+  'drop-chute':      { kind: 'chute',    w: 2, h: 2, slots: 20, surface: true },
+});
+RECIPES.push(
+  { id: 'platform-keel',  out: { 'platform-keel': 1 },  in: { 'low-density-structure': 40, 'processor': 40, 'solar-panel': 10, 'engine-unit': 20, 'steel-plate': 100 }, t: 30, tech: 'orbital-platforms' },
+  { id: 'hull-plate',     out: { 'hull-plate': 2 },     in: { 'steel-plate': 2, 'iron-plate': 2 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'rock-snare',     out: { 'rock-snare': 1 },     in: { 'steel-plate': 20, 'iron-gear': 20, 'processor': 5, 'circuit': 10 }, t: 5, tech: 'orbital-platforms' },
+  { id: 'crush-metal',    name: 'Crush metal rock for iron', out: { 'iron-ore': 8 }, in: { 'metal-rock': 1 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'crush-copper',   name: 'Crush metal rock for copper', out: { 'copper-ore': 6 }, in: { 'metal-rock': 1 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'crush-carbon',   name: 'Crush carbon rock for coal', out: { 'coal': 8 }, in: { 'carbon-rock': 1 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'crush-rubble',   name: 'Crush carbon rock for stone', out: { 'stone': 8 }, in: { 'carbon-rock': 1 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'melt-ice-rock',  name: 'Melt ice rock', out: { 'ice': 8 }, in: { 'ice-rock': 1 }, t: 2, tech: 'orbital-platforms' },
+  { id: 'thruster',       out: { 'thruster': 1 },       in: { 'steel-plate': 30, 'engine-unit': 10, 'processor': 10, 'pipe': 20 }, t: 10, tech: 'platform-thrusters' },
+  { id: 'propellant-cell', out: { 'propellant-cell': 1 }, in: { 'ice': 6 }, t: 3, tech: 'platform-thrusters' },
+  { id: 'deflector',      out: { 'deflector': 1 },      in: { 'steel-plate': 20, 'processor': 20, 'battery': 10 }, t: 10, tech: 'platform-thrusters' },
+  { id: 'drop-chute',     out: { 'drop-chute': 1 },     in: { 'steel-plate': 20, 'low-density-structure': 5, 'processor': 5 }, t: 5, tech: 'platform-thrusters' },
+  // only in orbit: no gravity, no air
+  { id: 'orbit-pack-zg',  name: 'Orbit pack (made in orbit)', out: { 'orbit-pack': 10 }, in: { 'processor': 1, 'metal-rock': 1 }, t: 8, space: true, tech: 'zero-g-works' },
+  { id: 'frame-alloy-zg', name: 'Frame alloy from metal rock', out: { 'frame-alloy': 2 }, in: { 'metal-rock': 1 }, t: 6.4, by: 'furnace', tech: 'zero-g-works' },
+);
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 
 // Research. cost = packs per unit, units = how many units, t = seconds per unit (per lab).
@@ -507,6 +550,11 @@ TECHS.push(
   { id: 'seed-ships',           name: 'Seed ships',           cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 3000, t: 10, needs: ['star-lifting'], text: `Seed ships: a rocket payload that crosses up to ${12} light-years to another star (ten years a light-year) and lands a starter factory there. Couriers carry you between settled stars.` },
   { id: 'planet-breaking',      name: 'Planet breaking',      cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1000, t: 10, needs: ['dyson-swarm'], launches: 1024, shortcut: true, text: 'A planet breaker takes a colonized world apart for the sphere. There is no undo. Breaking fast throws up debris storms that raise climate damage on every world.' },
   { id: 'shielded-breaking',    name: 'Shielded breaking',    cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1200, t: 10, needs: ['planet-breaking'], clean: true, text: 'Clean path: a planet breaker can work inside a debris shield. Half the speed, and no debris storms. Switch it per planet in the climate panel.' },
+);
+TECHS.push(
+  { id: 'orbital-platforms',    name: 'Orbital platforms',    cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 400, t: 10, needs: ['orbital-yard'], launches: 16, text: 'A platform keel: a rocket payload that unfolds into a factory in orbit. Lay hull plates to grow the deck, catch drifting rock with rock snares and crush it for ore. Cargo rockets can fly to a platform above their planet.' },
+  { id: 'platform-thrusters',   name: 'Platform thrusters',   cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 600, t: 10, needs: ['orbital-platforms', 'interplanetary-trade'], launches: 64, text: 'Thrusters fly a platform between planets and out to the asteroid belt. Rocks hit the deck on the way: rock deflectors shoot them down. Drop chutes send cargo down to the planet below, no rocket needed.' },
+  { id: 'zero-g-works',         name: 'Zero-g works',         cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 800, t: 10, needs: ['platform-thrusters', 'asteroid-mining'], launches: 256, text: 'Work that only weightlessness allows: orbit packs made on a platform, and frame alloy smelted straight from metal rock.' },
 );
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
 const PLAYER_SLOTS = 60; // stacks the player can carry
@@ -727,4 +775,17 @@ Object.assign(DESC, {
   'water-wheel': 'Set it facing open water. 100 kW of clean power, no fuel. Connect it with a power pole.',
   'tree-nursery': 'Plants a sapling on open ground within 8 tiles every few seconds. Needs nothing. Forests soak up climate damage.',
   'reclaimer': 'Heals barren strip-mined ground within 10 tiles, one tile at a time, and plants trees on it. 1 MW.',
+});
+Object.assign(DESC, {
+  'platform-keel': 'A rocket payload. Launched to orbit, it unfolds into an orbital platform above the planet: a small deck, a helm, solar panels and a rock snare.',
+  'hull-plate': 'Lay it on empty space next to a platform deck to grow the deck by one tile. Every tile adds mass, so a bigger platform flies slower.',
+  'metal-rock': 'Rock caught by a rock snare. Crush it for iron or copper ore in an assembler, or smelt it into frame alloy (Zero-g works).',
+  'ice-rock': 'Frozen rock caught by a rock snare, common near Nix. Melt it into ice in an assembler.',
+  'carbon-rock': 'Dark rock caught by a rock snare, common near Ashen. Crush it for coal or stone.',
+  'propellant-cell': 'Thruster fuel split from ice (40 MJ). A platform near Nix can refuel itself.',
+  'rock-snare': 'Platform only. Nets drifting rock: one every 12 s in orbit, every 6 s in flight and every 4 s in the asteroid belt. Which rock depends on where the platform is. 300 kW.',
+  'thruster': 'Platform only. Pushes the platform between planets while it has fuel: rocket fuel or propellant cells, burning 3 MW each. More thrusters, more speed; more deck and buildings, more mass.',
+  'deflector': 'Platform only. Shoots rocks headed for the deck within 11 tiles. 300 kW. Without them, rocks smash buildings and punch holes in the deck.',
+  'drop-chute': 'Platform only. While the platform is parked over a colonized planet, whatever is put in falls to that planet\'s landing pads every 10 seconds.',
+  'platform-helm': 'The bridge of an orbital platform: storage, 400 kW of power and a power pole in one. Open it to fly the platform or set a route.',
 });

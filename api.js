@@ -132,20 +132,20 @@ const API = {
   canPlace(item, x, y, dir) {
     const P = G.planet, d = dirOf(dir);
     if (!ITEMS[item]) return 'unknown item';
-    if (ITEMS[item].tile) { const k = P.inb(x, y) ? P.tile[P.idx(x, y)] : -1; return P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) ? '' : 'landfill goes on sinkholes or water at the surface'; }
+    if (ITEMS[item].tile) return tileItemCheck(P, item, x, y);
     if (!BUILD[item]) return 'not placeable';
     if (!(G.inv[item] > 0)) return 'none in inventory: craft it first';
     if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return 'out of reach';
     if (ITEMS[item].train) return !railAt(P, x, y) ? 'trains go on a rail' : trainOnTile(P, x, y) ? 'a train is already there' : '';
     const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
     if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) return 'the engineer is standing there';
-    return P.canPlace(item, x, y, d) ? '' : 'blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)';
+    return P.canPlace(item, x, y, d) ? '' : 'blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)' + (placeRule(item) ? '. ' + placeRule(item) : '') + (traitOf(P.id) ? ` ${PLANET[P.id].name} is a ${TRAIT[P.id].name.toLowerCase()}: see kardashev_planets.` : '');
   },
   // x, y = top-left tile of the building
   place(item, x, y, dir = 'north') {
     need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
     const P = G.planet, d = dirOf(dir);
-    if (ITEMS[item].tile) { const k = P.idx(x, y); P.tile[k] = T_GRASS; P.changed.add(k); if (P.col) setTileCol(P, k); P.dirty = true; invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
+    if (ITEMS[item].tile) { tileItemApply(P, item, x, y); invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
     if (ITEMS[item].train) { const t = placeTrain(P, x, y, d); if (!t) return fail('a train needs at least 4 tiles of connected rail'); invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id }; }
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
@@ -159,7 +159,7 @@ const API = {
     if (it.fuel) o.fuelJoules = it.fuel;
     if (b) { o.building = { kind: b.kind, width: b.w || 1, height: b.h || 1, rotates: !!b.rot, onePerTile: (b.w || 1) === 1 && (b.h || 1) === 1 };
       for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
-    if (ITEMS[item].tile) o.placedOn = 'sinkholes or water at the surface';
+    if (ITEMS[item].tile) o.placedOn = ITEMS[item].tile === 'deck' ? 'open cloud on a gas giant, next to an existing deck' : 'sinkholes, water or lava at the surface';
     if (r) o.recipe = { needs: r.in, makes: r.out, seconds: r.t, in: r.by || 'hand or assembler', research: r.tech ? (TECH[r.tech] ? TECH[r.tech].name : r.tech) : null, unlocked: recipeUnlocked(r) };
     return o;
   },
@@ -211,7 +211,7 @@ const API = {
   research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
   planets() {
     return { ok: true, here: G.player.w, launches: launches(), partsPerRocket: partsNeeded(), dysonSphere: Math.round(sphereDone() * 1000) / 10 + '%',
-      planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id) })),
+      planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id), character: traitSummary(p.id) })),
       howToColonize: `Research Rocket silo, build a silo and feed it low density structures, rocket fuel and rocket control units (${partsNeeded()} parts a rocket). Launch survey satellites to orbit first: each brings 1,000 orbit packs. After 4 launches research Colonization, put a colony pod in the silo and launch at a planet.`,
       laterSteps: LAUNCH_STEPS.map(s => `${s.n} launches: ${s.name} (${s.text})`) };
   },
@@ -309,7 +309,7 @@ const TOOLS = [
   { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest or lift within reach, into the inventory.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.take(a.x, a.y) },
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
-  { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, and how to colonize the others.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
+  { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, how to colonize the others, and the rules of the strange worlds (Ashen is a lava world, Nix an ice world, Moru a gas giant with no ground).', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
   { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector or mining ship, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_galaxy', description: 'The galaxy map: nearby stars, which are settled, in reach of a seed ship, their spheres and civilizations, and seed ships in flight.', inputSchema: { type: 'object', properties: {} }, run: () => API.galaxy() },
   { name: 'kardashev_seed', description: 'Launch the seed ship in the silo at x,y (any tile of it) at a star id (see kardashev_galaxy). It flies for decades and lands a starter factory there.', inputSchema: { type: 'object', properties: { ...xy, star: { type: 'string' } }, required: ['x', 'y', 'star'] }, run: a => API.seed(a.x, a.y, a.star) },

@@ -297,7 +297,7 @@ function tickRivalPeople() {
 }
 
 // ---- the window for one building ----
-function peopleEntHTML(e, esc) {
+function peopleEntHTML(e, esc, img) {
   const w = G.worlds.find(q => q.id === G.player.w);
   if (e.k === 'farm') {
     const y = w ? farmYield(w, e) : 1, b = BUILD[e.type];
@@ -305,7 +305,7 @@ function peopleEntHTML(e, esc) {
   }
   if (e.k === 'market') {
     const n = [...(G.layers[-e.z] || G.planet).ents.values()].filter(h => h.k === 'house' && pplDist(h, e.x + e.w / 2, e.y + e.h / 2) <= BUILD[e.type].reach).length;
-    return `<p style="color:#d4c6aa;font-size:14px;margin:0">Feeds ${n} home${n === 1 ? '' : 's'} within ${BUILD[e.type].reach} tiles. Bread, grain and meal packs go in by inserter or by hand.</p><div class="grid" style="margin-top:6px">${Object.keys(e.inv || {}).map(it => `<div class="slot" data-take="inv:${it}" data-tip="item:${it}">${img(it)}<span class="n">${e.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty</span>'}</div>${pplFeedButtons(e)}`;
+    return `<p style="color:#d4c6aa;font-size:14px;margin:0">Feeds ${n} home${n === 1 ? '' : 's'} within ${BUILD[e.type].reach} tiles. Bread, grain and meal packs go in by inserter or by hand.</p><div class="grid" style="margin-top:6px">${Object.keys(e.inv || {}).map(it => `<div class="slot" data-take="inv:${it}" data-tip="item:${it}">${img(it)}<span class="n">${e.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty</span>'}</div>`;
   }
   if (e.k === 'amenity') return `<p style="color:#d4c6aa;font-size:14px;margin:0">+${BUILD[e.type].cheer} morale for every home within ${BUILD[e.type].reach} tiles${BUILD[e.type].elec && !e.powered ? '. <b style="color:var(--bad)">Needs power.</b>' : '.'}</p>`;
   if (!isHome(e)) return '';
@@ -314,8 +314,9 @@ function peopleEntHTML(e, esc) {
     <div class="bar" style="max-width:360px;height:8px"><i style="width:${mor}%"></i></div>
     <p style="font-size:13px;margin:6px 0 0">${(e.why || []).map(([k, v]) => `<span style="white-space:nowrap;color:${v < 0 ? 'var(--bad)' : '#9fd88a'}">${esc(k)} ${v > 0 ? '+' : ''}${v}</span>`).join(' · ')}</p>
     <p style="font-size:13px;margin:4px 0 0;color:#d4c6aa">${pop < 1 ? 'Empty. ' : ''}Workers ${boost >= 0 ? 'add' : 'take'} ${Math.abs(Math.round(boost * 100))}% ${boost >= 0 ? 'to the speed of' : 'from'} machines within ${homeReach(e)} tiles${e.jobs ? ` (${e.jobs.length >= 6 ? '6 or more' : e.jobs.length} in reach)` : ''}.${mor < 25 ? ' <b style="color:var(--bad)">On strike.</b>' : ''}</p>`;
-  if (e.type !== 'rival-hall' && e.k !== 'hub') h += `<h4 style="margin:8px 0 4px">Pantry ${Math.round(foodPoints(e.inv) / Math.max(0.1, (e.pop || 0) / PEOPLE.eatEvery) / 60) || 0} min</h4><div class="grid">${Object.keys(e.inv || {}).filter(k => e.inv[k] > 0).map(it => `<div class="slot" data-tip="item:${it}">${img(it)}<span class="n">${e.inv[it]}</span></div>`).join('') || `<span style="color:var(--mute)">${e.hungry ? '<b style="color:var(--bad)">No food.</b> ' : ''}Feed it with an inserter, or put a market hall within 12 tiles.</span>`}</div>${pplFeedButtons(e)}`;
+  if (e.type !== 'rival-hall' && e.k !== 'hub') h += `<h4 style="margin:8px 0 4px">Pantry ${Math.round(foodPoints(e.inv) / Math.max(0.1, (e.pop || 0) / PEOPLE.eatEvery) / 60) || 0} min</h4><div class="grid">${Object.keys(e.inv || {}).filter(k => e.inv[k] > 0).map(it => `<div class="slot" data-tip="item:${it}">${img(it)}<span class="n">${e.inv[it]}</span></div>`).join('') || `<span style="color:var(--mute)">${e.hungry ? '<b style="color:var(--bad)">No food.</b> ' : ''}Feed it with an inserter, or put a market hall within 12 tiles.</span>`}</div>`;
   if (e.k === 'hub') h += `<p style="font-size:13px;margin:4px 0 0;color:var(--mute)">The colonists live in the hub and eat food stored in it.</p>`;
+  h += `<button class="btn" data-act="people" style="margin-top:8px">People on every planet (P)</button>`;
   if (e.type === 'rival-hall') h += `<p style="font-size:13px;margin:4px 0 0;color:var(--mute)">They feed themselves from their own fields.</p>`;
   return h;
 }

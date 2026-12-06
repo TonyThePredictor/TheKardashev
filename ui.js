@@ -236,6 +236,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
   else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else if (ui.wireA) ui.wireA = null; else setCursor(null); }
   else if (k === 'b') toggleWin('bp');
+  else if (k === 'p') toggleWin('people');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
@@ -374,8 +375,8 @@ function renderWin(force) {
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · wheel zoom.</p>`;
+    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
+      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · P people · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e);
@@ -536,7 +537,7 @@ function entityHTML(e) {
     h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'} Press R over it to turn it toward another rail.</p>`; }
   if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += logicHTML(e);
   if (e.k === 'wheel') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.net >= 0 ? `Turning: ${fmtW(BUILD[e.type].out)} of clean power, for ever.` : 'Not connected: put a power pole within reach.'} No fuel, no smoke.</p>`;
-  h += peopleEntHTML(e, esc);
+  h += peopleEntHTML(e, esc, img);
   if (e.k === 'nursery') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'woodsfull' ? 'Every open tile within 8 tiles holds a tree. Move it to bare ground.' : 'Plants a sapling within 8 tiles every few seconds.'} Forest on ${esc(PLANET[G.player.w].name)}: ${Math.round(forestShare(curWorld()) * 100)}% of what it was. Climate damage ${Math.round(climateOf(curWorld()))}%.</p><button class="btn" data-act="climate" style="margin-top:8px">Climate and shortcuts</button>`;
   if (e.k === 'reclaimer') { const sc = ecoState().scar[G.player.w]; h += `<p style="font-size:13px;margin:4px 0 0">Barren ground on ${esc(PLANET[G.player.w].name)}: ${sc ? Object.keys(sc).length : 0} tiles. Heals one within 10 tiles every ${ECO.reclaimEvery} s and plants trees on it.</p>`; }
   if (e.k === 'breaker' && G.tech.done['shielded-breaking']) h += `<button class="btn" data-act="climate" style="margin-top:8px">${shortcutOn('planet-breaking', curWorld()) ? 'Breaking fast: debris storms. Change in the climate panel' : 'Shielded: half speed, no debris. Change in the climate panel'}</button>`;

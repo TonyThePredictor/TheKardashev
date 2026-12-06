@@ -242,7 +242,10 @@ window.addEventListener('keydown', e => {
   else if (k === 'r') rotateAction(e.shiftKey);
   else if (k === 'q') handAction(); else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
 });
-window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; if (e.key === 'Alt') ui.alt = false; });
+// hold Alt to see the name of every ore patch in view
+window.addEventListener('keydown', e => { if (e.key === 'Alt') { ui.alt = true; e.preventDefault(); } });
+window.addEventListener('blur', () => { ui.alt = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
 
 function setCursor(it) { if (it) ui.bp = null; if (it !== ui.cursor) ui.wireA = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
@@ -696,6 +699,23 @@ function worldTip() {
 
 // ---------- HUD ----------
 const stormLost = {};
+// the guided first hour: steps with counters and how to do the current one on this device
+let guideKey = '';
+function renderGuide(g) {
+  const gd = g && guideFor(g), tr = $('tr');
+  tr.classList.toggle('guided', !!gd);
+  $('ghint').hidden = !!gd;
+  if (!gd) { if (guideKey) { $('gsteps').innerHTML = ''; $('ghow').hidden = true; guideKey = ''; } return; }
+  const cur = guideStep(g), mode = inputMode(ui.pad);
+  const rows = gd.steps.map((s, i) => { const n = Math.min(s.of, Math.floor(s.n(G))), done = n >= s.of;
+    return `<div class="gstep${done ? ' done' : i === cur.i ? ' cur' : ''}"><i></i>${img(s.it, 22)}<span>${esc(s.text)}</span><b>${s.of > 1 ? n + ' / ' + s.of : done ? '✓' : ''}</b></div>`; }).join('');
+  const s = cur.s, how = s.how && HOW[s.how] ? HOW[s.how][mode] : '';
+  const key = rows + how + s.where + mode;
+  if (key === guideKey) return; guideKey = key;
+  $('gsteps').innerHTML = rows + `<div class="why">${esc(gd.why)}</div>`;
+  $('ghow').hidden = false;
+  $('ghow').innerHTML = (how ? `<span class="kbd">${esc(how)}</span>` : '') + `<span>${esc(s.where)}</span>`;
+}
 function renderHUD() {
   // on phones the milestone card sits under the age card
   if (matchMedia('(max-width:700px),(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
@@ -731,10 +751,11 @@ function renderHUD() {
   if (g) {
     const [c, t] = g.check(G);
     $('gnum').textContent = `Milestone ${G.goal + 1} of ${GOALS.length}`; $('gname').textContent = g.name; $('ghint').textContent = g.hint;
+    renderGuide(g);
     $('gbar').style.width = Math.min(100, c / t * 100) + '%';
     const rk = Object.keys(g.reward);
     $('grew').innerHTML = (g.fmt === 'power' ? `${fmtW(c)} of ${fmtW(t)}` : `${Math.floor(c)} of ${t}`) + (rk.length ? ' · reward ' + rk.map(it => img(it, 22) + '×' + g.reward[it]).join(' ') : '');
-  } else { $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Two worlds are yours'; $('ghint').textContent = 'Build up your colony, or launch more pods. The Solar System Age is the next build of this prototype.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
+  } else { renderGuide(null); $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Two worlds are yours'; $('ghint').textContent = 'Build up your colony, or launch more pods. The Solar System Age is the next build of this prototype.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
   const tc = G.tech.cur && TECH[G.tech.cur];
   $('rname').textContent = tc ? tc.name : (TECHS.some(techAvailable) ? 'None selected' : 'All done');
   $('rbar').style.width = tc ? ((G.tech.prog[tc.id] || 0) / tc.units * 100) + '%' : '0';
@@ -905,6 +926,10 @@ function frame(now) {
   if (!ui.pad) updateHover(); worldTip();
   { const now = performance.now(); if (ui.lastFrame && !ui.system && document.visibilityState === 'visible') gfxFrame(now - ui.lastFrame); ui.lastFrame = now; }
   draw(G.time, ui);
+  if (ui.started && !ui.demo) {
+    if (!ui.guideRects || now - ui.guideRects.t > 500) { const rs = ['tl', 'tr', 'hotbar', 'menu', 'joy', 'tbtns'].map(id => $(id).getBoundingClientRect()).filter(r => r.width), tr = $('tr').getBoundingClientRect(), hb = $('hotbar').getBoundingClientRect(); ui.guideRects = { t: now, avoid: rs, top: Math.max(100, (tr.width ? tr.bottom : 0) + 34), bottom: Math.max(120, CH - (hb.width ? hb.top : CH) + 40) }; }
+    drawGuide(GOALS[G.goal], { pad: ui.pad, alt: !!ui.alt, avoid: ui.guideRects.avoid, top: ui.guideRects.top, bottom: ui.guideRects.bottom });
+  }
   if (window.KARDASHEV.space) window.KARDASHEV.space.frame(dt);
   requestAnimationFrame(frame);
 }

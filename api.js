@@ -336,6 +336,44 @@ const TOOLS = [
   { name: 'kardashev_shortcut', description: 'Switch a researched shortcut tech on or off on a planet (default: where the engineer is). Off is slower and cleaner. Planet breaking can only be shielded after Shielded breaking.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: SHORTCUTS.map(s => s.id) }, on: { type: 'boolean' }, planet: { type: 'string' } }, required: ['tech', 'on'] }, run: a => API.shortcut(a.tech, a.on, a.planet) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
+// Several actions in one call: cheaper for an agent (one round trip, one reply to
+// read) and the same game. Steps run in order and stop at the first failure.
+// Each step is still one action, for any budget a benchmark keeps.
+const BATCH_MAX = 20;
+const compact = (r, full) => {
+  if (!r || typeof r !== 'object') return r;
+  const o = { ...r }; delete o.entity;
+  if (full) return o;
+  const j = JSON.stringify(o);
+  return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), note: 'result shortened in a batch: read it with its own call' };
+};
+async function runBatch(steps, signal, one) {
+  if (!Array.isArray(steps) || !steps.length) return fail('steps: give a list of {tool, input}');
+  if (steps.length > BATCH_MAX) return fail('at most ' + BATCH_MAX + ' steps in one batch');
+  const results = [];
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i] || {}, name = String(st.tool || '');
+    const tool = name.startsWith('kardashev_') ? name : 'kardashev_' + name;
+    let r;
+    if (tool === 'kardashev_batch') r = fail('a batch cannot hold another batch');
+    else if (signal && signal.aborted) r = fail('cancelled');
+    else {
+      try { r = await one(tool, st.input || {}, signal); } catch (e) { r = fail(String(e && e.message || e)); }
+    }
+    const last = i === steps.length - 1 || !r || r.ok === false;
+    results.push({ step: i + 1, tool, ...compact(r, last) });
+    if (!r || r.ok === false) return { ok: false, ran: i + 1, of: steps.length, stoppedAt: i + 1, results };
+  }
+  return { ok: true, ran: steps.length, of: steps.length, results };
+}
+const runOne = (tool, input, signal) => {
+  const t = TOOLS.find(t => t.name === tool);
+  return t ? t.run(input, signal) : fail('unknown tool ' + tool);
+};
+TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' actions in order in one call, e.g. walk, mine, place, insert. Each step is {tool, input} with any other tool name and its input. Stops at the first step that fails and returns a short result per step (the last step, or the failed one, in full). Each step counts as one action.',
+  inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
+  run: (a, s) => runBatch(a.steps, s, runOne) });
+K.runBatch = runBatch;
 async function registerWebMCP() {
   const mc = document.modelContext || navigator.modelContext;
   if (!mc || !mc.registerTool) return false;

@@ -33,7 +33,7 @@ const INIT = `(() => {
 
 export const WAIT_TOOL = {
   name: 'kardashev_wait',
-  description: 'Let the factory run for a number of game seconds without acting (1 to 300). Game time only passes while you act or wait, so waiting is how machines, research and smelting get work done.',
+  description: 'Let the factory run for a number of game seconds without acting (1 to 300). Game time only passes while you act or wait, so waiting is how machines, research and smelting get work done. It can also be a step of kardashev_batch.',
   inputSchema: { type: 'object', properties: { seconds: { type: 'integer', minimum: 1, maximum: 300 } }, required: ['seconds'] },
 };
 

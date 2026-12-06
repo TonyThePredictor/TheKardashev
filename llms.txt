@@ -7,9 +7,10 @@
 This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `document.modelContext`) and these tools appear:
 
 - `kardashev_state`: position, depth, inventory, milestone, research, power, cave water and strain. Call first.
-- `kardashev_look`: text map around the engineer, with legend and buildings in view.
+- `kardashev_look`: text map around the engineer, with legend and buildings in view. Letters are ore only; buildings and terrain use symbols.
 - `kardashev_inspect`: one tile in detail.
-- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction.
+- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction. `walk` finds a route around obstacles; `place_line` lays a straight row of belts, pipes, rails, roads or walls in one call. Everything you touch must be within 14 tiles.
+- `kardashev_item_info`: size, rotation, placement rules, recipe and unlocking research of any item or building (the in-game tooltip).
 - `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
 - `kardashev_galaxy`, `kardashev_seed`: the galaxy map (stars, reach, spheres, civilizations, seed ships in flight) and launching a seed ship from a silo at a star. Travel to a settled star with `kardashev_travel` using its star id.
 - `kardashev_rivals`, `kardashev_diplomacy`: see each planet's rival civilization (relations, strength, war score) and act on it: pact, alliance, union, war, peace, attack, assimilate, raze.
@@ -17,6 +18,10 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 - `kardashev_planets`, `kardashev_launch`, `kardashev_travel`: see the planets, launch counts, parts per rocket and Dyson progress; launch from a silo (`planet` = a planet id for a colony pod, `orbit` for a satellite, collector or mining ship, `cargo` for the silo's trade route); fly the shuttle between colonies.
 
 Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await KARDASHEV.api.look(12)`).
+
+## Benchmark
+
+The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. See `bench/README.md` in the source repository.
 
 ## Tips
 

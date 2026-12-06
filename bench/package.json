@@ -1,0 +1,10 @@
+{
+  "name": "kardashev-bench",
+  "private": true,
+  "type": "module",
+  "description": "Scored, repeatable runs of The Kardashev for AI agents and people",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "playwright": "^1.63.0"
+  }
+}

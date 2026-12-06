@@ -314,6 +314,8 @@ Object.assign(ITEMS, {
   'centrifuge':       { name: 'Centrifuge',         stack: 10, place: 'centrifuge' },
   'fission-reactor':  { name: 'Fission reactor',    stack: 5,  place: 'fission-reactor' },
   'fusion-reactor':   { name: 'Fusion reactor',     stack: 5,  place: 'fusion-reactor' },
+  'compute-farm':     { name: 'Compute farm',       stack: 10, place: 'compute-farm' },
+  'oversight-center': { name: 'Oversight center',   stack: 10, place: 'oversight-center' },
 });
 Object.assign(BUILD, {
   'lightning-rod':   { kind: 'rod',      w: 1, h: 1, range: 7, surface: true },
@@ -322,6 +324,8 @@ Object.assign(BUILD, {
   'centrifuge':      { kind: 'chem',     w: 3, h: 3, elec: true, power: 350e3, speed: 1, makes: 'centrifuge' },
   'fission-reactor': { kind: 'reactor',  w: 5, h: 5, out: 40e6, fuelItem: 'fuel-rod', spent: 'spent-rod', cool: 60, fluid: true, meltdown: true },
   'fusion-reactor':  { kind: 'reactor',  w: 4, h: 4, out: 250e6, fuelItem: 'fusion-cell' },
+  'compute-farm':    { kind: 'compute',  w: 4, h: 4, elec: true, power: 20e6 },
+  'oversight-center': { kind: 'oversight', w: 3, h: 3, elec: true, power: 10e6 },
 });
 RECIPES.push(
   { id: 'yellowcake',     out: { 'yellowcake': 1 },       in: { 'uranium-ore': 10 }, t: 10, by: 'centrifuge', tech: 'nuclear-power' },
@@ -336,6 +340,8 @@ RECIPES.push(
   { id: 'force-field',    out: { 'force-field': 1 },      in: { 'processor': 20, 'battery': 20, 'steel-plate': 50, 'relay-board': 20 }, t: 20, tech: 'force-fields' },
   { id: 'centrifuge',     out: { 'centrifuge': 1 },       in: { 'concrete': 50, 'steel-plate': 50, 'relay-board': 20, 'iron-gear': 50 }, t: 10, tech: 'nuclear-power' },
   { id: 'fission-reactor', out: { 'fission-reactor': 1 }, in: { 'concrete': 300, 'steel-plate': 200, 'processor': 100 }, t: 30, tech: 'nuclear-power' },
+  { id: 'compute-farm',   out: { 'compute-farm': 1 },     in: { 'processor': 100, 'steel-plate': 50, 'battery': 20, 'copper-cable': 200 }, t: 20, tech: 'machine-learning' },
+  { id: 'oversight-center', out: { 'oversight-center': 1 }, in: { 'processor': 40, 'concrete': 100, 'steel-plate': 40, 'relay-board': 40 }, t: 20, tech: 'alignment-research' },
   { id: 'fusion-reactor', out: { 'fusion-reactor': 1 },   in: { 'processor': 300, 'steel-plate': 500, 'battery': 100, 'low-density-structure': 50 }, t: 60, tech: 'cold-fusion' },
 );
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
@@ -392,6 +398,11 @@ const TECHS = [
     { id: 'overclocking',  name: 'Overclocking',  cost: RGBP, units: 100, t: 10, needs: ['upgrade-chips'], shortcut: true, text: 'Shortcut: every machine runs 30% faster, but the waste heat of all that power raises climate damage.' },
     { id: 'force-fields',  name: 'Force fields',  cost: RGBP, units: 200, t: 10, needs: ['meteorology', 'battery-banks'], text: 'Force field generators shield everything within 12 tiles from storms. 4 MW always, 16 MW during a storm.' },
     { id: 'nuclear-power', name: 'Nuclear power', cost: RGBP, units: 250, t: 10, needs: ['computing-science'], text: 'Uranium from deep underground: centrifuges, fuel rods and a 40 MW fission reactor. It needs cooling water, or it melts down.' },
+    { id: 'builder-swarms', name: 'Builder swarms', cost: RGBP, units: 150, t: 10, needs: ['drones'], text: 'Blueprints (B): save any part of the factory and stamp copies of it. Drones build every planned building in their dock\'s range as soon as a chest there holds it.' },
+    { id: 'machine-learning', name: 'Machine learning', cost: RGBP, units: 150, t: 10, needs: ['computing-science'], text: 'Compute farms turn processors and 20 MW each into AI capability. Capability speeds up research (+5% a point) and every machine (+2% a point). Without a farm running, it fades.' },
+    { id: 'alignment-research', name: 'Alignment research', cost: RGBP, units: 150, t: 10, needs: ['machine-learning'], text: 'Oversight centers (10 MW) build alignment: how far the AI can be trusted. Roughly one center per compute farm keeps a growing mind in check.' },
+    { id: 'bounded-ai', name: 'Bounded AI', cost: RGBP, units: 200, t: 10, needs: ['machine-learning'], excl: 'self-improvement', choice: true, text: 'A choice, and final: capability stops at a safe ceiling of 10 (+50% research, +20% machine speed). No risk. Rules out Self-improvement.' },
+    { id: 'self-improvement', name: 'Self-improvement', cost: RGBP, units: 200, t: 10, needs: ['machine-learning'], excl: 'bounded-ai', choice: true, text: 'A choice, and final: the AI improves itself, so capability grows faster the higher it gets, with no ceiling. Each step needs more power and processors. If it gets more than 5 points ahead of alignment it acts on its own goals: grabbing power, retooling assemblers, taking buildings apart. Rules out Bounded AI.' },
     { id: 'nuclear-reprocessing', name: 'Reprocessing', cost: RGBP, units: 150, t: 10, needs: ['nuclear-power'], text: 'Centrifuges turn spent fuel rods back into yellowcake.' });
   at('interplanetary-trade',
     { id: 'cold-fusion', name: 'Cold fusion', cost: { ...RGBP, 'orbit-pack': 1 }, units: 600, t: 10, needs: ['nuclear-power', 'colonization'], launches: 16, text: 'Fusion reactors: 250 MW each from fusion cells of lithium and deuterium. Clean, no cooling, no meltdown. Lithium lies on Velm and at the deepest layer of Ember.' });
@@ -476,7 +487,7 @@ const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, '
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
   'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
-  'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor'];
+  'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
 const DESC = {
@@ -536,7 +547,7 @@ const DESC = {
   'reactor-vat': 'Chemistry with fluids: plastic, sulfur, acid, batteries, solid fuel, rocket fuel, and cracking tar and naphtha into lighter fluids.',
   'orbit-pack': 'Brought back by a survey satellite: 1,000 per launch. Needed for colonization and everything after.',
   'electric-engine': 'An engine unit wound with copper, in lubricant. Drives drones.',
-  'drone': 'Put drones in a drone dock. They fly items from provider chests to requester chests within 12 tiles of the dock.',
+  'drone': 'Put drones in a drone dock. They fly items from provider chests to requester chests within 12 tiles of the dock. After Builder swarms they also build blueprints.',
   'speed-chip': 'Put in a booster tower: nearby machines work 25% faster and use 40% more power.',
   'efficiency-chip': 'Put in a booster tower: nearby machines use 30% less power.',
   'yield-chip': 'Put in a booster tower: nearby machines make 6% extra for free, a little slower and hungrier.',
@@ -586,6 +597,8 @@ Object.assign(DESC, {
   'fusion-cell': 'Fuel for a fusion reactor: 60 GJ each, made from lithium and deuterium.',
   'lightning-rod': 'Draws lightning within 7 tiles. Does nothing against acid rain or super-storms.',
   'scrubber': 'Pulls climate damage down while it has power (2 MW).',
+  'compute-farm': 'Turns processors and power into AI capability. Draws 20 MW, more on the self-improvement path as the mind grows. Feed it processors.',
+  'oversight-center': 'Builds alignment: how far the AI can be trusted. 10 MW. Keep alignment within 5 points of capability on the self-improvement path.',
   'force-field': 'Shields everything within 12 tiles from storms while it has full power: 4 MW always, 16 MW during a storm. If the power dips, the shield drops.',
   'centrifuge': 'Spins uranium ore into yellowcake, enriches it, and reprocesses spent rods.',
   'fission-reactor': '40 MW from fuel rods. Pipe water to it for cooling: without water it heats up and melts down, wrecking everything nearby.',

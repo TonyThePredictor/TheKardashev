@@ -28,9 +28,10 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 | `world.js` | `Planet` (one layer: the surface or an underground level), digging, stairs/lift pairs, belt links, and power networks across layers. |
 | `fluids.js` | Pipe, pipe-tunnel and tank networks (one fluid per network) and how machines take and give fluid. |
 | `trains.js` | Rails, stations, freight trains, routes and wagon loading. |
-| `logistics.js` | Booster towers (chip effects in range) and drone docks with provider and requester chests. |
+| `logistics.js` | Booster towers (chip effects in range), drone docks with provider and requester chests, and blueprints: capture, stamp, and builder drones that build the planned buildings. |
 | `program.js` | The space programme: parts per rocket, launch milestones, satellites and orbit packs, cargo routes, the Dyson swarm, mining ships and planet breakers. |
 | `weather.js` | Climate damage per planet, storms, force fields, lightning rods, scrubbers, and fission and fusion reactors. |
+| `ai.js` | Machine minds: compute farms, oversight centers, AI capability and alignment, bounded vs self-improving AI, and incidents. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. |
@@ -48,6 +49,8 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 - Rockets need 100 parts (down to 10 with reusable-stage techs). Launch milestones 1, 4, 16, 64, 256 and 1024 gate techs. Colonization needs 4 launches. The engineer rides along with the colony pod, which lands as a colony hub. Once a colony exists, a free shuttle flies between colonies. Every colonized planet keeps running.
 - Trade: a silo's cargo route launches its store to landing pads on another planet. Gorr has tungsten, Nix has ice.
 - Climate damage per planet drives storms that destroy buildings on the surface (no peaceful mode, per Nuno); force fields cost 4 MW idle and 16 MW in a storm. Fission reactors melt down without cooling water.
+- Blueprints are per player save (not shared between saves). Builder drones take parts from any chest in their dock's range except requester chests.
+- AI: Self-improvement and Bounded AI exclude each other. A self-improving AI that outruns its oversight by more than 5 points causes incidents (power grab, retooled assemblers, dismantled buildings).
 - Silos need 6 tiles clear of machines and other silos to launch (the plume), so spaceports sit apart. Paved roads speed walking.
 - Dyson sphere progress is 30% swarm (5,000 collectors), 30% belt (5 million asteroid ore from mining ships) and 40% dismantled planets (planet breakers). Its power counts toward the Kardashev rating; finishing it opens the Galactic Age.
 - Quartz (for silicon) lies only underground on Ember.

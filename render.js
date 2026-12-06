@@ -100,7 +100,7 @@ function drawItem(g, item, x, y, s) {
     g.fillStyle = '#3a3f46'; g.beginPath(); g.moveTo(-22, 24); g.lineTo(22, 24); g.lineTo(12, -22); g.quadraticCurveTo(0, -32, -12, -22); g.closePath(); g.fill();
     g.fillStyle = lg(g, -20, 0, 20, 0, '#e8e2d4', '#9a9486'); g.beginPath(); g.moveTo(-19, 22); g.lineTo(19, 22); g.lineTo(10, -20); g.quadraticCurveTo(0, -29, -10, -20); g.closePath(); g.fill();
     g.fillStyle = '#7fb5c9'; g.beginPath(); g.arc(0, -4, 7, 0, 7); g.fill(); g.fillStyle = '#c9973f'; g.fillRect(-19, 14, 38, 5);
-  } else if (item.endsWith('-plate') || item === 'stone-brick') {
+  } else if ((item.endsWith('-plate') && item !== 'tungsten-plate') || item === 'stone-brick') {
     const col = { 'iron-plate': ['#7c8894', '#c5cfd8'], 'copper-plate': ['#9a5530', '#f0a46c'], 'steel-plate': ['#4d5966', '#a7b6c6'], 'stone-brick': ['#7c3f2a', '#c27455'] }[item];
     for (const o of [8, -4]) {
       g.fillStyle = col[0]; rr(g, -22, -14 + o, 44, 20, 4); g.fill();
@@ -400,6 +400,27 @@ function drawEntity(c, e, px, py, S, time) {
       const on = e.icon || e.on, pulse = on ? 0.6 + 0.4 * Math.sin(time * 4) : 0.15;
       const g = c.createRadialGradient(cx, cy, 0, cx, cy, S * 0.6); g.addColorStop(0, `rgba(200,240,255,${pulse})`); g.addColorStop(1, `rgba(60,150,255,${pulse * 0.3})`);
       c.fillStyle = g; c.beginPath(); c.arc(cx, cy, S * 0.55, 0, 7); c.fill();
+      break;
+    }
+    case 'compute': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#2f3540', '#151a21'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 2; q++) {
+        const rx = px + S * (0.4 + q * 1.7), ry = py + S * (0.45 + r * 1.1);
+        c.fillStyle = '#0b0e13'; c.fillRect(rx, ry, S * 1.5, S * 0.8);
+        for (let l = 0; l < 6; l++) { const on = (e.working || e.icon) && hash2(l + q * 7, r, ((time * 6) | 0) % 50) > 0.45; c.fillStyle = on ? (aiGap() > 0 ? '#ff6a5a' : '#6fd6ff') : '#22303c'; c.fillRect(rx + S * (0.12 + l * 0.22), ry + S * 0.15, S * 0.12, S * 0.12); }
+        c.fillStyle = '#3b4552'; c.fillRect(rx + S * 0.1, ry + S * 0.45, S * 1.3, S * 0.06); c.fillRect(rx + S * 0.1, ry + S * 0.6, S * 1.3, S * 0.06);
+      }
+      break;
+    }
+    case 'oversight': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#d8d2c4', '#9a9282'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.3); c.fill();
+      c.fillStyle = '#47505c'; c.beginPath(); c.arc(cx, cy, S * 1.0, 0, 7); c.fill();
+      c.fillStyle = '#f2efe6'; c.beginPath(); c.ellipse(cx, cy, S * 0.7, S * 0.42, 0, 0, 7); c.fill();
+      const look = Math.sin(time * 0.7) * S * 0.25;
+      c.fillStyle = e.working || e.icon ? '#2f8f6b' : '#555'; c.beginPath(); c.arc(cx + look, cy, S * 0.3, 0, 7); c.fill();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(cx + look, cy, S * 0.13, 0, 7); c.fill();
       break;
     }
     case 'scrubber': {
@@ -745,6 +766,11 @@ function draw(time, ui) {
   }
   drawCraft(ctx, P, ox, oy, S, time);
   for (const l of G.liftoffs || []) if (l.w === P.id && l.t < FLIGHT.up) drawCraft(ctx, P, ox, oy, S, time, { kind: 'colony', from: l.w, t: l.t, x: l.x, y: l.y });
+  // planned buildings (ghosts) waiting for builder drones
+  if (G.ghosts && G.ghosts.length) for (const g of ghostsOn(P)) {
+    const [w, h] = P.dims(g.t, g.d); if (g.x + w < x0 || g.x > x1 + 1 || g.y + h < y0 || g.y > y1 + 1) continue;
+    drawGhostShape(ctx, g, ox + g.x * S, oy + g.y * S, S, time, g.wait && g.wait !== '' ? 'wait' : 'ok');
+  }
   for (const f of (G.drones || [])) if (f.z === P.z && f.w === curWorldIdOf(P)) { const x = ox + f.x * S, y = oy + f.y * S - S * 0.6; ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(x, y + S * 0.7, S * 0.18, S * 0.08, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#d9e3ea'; ctx.beginPath(); ctx.arc(x, y, S * 0.16, 0, 7); ctx.fill(); ctx.fillStyle = '#d9a62e'; ctx.fillRect(x - S * 0.26, y - S * 0.04, S * 0.52, S * 0.08); if (f.n) { const s2 = S * 0.3; ctx.drawImage(icon(f.item), x - s2 / 2, y + S * 0.1, s2, s2); } }
   if (!G.flight) drawPlayer(ctx, G.player, S, time);
   // standing water in caves
@@ -852,6 +878,18 @@ function draw(time, ui) {
       }
     }
   }
+  // blueprint tools: the box being captured, or the blueprint under the cursor
+  if (ui.bp && ui.hover) {
+    const h = ui.hover;
+    if (ui.bp.mode === 'capture') {
+      const a = ui.bp.a || h, ax = Math.min(a.x, h.x), ay = Math.min(a.y, h.y), bw = Math.abs(a.x - h.x) + 1, bh = Math.abs(a.y - h.y) + 1;
+      ctx.fillStyle = 'rgba(90,170,255,.12)'; ctx.fillRect(ox + ax * S, oy + ay * S, bw * S, bh * S);
+      ctx.strokeStyle = '#7cc4ff'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.strokeRect(ox + ax * S, oy + ay * S, bw * S, bh * S); ctx.setLineDash([]);
+    } else {
+      const bp = G.blueprints.find(b => b.id === ui.bp.id);
+      if (bp) { const o = bpOrigin(bp, ui); for (const it of bpPreview(P, bp, o.x, o.y, ui.bp.rot || 0)) drawGhostShape(ctx, it, ox + it.x * S, oy + it.y * S, S, time, it.ok ? 'ok' : 'bad'); }
+    }
+  }
   if (ui.pad && ui.started) { ctx.strokeStyle = '#f2d27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ui.mouse.x, ui.mouse.y, 9, 0, 7); ctx.moveTo(ui.mouse.x - 14, ui.mouse.y); ctx.lineTo(ui.mouse.x - 5, ui.mouse.y); ctx.moveTo(ui.mouse.x + 5, ui.mouse.y); ctx.lineTo(ui.mouse.x + 14, ui.mouse.y); ctx.stroke(); }
   // hand-mining progress ring
   const m = G.player.mining;
@@ -941,4 +979,15 @@ function spawnParticles(dt) {
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt; if (p.life <= 0) parts.splice(i, 1); }
   for (let i = floats.length - 1; i >= 0; i--) { floats[i].life -= dt; if (floats[i].life <= 0) floats.splice(i, 1); }
   if (parts.length > 600) parts.splice(0, parts.length - 600);
+}
+
+// a planned building: the building drawn faintly, tinted blue (or red where it cannot go)
+function drawGhostShape(ctx, g, gx, gy, S, time, look) {
+  const type = g.t, B = BUILD[type], [w, h] = (g.d & 1) ? [B.h, B.w] : [B.w, B.h];
+  ctx.globalAlpha = look === 'wait' ? 0.28 : 0.42;
+  const fake = { type, k: B.kind, w, h, dir: B.rot ? g.d : 0, anim: 0, items: [], inFrom: -1, phase: 0, t: 0, load: 0 };
+  drawEntity(ctx, fake, gx, gy, S, time);
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = look === 'bad' ? 'rgba(240,70,60,.3)' : 'rgba(80,160,255,.22)'; ctx.fillRect(gx, gy, w * S, h * S);
+  ctx.strokeStyle = look === 'bad' ? 'rgba(240,90,70,.7)' : 'rgba(130,200,255,.65)'; ctx.lineWidth = 1; ctx.strokeRect(gx + 0.5, gy + 0.5, w * S - 1, h * S - 1);
 }

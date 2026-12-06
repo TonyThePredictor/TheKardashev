@@ -188,13 +188,14 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   #tr #gnum{display:none}#tr .g{font-size:14px}#tr .bar{height:4px;margin-top:3px}
   #menu,body.touch #menu{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:180px;gap:5px}
   #menu .btn{min-height:38px}
-  #menu #bTech,#menu #bSys,#menu #bMenu{display:none}
-  #menu.open #bTech,#menu.open #bSys,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
+  #menu #bTech,#menu #bBp,#menu #bSys,#menu #bMenu{display:none}
+  #menu.open #bTech,#menu.open #bBp,#menu.open #bSys,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
   #bInv{order:0}
   #bMore{display:block;order:1;min-width:44px;font-size:18px!important}
   body.touch #tZin,body.touch #tZout{display:none}
   body.touch #tbtns{grid-template-columns:repeat(2,56px)!important}
 }
+  #bBp.locked{display:none!important}
 </style>
 </head>
 <body>
@@ -209,6 +210,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   <div class="row"><span>Age progress</span><b id="apct">0%</b></div>
   <div class="row dep"><span>Where you are</span><b id="depth">Surface</b></div>
   <div class="row"><span>Climate damage</span><b id="clim">0%</b></div>
+  <div class="row" id="aiRow" hidden><span>Machine mind</span><b id="aim">0</b></div>
   <div id="caveRow" hidden><div class="row"><span>Cave water</span><b id="wlev">0%</b></div><div class="row"><span>Roof strain</span><b id="strain">0%</b></div></div>
 </div>
 
@@ -228,7 +230,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
 <div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
 <div id="toasts"></div>
 <div id="cap" class="card" aria-live="polite"></div>
-<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
+<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
 
 <canvas id="space" aria-label="3D view of the home system"></canvas>
 <div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
@@ -273,6 +275,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
 <script src="logistics.js"></script>
 <script src="program.js"></script>
 <script src="weather.js"></script>
+<script src="ai.js"></script>
 <script src="sim.js"></script>
 <script src="render.js"></script>
 <script src="ui.js"></script>

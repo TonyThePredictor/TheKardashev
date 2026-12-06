@@ -32,6 +32,7 @@ function dronesOn(P) { return (G.drones || []).filter(f => f.z === P.z && f.w ==
 function tickDrones(P, sat, want) {
   const docks = docksOf(P);
   if (docks.length && ((G.time * 60) | 0) % 20 === 0) {
+    if (G.tech.done['builder-swarms']) dispatchBuilders(P, docks, sat);
     const chests = [...P.ents.values()].filter(e => e.k === 'chest' && BUILD[e.type].logi);
     const prov = chests.filter(c => BUILD[c.type].logi === 'provider'), reqs = chests.filter(c => BUILD[c.type].logi === 'requester' && c.req);
     for (const r of reqs) {
@@ -51,8 +52,99 @@ function tickDrones(P, sat, want) {
     if (l > st) { f.x += dx / l * st; f.y += dy / l * st; continue; }
     f.x = tgt[0]; f.y = tgt[1];
     if (f.leg === 0) f.leg = 1;
+    else if (f.leg === 1 && f.build) { buildGhost(P, f); f.n = 0; f.leg = 2; }
     else if (f.leg === 1) { const r = P.ents.get(f.to); if (r && r.inv) invAdd(r.inv, f.item, f.n); f.n = 0; f.leg = 2; }
     else { const d = P.ents.get(f.dock); if (d) d.out = Math.max(0, (d.out || 0) - 1); f.done = true; }
   }
   if (G.drones && G.drones.some(f => f.done)) G.drones = G.drones.filter(f => !f.done);
 }
+
+// ---- blueprints and builder swarms ----
+// A blueprint is a saved group of buildings. Stamping one leaves ghosts:
+// planned buildings that drones from a dock in range build, one by one,
+// as soon as a chest in that dock's range holds the building.
+const BP_SKIP = new Set(['hub', 'stairs', 'lift']);
+// the dir a building was placed with (non-rotating buildings keep dir 0 but may be turned on their side)
+function placeDir(e) { return BUILD[e.type].rot ? e.dir : e.w !== BUILD[e.type].w ? 1 : 0; }
+function bpCapture(P, x0, y0, x1, y1, name) {
+  const ax = Math.min(x0, x1), ay = Math.min(y0, y1), bx = Math.max(x0, x1), by = Math.max(y0, y1), items = [];
+  for (const e of P.ents.values()) {
+    if (e.x < ax || e.y < ay || e.x + e.w - 1 > bx || e.y + e.h - 1 > by || BP_SKIP.has(e.k) || BUILD[e.type].link || !ITEMS[e.type]) continue;
+    const it = { t: e.type, x: e.x - ax, y: e.y - ay, d: placeDir(e) };
+    if (e.recipe) it.r = e.recipe; if (e.req) it.q = { ...e.req };
+    items.push(it);
+  }
+  if (!items.length) return null;
+  // trim the box to what was caught
+  const mx = Math.min(...items.map(i => i.x)), my = Math.min(...items.map(i => i.y));
+  for (const i of items) { i.x -= mx; i.y -= my; }
+  const w = Math.max(...items.map(i => i.x + P.dims(i.t, i.d)[0])), h = Math.max(...items.map(i => i.y + P.dims(i.t, i.d)[1]));
+  const bp = { id: (G.blueprints.reduce((m, b) => Math.max(m, b.id), 0) + 1), name: name || `Blueprint ${G.blueprints.length + 1}`, w, h, items };
+  G.blueprints.push(bp); return bp;
+}
+// a blueprint turned a quarter turn clockwise rot times
+function bpTurned(bp, rot) {
+  let w = bp.w, h = bp.h, items = bp.items.map(i => ({ ...i }));
+  for (let r = 0; r < (rot & 3); r++) {
+    items = items.map(i => { const [iw, ih] = BUILD[i.t].rot || BUILD[i.t].w !== BUILD[i.t].h ? [(i.d & 1) ? BUILD[i.t].h : BUILD[i.t].w, (i.d & 1) ? BUILD[i.t].w : BUILD[i.t].h] : [BUILD[i.t].w, BUILD[i.t].h];
+      return { ...i, x: h - i.y - ih, y: i.x, d: BUILD[i.t].rot ? (i.d + 1) & 3 : BUILD[i.t].w !== BUILD[i.t].h ? (i.d + 1) & 1 : 0 }; });
+    [w, h] = [h, w];
+  }
+  return { ...bp, w, h, items };
+}
+function ghostsOn(P) { const w = curWorldIdOf(P); return G.ghosts.filter(g => g.w === w && g.z === P.z); }
+function ghostAt(P, x, y) { return ghostsOn(P).find(g => { const [w, h] = P.dims(g.t, g.d); return x >= g.x && x < g.x + w && y >= g.y && y < g.y + h; }) || null; }
+let ghostId = 1;
+// lay ghosts for a blueprint with its top-left corner at x, y. Returns how many were planned.
+function bpStamp(P, bp, x, y, rot = 0) {
+  const b = bpTurned(bp, rot), wid = curWorldIdOf(P), taken = new Set(), res = { planned: 0, already: 0, blocked: 0 };
+  for (const g of ghostsOn(P)) { const [w, h] = P.dims(g.t, g.d); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) taken.add((g.y + j) * P.W + g.x + i); }
+  for (const i of b.items) {
+    const gx = x + i.x, gy = y + i.y, e = P.entAt(gx, gy);
+    if (e && e.type === i.t && e.x === gx && e.y === gy) { res.already++; continue; }
+    const [w, h] = P.dims(i.t, i.d); let clash = false;
+    for (let j = 0; j < h && !clash; j++) for (let k = 0; k < w; k++) if (taken.has((gy + j) * P.W + gx + k)) { clash = true; break; }
+    if (clash || !P.canPlace(i.t, gx, gy, i.d, true)) { res.blocked++; continue; }
+    for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) taken.add((gy + j) * P.W + gx + k);
+    while (G.ghosts.some(g => g.id === ghostId)) ghostId++;
+    G.ghosts.push({ id: ghostId++, w: wid, z: P.z, t: i.t, x: gx, y: gy, d: i.d, r: i.r, q: i.q });
+    res.planned++;
+  }
+  return res;
+}
+function bpPreview(P, bp, x, y, rot) { const b = bpTurned(bp, rot); return b.items.map(i => ({ ...i, x: x + i.x, y: y + i.y, ok: P.canPlace(i.t, x + i.x, y + i.y, i.d, true) || (P.entAt(x + i.x, y + i.y) || {}).type === i.t })); }
+// every 20 ticks: idle drones take buildings out of chests and fly them to ghosts
+function dispatchBuilders(P, docks, sat) {
+  const gs = ghostsOn(P); if (!gs.length) return;
+  const chests = [...P.ents.values()].filter(e => e.k === 'chest' && BUILD[e.type].logi !== 'requester');
+  let sent = 0;
+  for (const g of gs) {
+    if (g.busy) continue;
+    const ds = docks.filter(d => inDock(d, g) && (d.inv.drone || 0) - (d.out || 0) > 0 && sat(d) > 0.5);
+    g.wait = ds.length ? 'nostock' : 'nodock';
+    let d = null, src = null;
+    for (const dd of ds) { src = chests.find(c => c.inv[g.t] > 0 && inDock(dd, c)); if (src) { d = dd; break; } }
+    if (!src) continue;
+    invTake(src.inv, g.t); g.busy = true; g.wait = ''; d.out = (d.out || 0) + 1;
+    const [w, h] = P.dims(g.t, g.d);
+    G.drones.push({ w: g.w, z: P.z, dock: d.id, from: [src.x + 0.5, src.y + 0.5], src: src.id, to: 0, build: g.id, tx: g.x + w / 2, ty: g.y + h / 2, x: d.x + d.w / 2, y: d.y + d.h / 2, item: g.t, n: 1, leg: 0 });
+    if (++sent >= 12) break;
+  }
+}
+function buildGhost(P, f) {
+  const i = G.ghosts.findIndex(g => g.id === f.build), g = G.ghosts[i];
+  const giveBack = () => { const s = P.ents.get(f.src); if (s && s.inv) invAdd(s.inv, f.item, f.n); };
+  if (!g) { giveBack(); return; }
+  g.busy = false;
+  if (!P.canPlace(g.t, g.x, g.y, g.d, true)) { g.wait = 'blocked'; giveBack(); return; }
+  const [w, h] = P.dims(g.t, g.d);
+  for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const q = P.idx(g.x + k, g.y + j); if (P.feat[q]) { P.feat[q] = 0; if (P.z === 0) P.featGone.add(q); } }
+  const e = P.place(g.t, g.x, g.y, g.d); e.net = -1; // joins a power network at the next rebuild
+  if (g.r && (e.k === 'assembler' || e.k === 'chem')) e.recipe = g.r;
+  if (g.q) e.req = { ...g.q };
+  G.ghosts.splice(i, 1); bump(G.stats.built, g.t); bump(G.stats, 'droneBuilt');
+  G.events.push({ type: 'dronebuilt', x: g.x + w / 2, y: g.y + h / 2, w: g.w, z: g.z });
+}
+function cancelGhost(g) { const i = G.ghosts.indexOf(g); if (i >= 0) G.ghosts.splice(i, 1); }
+// blueprint under the cursor: centred on the hovered tile
+function bpOrigin(bp, ui) { const b = bpTurned(bp, (ui.bp && ui.bp.rot) || 0); return { x: ui.hover.x - ((b.w - 1) >> 1), y: ui.hover.y - ((b.h - 1) >> 1) }; }

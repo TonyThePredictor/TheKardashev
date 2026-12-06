@@ -141,13 +141,13 @@ class Planet {
   // ---------- entities ----------
   dims(type, dir) { const b = BUILD[type]; return (dir & 1) ? [b.h, b.w] : [b.w, b.h]; }
   entAt(x, y) { if (!this.inb(x, y)) return null; const id = this.grid[this.idx(x, y)]; return id ? this.ents.get(id - 1) : null; }
-  canPlace(type, x, y, dir) {
+  canPlace(type, x, y, dir, overFeat) { // overFeat: builder drones clear trees and boulders first
     const [w, h] = this.dims(type, dir);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const tx = x + i, ty = y + j;
       if (!this.inb(tx, ty)) return false;
       const k = this.idx(tx, ty);
-      if (SOLID[this.tile[k]] || this.grid[k] || this.feat[k]) return false;
+      if (SOLID[this.tile[k]] || this.grid[k] || (this.feat[k] && !overFeat)) return false;
     }
     if (BUILD[type].link) { // stairs and lifts need a free spot on the layer below
       const B = this.below; if (!B) return false;
@@ -345,7 +345,7 @@ function initEntity(e) {
   if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
-  if (e.k === 'lab') { e.inv = {}; e.prog = 0; }
+  if (e.k === 'lab' || e.k === 'compute') { e.inv = {}; e.prog = 0; }
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }
   if (e.k === 'inserter') { e.hand = null; e.t = 0; e.phase = 0; } // phase 0 idle at pickup, 1 going to drop, 2 returning
   if (e.k === 'boiler' || e.k === 'engine') { e.load = 0; }

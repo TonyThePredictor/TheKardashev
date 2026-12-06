@@ -31,6 +31,7 @@ const API = {
       inventory: G.inv, craftingQueue: G.queue.map(q => ({ recipe: q.id, left: q.left })),
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G) } : null,
       research: { current: G.tech.cur, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
+      ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
       power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap) }, age: AGES[G.age].name,
       cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };
   },
@@ -154,6 +155,22 @@ const API = {
     return why ? fail(why) : { ok: true, launched: planet, note: `The engineer rides along. The pod lands in about ${FLIGHT.land} seconds and becomes a colony hub.` };
   },
   travel(planet) { need(); const why = travel(planet); return why ? fail(why) : { ok: true, travelling: planet, arrivesInSeconds: FLIGHT.land - (FLIGHT.up - 1.5) }; },
+  blueprints() {
+    need(); const P = G.planet, gs = ghostsOn(P);
+    return { ok: true, unlocked: !!G.tech.done['builder-swarms'], blueprints: G.blueprints.map(b => ({ id: b.id, name: b.name, w: b.w, h: b.h, buildings: b.items.length, parts: b.items.reduce((m, i) => (m[i.t] = (m[i.t] || 0) + 1, m), {}) })),
+      planned: gs.length, waitingForParts: gs.filter(g => g.wait === 'nostock').length, noDockInRange: gs.filter(g => g.wait === 'nodock').length,
+      how: 'Capture a box of the factory, then place the blueprint: it becomes planned buildings. Drones in a powered drone dock build each one that lies in the dock range (12 tiles) as soon as any non-requester chest in that range holds the building.' };
+  },
+  blueprintCapture(x0, y0, x1, y1, name) {
+    need(); if (!G.tech.done['builder-swarms']) return fail('research Builder swarms first');
+    const bp = bpCapture(G.planet, x0, y0, x1, y1, name); return bp ? { ok: true, id: bp.id, name: bp.name, w: bp.w, h: bp.h, buildings: bp.items.length } : fail('no buildings fully inside that box');
+  },
+  blueprintPlace(id, x, y, turns = 0) {
+    need(); if (!G.tech.done['builder-swarms']) return fail('research Builder swarms first');
+    const bp = G.blueprints.find(b => b.id === id); if (!bp) return fail('no blueprint with that id');
+    const r = bpStamp(G.planet, bp, x, y, turns | 0); return r.planned || r.already ? { ok: true, ...r } : fail('nothing fits there');
+  },
+  cancelPlans() { need(); const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); return { ok: true, cancelled: gs.length }; },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -178,6 +195,10 @@ const TOOLS = [
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, and how to colonize the others.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
   { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector or mining ship, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface).', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: PLANETS.map(p => p.id) } }, required: ['planet'] }, run: a => API.travel(a.planet) },
+  { name: 'kardashev_blueprints', description: 'List saved blueprints and how many planned buildings on this layer are waiting for drones or parts.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.blueprints() },
+  { name: 'kardashev_blueprint_capture', description: 'Save every building fully inside the box x0,y0 to x1,y1 (tile corners, inclusive) as a blueprint, with directions, recipes and requests. Needs Builder swarms research.', inputSchema: { type: 'object', properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, name: { type: 'string' } }, required: ['x0', 'y0', 'x1', 'y1'] }, run: a => API.blueprintCapture(a.x0, a.y0, a.x1, a.y1, a.name) },
+  { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings that drones build from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
+  { name: 'kardashev_cancel_plans', description: 'Cancel every planned (not yet built) building on the current layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.cancelPlans() },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 async function registerWebMCP() {

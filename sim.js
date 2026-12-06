@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], shipments: () => [], liftoffs: () => [] };
+const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), shipments: () => [], liftoffs: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -61,6 +61,7 @@ function accepts(e, item) {
     case 'reactor': return item === b.fuelItem && (!e.fuel || e.fuel.n < 10);
     case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
     case 'dock': return item === 'drone' && (e.inv.drone || 0) < 50;
+    case 'compute': return item === 'processor' && (e.inv.processor || 0) < 50;
     case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return isPack(item) && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
@@ -71,7 +72,7 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': invAdd(e.inv, item); return true;
     case 'silo': if (payloadKind(item)) e.payload = item; else if (RECIPE['rocket-part'].in[item]) invAdd(e.inv, item); else invAdd(e.cargo || (e.cargo = {}), item); return true;
     case 'pad': invAdd(e.inv, item); return true;
     case 'furnace':
@@ -117,7 +118,7 @@ function insertFacing(t, item, d) { return t.k === 'belt' || t.k === 'splitter' 
 function beltLen(b) { return b.len || 1; }
 
 // burn fuel for `joules`; returns fraction actually available (0..1)
-const OC = () => G.tech.done.overclocking ? 1.3 : 1;
+const OC = () => (G.tech.done.overclocking ? 1.3 : 1) * aiMachineBonus();
 function burn(e, joules) {
   if (e.energy < joules && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; if (--e.fuel.n <= 0) e.fuel = null; }
   if (e.energy <= 0) return 0;
@@ -144,6 +145,7 @@ function tick() {
   }
   G.layers = here; World.nets = curWorld().nets;
   for (const w of G.worlds) tickWeather(w);
+  tickAI();
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
@@ -158,7 +160,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w);
@@ -374,7 +376,7 @@ function tickLayer(P, sat, want) {
         const bl = boostOf(e); want(e, b.power * (1 + bl.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed * (1 + bl.speed) / tc.t;
+        e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() / tc.t;
         if (e.prog >= 1) { e.prog = 0; researchUnit(tc.id); }
         break;
       }
@@ -539,7 +541,7 @@ function researchUnit(id) {
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
 }
-function techAvailable(t) { return !G.tech.done[t.id] && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0); }
+function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0); }
 
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {
@@ -780,7 +782,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

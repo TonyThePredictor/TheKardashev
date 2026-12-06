@@ -100,19 +100,42 @@ function primaryDown(x, y) {
   if (!ui.started) return;
   aimAt(x, y); const t = ui.hover;
   ui.mouse.l = true;
+  if (ui.bp) {
+    if (ui.bp.mode === 'capture') { if (!ui.bp.a) ui.bp.a = { x: t.x, y: t.y }; else finishCapture(t); }
+    else { const bp = G.blueprints.find(b => b.id === ui.bp.id); if (bp) { const o = bpOrigin(bp, ui), r = bpStamp(G.planet, bp, o.x, o.y, ui.bp.rot || 0); sfx(r.planned ? 'place' : 'deny'); toast(r.planned ? `<b>${r.planned} building${r.planned > 1 ? 's' : ''} planned</b>${r.blocked ? ` ${r.blocked} could not go there.` : ''} ${docksOf(G.planet).some(d => ghostsOn(G.planet).some(g => inDock(d, g))) ? 'Drones will build them as chests in range supply the parts.' : 'Put a drone dock in range so drones can build them.'}` : 'Nothing fits there.', 3200); } }
+    return;
+  }
   if (ui.cursor) {
     const placed = tryPlace();
     if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight'].includes(ent.k)) openEntity(ent);
   }
 }
-function primaryUp() { ui.mouse.l = false; ui.drag = null; }
-function secondaryDown(x, y) { if (!ui.started || G.flight) return; aimAt(x, y); ui.mouse.r = true; if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 }; }
+function primaryUp() {
+  ui.mouse.l = false; ui.drag = null;
+  // capture: drag a box, or tap two corners
+  if (ui.bp && ui.bp.mode === 'capture' && ui.bp.a && ui.hover && (ui.hover.x !== ui.bp.a.x || ui.hover.y !== ui.bp.a.y)) finishCapture(ui.hover);
+}
+function finishCapture(t) {
+  const a = ui.bp.a, bp = bpCapture(G.planet, a.x, a.y, t.x, t.y);
+  if (!bp) { ui.bp.a = null; toast('No buildings in that box. Drag over part of the factory.', 2500); sfx('deny'); return; }
+  ui.bp = { mode: 'place', id: bp.id, rot: 0 }; sfx('craft');
+  toast(`<b>${esc(bp.name)} saved</b> ${bp.items.length} buildings, ${bp.w}×${bp.h}. Click to stamp it, R to turn it, right click or Esc to stop.`, 4500);
+}
+function bpMode(m) { ui.bp = m; if (m) setCursor(null); }
+function secondaryDown(x, y) {
+  if (!ui.started || G.flight) return; aimAt(x, y);
+  if (ui.bp) { ui.bp = null; return; }
+  const gh = !G.planet.entAt(ui.hover.x, ui.hover.y) && ghostAt(G.planet, ui.hover.x, ui.hover.y);
+  if (gh) { cancelGhost(gh); sfx('pick'); return; }
+  ui.mouse.r = true; if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+}
 function secondaryUp() { ui.mouse.r = false; if (G.player) G.player.mining = null; }
 function rotateAction(back) {
+  if (ui.bp && ui.bp.mode === 'place') { ui.bp.rot = ((ui.bp.rot || 0) + (back ? 3 : 1)) & 3; return; }
   if (ui.cursor) { ui.dir = (ui.dir + (back ? 3 : 1)) & 3; updateHover(); }
   else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
 }
@@ -191,7 +214,8 @@ window.addEventListener('keydown', e => {
   if (k === 'e') toggleWin('inv');
   else if (k === 't') toggleWin('tech');
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
-  else if (k === 'escape') { if (ui.win) closeWin(); else setCursor(null); }
+  else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else setCursor(null); }
+  else if (k === 'b') toggleWin('bp');
   else if (k === 'f') { if (useStairs()) sfx('place'); }
   else if (k === 'r') rotateAction(e.shiftKey);
   else if (k === 'q') handAction(); else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
@@ -199,7 +223,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
 
-function setCursor(it) { ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
+function setCursor(it) { if (it) ui.bp = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
 
 // ---------- hotbar ----------
 function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
@@ -239,7 +263,8 @@ $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
-for (const id of ['bTech', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+for (const id of ['bTech', 'bBp', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+$('bBp').onclick = () => toggleWin('bp');
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
 const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
@@ -272,7 +297,7 @@ function renderWin(force) {
       const done = G.tech.done[t.id], av = techAvailable(t), cur = G.tech.cur === t.id, p = (G.tech.prog[t.id] || 0) / t.units;
       const unlocks = RECIPES.filter(r => r.tech === t.id && Object.keys(r.out).length).map(r => img(Object.keys(r.out)[0], 24)).join('');
       return `<div class="tc${cur ? ' cur' : ''}${done ? ' done' : ''}${!av && !done ? ' locked' : ''}" data-tech="${av ? t.id : ''}">
-        <b>${esc(t.name)}${done ? ' ✓' : ''}</b><p>${esc(t.text)}${!av && !done ? `<br>Needs: ${t.needs.map(n => esc(TECH[n].name)).join(', ')}${t.launches ? `${t.needs.length ? ', and ' : ''}${t.launches.toLocaleString()} rocket launches (${launches().toLocaleString()} so far)` : ''}` : ''}</p>
+        <b>${esc(t.name)}${done ? ' ✓' : ''}${t.choice && !done ? ' <span style="color:var(--copper)">· choice</span>' : ''}</b><p>${t.excl && G.tech.done[t.excl] ? `Closed: you chose ${esc(TECH[t.excl].name)}.<br>` : ''}${esc(t.text)}${!av && !done ? `<br>Needs: ${t.needs.map(n => esc(TECH[n].name)).join(', ')}${t.launches ? `${t.needs.length ? ', and ' : ''}${t.launches.toLocaleString()} rocket launches (${launches().toLocaleString()} so far)` : ''}` : ''}</p>
         <div class="c">${Object.keys(t.cost).map(k => img(k, 22)).join('')} × ${t.units}<span style="margin-left:auto">${unlocks}</span></div>
         ${p > 0 && !done ? `<div class="bar"><i style="width:${p * 100}%"></i></div>` : ''}</div>`;
     }).join('') + '</div>';
@@ -285,10 +310,18 @@ function renderWin(force) {
       <h4>The sky over ${esc(PLANET[G.player.w].name)}</h4>${orbitSVG()}<p style="margin:6px 0 10px;color:var(--mute);font-size:13px">${G.worlds.length > 1 ? `Colonies: ${G.worlds.map(w => esc(PLANET[w.id].name)).join(', ')}.` : 'Every planet is visible now. Colonization missions unlock in the Space Age.'}</p><button class="btn" data-act="system">Open the 3D system view (M)</button>
       ${G.tech.done['rocket-silo'] ? `<h4 style="margin-top:14px">Space programme: ${launches().toLocaleString()} launches</h4><div class="ladder">${LAUNCH_STEPS.map(st => `<div class="${launches() >= st.n ? 'past' : ''}"><i></i><div><b>${st.n.toLocaleString()} · ${esc(st.name)}</b><span>${esc(st.text)}</span></div></div>`).join('')}</div>` : ''}
       ${G.age >= AGES.findIndex(a => a.id === 'solar') ? `<h4 style="margin-top:14px">Dyson sphere: ${Math.round(sphereDone() * 1000) / 10}%</h4><p style="margin:0;color:#d4c6aa;font-size:14px">Swarm ${G.dyson.swarm.toLocaleString()} of ${SPHERE.collectors.toLocaleString()} collectors · asteroid belt ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined (${G.dyson.ships || 0} ships) · planets taken apart ${G.dyson.planets.length} of 4.</p>` : ''}</div></div>`;
+  } else if (w === 'bp') {
+    title = 'Blueprints';
+    const P = G.planet, gs = ghostsOn(P), wait = gs.filter(g => g.wait === 'nostock').length, nod = gs.filter(g => g.wait === 'nodock').length;
+    if (!G.tech.done['builder-swarms']) html = `<p style="color:#d4c6aa;font-size:14px;margin:0">Research <b>Builder swarms</b> (after Drones) to save parts of the factory as blueprints and have drones build copies of them.</p><button class="btn" data-act="tech" style="margin-top:10px">Open research</button>`;
+    else html = `<div class="confirm"><button class="btn primary" data-act="bpcap">Capture an area</button>${gs.length ? `<button class="btn" data-act="bpclear">Cancel all ${gs.length} planned here</button>` : ''}</div>
+      <p style="color:#d4c6aa;font-size:14px;margin:8px 0 12px">${gs.length ? `${gs.length} planned building${gs.length > 1 ? 's' : ''} on this layer.${wait ? ` ${wait} wait for parts: put them in a chest in a drone dock's range.` : ''}${nod ? ` ${nod} have no drone dock in range.` : ''}` : 'Drag a box over part of the factory to save it. Stamp it anywhere: drones from a dock in range build each piece as soon as a chest in that range holds it.'} Right click a planned building to cancel it.</p>
+      ${G.blueprints.length ? G.blueprints.map(b => { const n = {}; for (const i of b.items) n[i.t] = (n[i.t] || 0) + 1;
+        return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="min-width:110px">${esc(b.name)}</b><span style="color:var(--mute);font-size:13px">${b.w}×${b.h}</span><span style="flex:1;min-width:160px">${Object.keys(n).map(t => img(t, 22) + '×' + n[t]).join(' ')}</span><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div>`; }).join('') : '<p style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}`;
   } else if (w === 'menu') {
     title = 'Menu';
     html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · wheel zoom.</p>`;
+      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e);
@@ -363,6 +396,9 @@ function entityHTML(e) {
     h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Network: demand ${fmtW(n.demand)}, capacity ${fmtW(n.cap)}, satisfaction ${Math.round(n.sat * 100)}%.` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
     if (e.k === 'reactor') { const b = BUILD[e.type]; h += `<p style="font-size:13px;margin:4px 0 0">Output ${fmtW(e.cap ? b.out * (e.load || 0) : 0)} of ${fmtW(b.out)} · fuel ${e.fuel ? e.fuel.n : 0} ${esc(name(b.fuelItem))}${b.spent ? ` · spent rods ${e.out ? e.out.n : 0}` : ''}${b.cool ? ` · heat ${Math.round(e.heat || 0)}%` : ''}</p><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${esc(DESC[e.type])}</p>`; }
     if (e.k === 'field') h += `<p style="font-size:13px;margin:4px 0 0">${e.on ? 'Shield up' : 'Shield down'} · radius ${BUILD[e.type].range} tiles · draws ${fmtW(stormActive(curWorld()) ? BUILD[e.type].stormPower : BUILD[e.type].power)}</p>`;
+    if (e.k === 'compute' || e.k === 'oversight') { const A = G.ai, p = aiPath();
+      h += `<p style="font-size:13px;margin:4px 0 0">AI capability ${A.cap.toFixed(1)}${p === 'bounded' ? ` of ${AI.ceilingBounded} (bounded)` : p === 'rsi' ? ' (self-improving, no ceiling)' : ` of ${AI.ceilingEarly} until you choose a path`} · alignment ${A.align.toFixed(1)} · research ×${aiResearchBonus().toFixed(2)} · machines ×${aiMachineBonus().toFixed(2)}.${e.k === 'compute' ? ` Draws ${fmtW(farmPower(e))}.` : ''}${aiGap() > 0 ? ' <b style="color:var(--bad)">The AI is ahead of its oversight.</b>' : ''}</p>`;
+      if (e.k === 'compute') h += `<div class="grid" style="margin-top:8px">${slot('processor', e.inv.processor || 0, 'inv:processor', '')}</div>`; }
     if (e.k === 'scrubber') h += `<p style="font-size:13px;margin:4px 0 0">Climate damage on ${esc(PLANET[G.player.w].name)}: ${Math.round(climateOf(curWorld()))}%. ${e.working ? 'Cleaning.' : 'Needs 2 MW.'}</p>`;
     if (e.k === 'engine') h += `<p style="color:var(--mute);font-size:13px;margin:4px 0 0">One steam engine makes up to 900 kW. One boiler feeds two engines. Chain: offshore pump → boiler → engines, all touching.</p>`;
   }
@@ -435,6 +471,10 @@ function winAction(t0, ev) {
   else if (d.act && d.act.startsWith('req:') && e) { const k = d.act.slice(4); e.req = { item: k, n: ITEMS[k].stack }; sfx('pick'); }
   else if (d.act && d.act.startsWith('fuel:')) { const t = G.trains.find(q => q.id === +d.act.slice(5)); const f = t && ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (f) { const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n > 0) { invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; sfx('pick'); } } else sfx('deny'); }
   else if (d.act && d.act.startsWith('pickt:')) { const i = G.trains.findIndex(q => q.id === +d.act.slice(6)); if (i >= 0) { const t = G.trains[i]; for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n); invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); sfx('pick'); } }
+  else if (d.act === 'bpcap') { closeWin(); bpMode({ mode: 'capture', a: null }); toast('<b>Capture</b> Drag a box over the buildings to save (or tap two corners). Esc or right click to stop.', 4000); return; }
+  else if (d.act === 'bpclear') { const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); sfx('pick'); }
+  else if (d.act && d.act.startsWith('bpput:')) { closeWin(); bpMode({ mode: 'place', id: +d.act.slice(6), rot: 0 }); return; }
+  else if (d.act && d.act.startsWith('bpdel:')) { const i = G.blueprints.findIndex(b => b.id === +d.act.slice(6)); if (i >= 0) G.blueprints.splice(i, 1); sfx('pick'); }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.go) { const why = travel(d.go); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
@@ -494,11 +534,13 @@ function worldTip() {
   if (ui.overUI || performance.now() < (ui.tipUntil || 0)) return;
   if (document.body.classList.contains('touch') && !ui.pad) { if (!ui.win) tip.style.display = 'none'; return; }
   if (ui.win && $('tip').matches(':hover')) return;
-  if (ui.win || !ui.hover || ui.cursor || !ui.started) { if (!ui.win) tip.style.display = 'none'; worldTipKey = ''; return; }
+  if (ui.win || !ui.hover || ui.cursor || ui.bp || !ui.started) { if (!ui.win) tip.style.display = 'none'; worldTipKey = ''; return; }
   const P = G.planet, { x, y } = ui.hover; if (!P.inb(x, y)) { tip.style.display = 'none'; return; }
   const e = P.entAt(x, y), k = P.idx(x, y);
   let h = '';
-  if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${descHTML(e.type)}${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
+  const gh = !e && ghostAt(P, x, y);
+  if (gh) h = `<b>Planned: ${esc(name(gh.t))}</b><div style="color:var(--mute)">${gh.busy ? 'A drone is bringing it.' : gh.wait === 'nostock' ? 'Waiting for one in a chest in a drone dock\'s range.' : gh.wait === 'nodock' ? 'No powered drone dock with free drones in range.' : gh.wait === 'blocked' ? 'Something is in the way.' : 'Waiting for a drone.'} Right click to cancel.</div>`;
+  else if (e) { const st = STATUS[e.status]; h = `<b>${esc(name(e.type))}</b>${descHTML(e.type)}${st && st[0] ? `<div style="color:${st[1] === 'bad' ? 'var(--bad)' : st[1] === 'ok' ? 'var(--ok)' : 'var(--mute)'}">${esc(st[0])}</div>` : ''}<div style="color:var(--mute)">Click to open · hold right mouse to pick up</div>`; }
   else if (P.feat[k]) h = `<b>${P.feat[k] === 1 ? 'Tree' : 'Rock'}</b><div style="color:var(--mute)">Hold right mouse: ${P.feat[k] === 1 ? '4 wood' : '20 stone, 4 coal'}</div>`;
   else if (P.ore[k]) h = `<b>${esc(name(ORE[P.ore[k]]))}</b><div>${Math.round(P.amt[k]).toLocaleString()} left on this tile</div>`;
   else if (P.tile[k] === T_PIT) h = `<b>Sinkhole</b><div style="color:var(--mute)">A cave-in below opened it. Fill it with landfill (20 stone).</div>`;
@@ -524,6 +566,9 @@ function renderHUD() {
   if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; $('wlev').parentNode.classList.toggle('zero', cave.level < 0.005); $('strain').parentNode.classList.toggle('zero', st < 0.005); }
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
+  $('bBp').classList.toggle('locked', !G.tech.done.drones);
+  $('aiRow').hidden = !G.tech.done['machine-learning'];
+  if (G.tech.done['machine-learning']) { const gap = aiGap(); $('aim').textContent = aiStatusText(); $('aim').style.color = gap > 0 ? 'var(--bad)' : gap > -2 ? 'var(--copper)' : ''; $('aim').parentNode.classList.toggle('dep', gap > -2); }
   { const w = curWorld(), c = climateOf(w), s = weatherOf(w), el = $('clim');
     el.textContent = Math.round(c) + '%' + (s ? ' · ' + STORMS[s.kind].name : '');
     el.style.color = s || c >= 50 ? 'var(--bad)' : c >= 25 ? 'var(--copper)' : '';
@@ -571,6 +616,8 @@ function drainEvents() {
     else if (ev.type === 'strike') { if (ev.w === G.player.w && G.player.z === 0) { addBolt(G.layers[0], ev.x, ev.y, ev.field); sfx('cavein'); shake = Math.max(shake, 4); } }
     else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
     else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
+    else if (ev.type === 'dronebuilt') { if (ev.z === G.player.z && ev.w === G.player.w) for (let i = 0; i < 6; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .12, life: .7, max: .7, col: 'rgba(140,200,255,A)', alpha: .8 }); }
+    else if (ev.type === 'ai') { const T = { grab: '<b>The AI grabbed power</b> Its compute farms are drawing three times their share for a minute. Build oversight centers, or shut farms down.', retool: `<b>The AI retooled ${ev.n} assembler${ev.n === 1 ? '' : 's'}</b> They now make processors for its farms. It is ${Math.round(aiGap())} points ahead of oversight.`, dismantle: `<b>The AI is taking the factory apart</b> Drones stripped ${ev.n} building${ev.n === 1 ? '' : 's'} for parts. Build oversight, or pull the plug: pick up its compute farms.` }; toast(T[ev.kind], 7000); sfx('deny'); if (ev.kind === 'dismantle') shake = Math.max(shake, 6); }
     else if (ev.type === 'closewin') closeWin();
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); if (!ui.demo) openWin('ages'); }
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }

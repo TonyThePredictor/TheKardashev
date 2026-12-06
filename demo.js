@@ -164,7 +164,7 @@ async function run2() {
   // the plan: 100 by 70 tiles, with the engineer's landing spot near its top-left corner
   // three sites: a coal field to the west, the works in the middle, a spaceport far to the east
   const OX = 40, OY = 50, R = (dx, dy) => [OX + dx, OY + dy];
-  prepRegion(P, OX - 42, OY - 2, 222, 76);
+  prepRegion(P, OX - 42, OY - 2, 222, 80);
   clearRect(P, OX - 1, OY - 1, 102, 72); clearRect(P, OX + 136, OY, 16, 66);
   for (let j = 0; j < 3; j++) for (let i = 0; i < 42; i++) P.tile[P.idx(OX + i, OY + j)] = j === 0 && i > 1 && i < 40 ? T_DEEP : T_WATER;
   stampOre(P, ...R(1, 16), 18, 7, 1);   // iron
@@ -412,6 +412,41 @@ async function run2() {
   rebuildAll();
   say('Time-lapse: climate damage falls back under 25%. The skies clear.'); await warp(3, 20); W0.climate = 20; W0.wx.next = 1e12;
   ui.look = null;
+
+  // ---- machine minds: the most tempting shortcut of all ----
+  await research('machine-learning', 'Time-lapse: Machine learning.');
+  ui.zoomTo = 0.6;
+  say('Compute farms turn processors and 20 MW each into AI capability. Every point speeds up research by 5% and every machine by 2%.');
+  const farms = [];
+  for (const [fx, fy] of [[4, 53], [10, 53]]) {
+    const spot = ring(...R(fx, fy), 10, (x, y) => P.canPlace('compute-farm', x, y, 0) && P.canPlace('pole', x + 4, y + 1, 0) && !farms.some(f => Math.abs(f.x - x) < 6 && Math.abs(f.y - y) < 6));
+    if (!spot) { fails++; continue; } at(...spot); const f = put('compute-farm', ...spot); put('pole', spot[0] + 4, spot[1] + 1); if (f) { f.inv.processor = 50; farms.push(f); } await step(400);
+  }
+  rebuildAll();
+  say('Time-lapse: capability climbs to 5, as far as it goes until I choose a path.'); await warp(4, 40);
+  G.ai.cap = Math.max(G.ai.cap, 5);
+  say('The choice. A bounded AI stops at a safe ceiling. A self-improving one has no ceiling: the smarter it gets, the faster it improves itself.'); await sleep(5500);
+  await research('self-improvement', 'I take the shortcut: researching Self-improvement. There is no going back.');
+  for (const f of farms) f.inv.processor = 50;
+  const recipes = new Map(); for (const e of P.ents.values()) if (e.k === 'assembler') recipes.set(e, e.recipe);
+  say('Time-lapse: capability runs away, and each farm draws more power as it grows.'); ui.warp = 40;
+  { const t0 = performance.now(); while (!stop && G.ai.cap < 14 && performance.now() - t0 < 12000) { for (const f of farms) f.inv.processor = 50; G.ai.next = 1e12; await sleep(150); } ui.warp = 0; G.ai.cap = Math.max(G.ai.cap, 14); }
+  say(`Research now runs ${aiResearchBonus().toFixed(1)} times as fast. But nothing is watching it.`); await sleep(3500);
+  G.ai.next = 0; aiIncident(aiGap()); G.ai.next = 1e12; ui.look = [...R(40, 34)];
+  const retooled = [...recipes].filter(([e, r]) => P.ents.has(e.id) && e.recipe !== r).length;
+  say(`${retooled} assemblers just switched to making processors for its farms. Nobody told them to.`); await sleep(5000);
+  await research('alignment-research', 'Time-lapse: Alignment research.');
+  ui.look = null;
+  say('Oversight centers, 10 MW each, build alignment. About one per farm keeps a growing mind in check.');
+  for (const [fx, fy] of [[4, 59], [10, 59]]) {
+    const spot = ring(...R(fx, fy), 10, (x, y) => P.canPlace('oversight-center', x, y, 0) && P.canPlace('pole', x + 3, y + 1, 0));
+    if (!spot) { fails++; continue; } at(...spot); put('oversight-center', ...spot); put('pole', spot[0] + 3, spot[1] + 1); await step(400);
+  }
+  rebuildAll();
+  say('Time-lapse: alignment catches up. I set the assemblers back.'); await warp(3, 40); G.ai.align = Math.max(G.ai.align, G.ai.cap - 2);
+  for (const [e, r] of recipes) if (P.ents.has(e.id) && e.recipe !== r) { e.recipe = r; e.inv = {}; e.prog = 0; }
+  say(`Capability ${G.ai.cap.toFixed(0)}, oversight ${G.ai.align.toFixed(0)}: fast research, for ${Math.round(farms.reduce((a, f) => a + farmPower(f), 0) / 1e6 + 20)} MW and a steady diet of processors.`); await sleep(5000);
+
   // ---- a look at the whole thing ----
   say('The works so far, from above.'); ui.look = [...R(40, 34)]; ui.zoomTo = 0.3; await warp(6, 6);
   await research('rocket-silo', 'The Space Age. Time-lapse: researching the Rocket silo.');
@@ -458,6 +493,26 @@ async function run2() {
   silo.payload = 'survey-satellite'; K.openWin('ent', silo); await sleep(3500); K.closeWin();
   launchOrbit(silo); await sleep(5000);
   say('1,000 orbit packs come back. More launches unlock more research, so the spaceport grows.'); await sleep(3500);
+
+  // ---- builder swarms: a blueprint stamped four times, built by drones as the panels arrive ----
+  await research('drones', 'Time-lapse: Drones.');
+  await research('builder-swarms', 'Time-lapse: Builder swarms. Drones learn to build.');
+  ui.zoomTo = 0.55; ui.look = [...R(81, 27)];
+  const solarRow = bpCapture(P, ...R(67, 25), ...R(95, 27), 'Solar row');
+  say(`I save one row of the solar field as a blueprint: ${solarRow ? solarRow.items.length : 0} buildings.`); await sleep(3500);
+  await many(poles([[64, 65], [64, 71], [71, 71], [78, 71], [85, 71], [92, 71], [99, 71], [106, 71], [113, 71], [120, 71]].map(([x, y]) => R(x, y))), 60);
+  const docks = [], supply = [];
+  for (let k = 0; k < 4; k++) { at(...R(64 + 16 * k, 72)); const d = put('drone-dock', ...R(64 + 16 * k, 72)); if (d) { d.inv.drone = 20; docks.push(d); } const c = put('iron-chest', ...R(68 + 16 * k, 73)); if (c) supply.push(c); await step(200); }
+  rebuildAll();
+  ui.look = [...R(96, 68)]; ui.zoomTo = 0.45;
+  say('Four drone docks by the spaceport railway. I stamp the blueprint four times: ghosts of 32 panels, waiting to be built.');
+  if (solarRow) for (const [bx, by] of [[66, 65], [66, 68], [98, 65], [98, 68]]) { bpStamp(P, solarRow, ...R(bx, by)); await step(500); }
+  await sleep(2000);
+  const half = n => { for (const c of supply) { c.inv['solar-panel'] = (c.inv['solar-panel'] || 0) + n; c.inv.pole = (c.inv.pole || 0) + 5; } };
+  half(4); say('The first panels arrive in the chests. Drones carry each one out and build it.'); await warp(8, 3);
+  say(`Planned buildings without panels just wait. ${ghostsOn(P).length} still to build.`); await sleep(3000);
+  half(6); say('The next delivery lands, and the swarm finishes the job.'); await warp(9, 3);
+  say(`${G.stats.droneBuilt || 0} buildings placed by drones, and not one by hand.`); await sleep(3500);
 
   // ---- more launch pads, each with its own clear ground ----
   ui.zoomTo = 0.5; ui.look = [...R(145, 26)];

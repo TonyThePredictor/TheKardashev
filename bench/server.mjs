@@ -1,0 +1,37 @@
+// Step-by-step play: keeps one benchmark game open and takes tool calls over
+// local HTTP, so any agent (or a person with curl) can play a scored run.
+//   node bench/server.mjs --scenario steam-sprint --player "claude-opus-5-5 (Claude Code)" --kind ai
+//   node bench/play.mjs kardashev_look '{"radius":10}'
+import http from 'node:http';
+import path from 'node:path';
+import { Game } from './game.mjs';
+import { RunLog, SCENARIOS } from './run-log.mjs';
+
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const scenario = arg('scenario', 'steam-sprint'), port = +arg('port', 7311);
+const cfg = SCENARIOS[scenario]; if (!cfg) throw new Error('unknown scenario ' + scenario);
+const game = await Game.open();
+await game.start(cfg.seed);
+const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: arg('player', 'anonymous'), kind: arg('kind', 'ai'), model: arg('model', '') });
+let done = null;
+
+async function handle(body) {
+  if (body.op === 'tools') return game.tools();
+  if (body.op === 'metrics') { const m = await game.metrics(); return { ...m, budgetLeft: log.budgetLeft(m) }; }
+  if (body.op === 'note') { log.note(body.text); return { ok: true }; }
+  if (body.op === 'screenshot') { await game.screenshot(body.file); return { ok: true, file: body.file }; }
+  if (body.op === 'finish' || done) { if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) }); return done; }
+  const m0 = await game.metrics(), left = log.budgetLeft(m0);
+  if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20) }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
+  const out = await game.call(body.tool, body.input || {});
+  const m = await game.metrics(); log.action(body.tool, body.input, out, m);
+  return { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, budgetLeft: log.budgetLeft(m) } };
+}
+
+http.createServer((req, res) => {
+  let b = ''; req.on('data', c => b += c);
+  req.on('end', async () => {
+    let out; try { out = await handle(JSON.parse(b || '{}')); } catch (e) { out = { ok: false, error: String(e.message || e) }; }
+    res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out));
+  });
+}).listen(port, '127.0.0.1', () => console.log(`benchmark ${scenario} run ${log.id} on http://127.0.0.1:${port}`));

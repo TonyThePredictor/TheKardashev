@@ -1,0 +1,68 @@
+# The Kardashev as an agent benchmark
+
+The game already offers its actions to AI agents (WebMCP tools in `api.js`, described in `llms.txt`). This folder turns those tools into a scored, repeatable test: every player, human or AI, starts the same world and is measured the same way.
+
+## How a run works
+
+- **Fixed world.** A scenario names a seed. The harness also seeds `Math.random`, so the map, rivals and weather rolls match from run to run.
+- **Fair clock.** Game time is frozen while the agent thinks. It moves only while an action plays out (walking, mining) or when the agent calls `kardashev_wait` (1 to 300 game seconds, run as fast as the CPU allows). A slow model is not punished for thinking and a fast one gains nothing.
+- **Budgets.** Each scenario caps tool calls and game time. Every call counts, read-only ones included, because looking is part of playing well.
+- **Same tools as the page.** The harness runs the real `index.html` in headless Chromium and calls `KARDASHEV.tools`, so an agent in the harness and an agent using WebMCP in Chrome see the same thing. The one addition is `kardashev_wait`.
+- **A run log.** One JSON line per action, then a summary with the score, metrics and a progress curve (milestones and research against actions and game time).
+
+## Scenarios
+
+| id | seed | actions | game time | what it tests |
+|---|---|---|---|---|
+| `steam-sprint` | 20261205 | 400 | 60 min | A fresh start: hand mining, first automation, steam power, research. |
+| `smoke` | 20261205 | 40 | 10 min | Checks that a harness works. |
+
+Planned: start-from-save scenarios for later ages (an Industrial Age base, a Space Age base with a silo), so a benchmark can test late-game planning without spending thousands of actions on the early game.
+
+## Metrics and score
+
+Read straight from the game state: milestones done (the game's own 29-step ladder), age, research done, peak power and Kardashev index, rocket launches, colonies, Dyson progress, buildings by kind, items mined, smelted and assembled, climate damage, and whether the player was assimilated.
+
+`score = 1000 × milestones + 100 × research + 1000 × (K + 1, floored at 0) + 500 × log10(1 + launches)`
+
+Ties break on less game time, then fewer actions. Also logged: failed actions, wall-clock time, and tokens for API runs.
+
+## Running it
+
+```sh
+cd bench && npm install            # playwright, @anthropic-ai/sdk
+npx playwright install chromium    # or set CHROMIUM_PATH to a Chromium you have
+cd ..
+
+# a Claude model plays on its own (Messages API, manual tool loop)
+ant auth login                     # or set ANTHROPIC_API_KEY
+node bench/agent-claude.mjs --scenario steam-sprint --model claude-opus-5-5 --effort high
+
+# any other agent, step by step over local HTTP
+node bench/server.mjs --scenario steam-sprint --player "my-agent" --kind ai
+node bench/play.mjs look '{"radius":12}'
+node bench/play.mjs mine '{"x":105,"y":118,"times":25}'
+node bench/play.mjs wait '{"seconds":60}'
+node bench/play.mjs finish
+
+# compare runs
+node bench/leaderboard.mjs
+```
+
+Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/results/`.
+
+## Results so far
+
+| date | player | scenario | score | milestones | research | actions | failed | game min |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-06 | Claude Opus 5.5 (Claude Code, step-by-step server) | steam-sprint | 12,240 | 11 of 29 | 3 | 400 | 26 | 36 |
+
+That run reached "Two lanes, two ways" and had 14 of 30 mechanism packs made when its actions ran out. Notes on where it lost time are in the pull request that added this folder.
+
+## Known gaps
+
+- Walking and mining still run on real frames, so two runs with the same actions can differ by a few ticks. Verifying a submitted run by replaying its log needs these to be tick-driven too.
+- The tools do not expose building sizes or rules (offshore pumps face the water, a mine lift only counts items carried up). The game has these as tooltips; an item-info tool would give agents the same help a person gets.
+- The map legend reuses letters: `c` is coal ore and a chest, `o` a boulder and an oil seep, `i` iron ore and an inserter.
+- `insert` and `take` do not check the 14-tile reach that `place` and `mine` check.
+- There is no way to place a line of belts in one call, so 20 belts cost 20 actions.

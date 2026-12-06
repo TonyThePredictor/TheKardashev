@@ -202,6 +202,14 @@ async function run2() {
   await lay('pipe', ...R(3, 4), ...R(3, 5), 0, 90); await lay('pipe', ...R(4, 5), ...R(26, 5), 0, 70);
   const boilers = [];
   for (const b of BX) { at(...R(b, 7)); const bo = put('boiler', ...R(b, 6)); if (bo) { bo.fuel = { item: 'coal', n: 50 }; boilers.push(bo); } else fails++; await step(150); await many([['steam-engine', ...R(b, 8), 0], ['steam-engine', ...R(b, 11), 0], ['pole', ...R(b + 2, 10)]], 90); }
+  await sleep(600);
+  // the clean path, from the start: water wheels on the shore and a nursery replanting the cleared land
+  G.tech.done['water-wheels'] = G.tech.done.forestry = true;
+  say('A clean path from the start: three water wheels on the lake shore. 100 kW each, no fuel, no smoke.');
+  await many([['water-wheel', ...R(30, 3), 0], ['water-wheel', ...R(32, 3), 0], ['water-wheel', ...R(34, 3), 0], ['pole', ...R(28, 4)], ['pole', ...R(33, 4)]], 160);
+  ui.zoomTo = 0.7;
+  say('And a tree nursery west of the works. Every forest I clear stops soaking up smoke; the nursery plants it back.');
+  { const ns = ring(...R(-12, 22), 6, (x, y) => P.canPlace('tree-nursery', x, y, 0)); if (ns) { at(...ns); put('tree-nursery', ...ns); await warp(4, 30); } else fails++; }
   await sleep(1200);
 
   // ---- mining and smelting: two identical blocks, iron then copper ----
@@ -429,6 +437,13 @@ async function run2() {
     }
     rebuildAll(); return lost.length;
   };
+  // strip mining: a shortcut with a cost that stays in the ground
+  await research('strip-mining', 'Time-lapse: Strip mining. A shortcut: the electric drills dig twice as fast.');
+  ui.look = [...R(10, 19)]; ui.zoomTo = 0.7;
+  say('Twice the ore. But the pits spread, and the ground around the drills turns barren.'); await warp(5, 60);
+  K.openWin('climate');
+  say('The climate panel lists every shortcut I have taken, what each one buys, what it costs, and the clean path around it. Each one switches per planet.'); await sleep(6000);
+  K.closeWin();
   ui.look = [...R(40, 30)]; ui.zoomTo = 0.45;
   W0.climate = 58;
   say('All those hours of coal smoke have a cost. Climate damage on Ember is at 58%, and the weather is turning.'); await sleep(4500);
@@ -436,8 +451,8 @@ async function run2() {
   startStorm(W0, 'lightning');
   ui.warp = 6; await sleep(4500); ui.warp = 0;
   endStorm(W0); W0.wx.next = 1e12;
-  const hit = before.filter(o => !P.ents.has(o.id)).length;
-  say(`A lightning storm. ${hit} building${hit === 1 ? '' : 's'} struck and gone.`); await sleep(3500);
+  const hit = before.filter(o => !P.ents.has(o.id)).length, sunk = G.stats.sinkholes || 0;
+  say(`A lightning storm. ${hit} building${hit === 1 ? '' : 's'} gone${sunk ? `, ${sunk} of them swallowed by sinkholes in the barren ground of the strip mines` : ''}. Rockets could not have flown through it either.`); await sleep(4500);
   await restore(before, 'Time-lapse: I rebuild the N lost buildings.');
   await research('meteorology', 'Time-lapse: Meteorology, for storm warnings and lightning rods.');
   G.tech.done['battery-banks'] = true;
@@ -477,6 +492,16 @@ async function run2() {
   say('Scrubbers pull the damage back down, at 2 MW each.');
   for (const [sx2, sy2] of [[6, 40], [6, 46]]) { const spot = ring(...R(sx2, sy2), 6, (x, y) => P.canPlace('scrubber', x, y, 0) && P.canPlace('pole', x + 3, y + 1, 0)); if (!spot) { fails++; continue; } at(...spot); put('scrubber', ...spot); put('pole', spot[0] + 3, spot[1] + 1); await step(250); }
   rebuildAll();
+  await research('land-reclamation', 'Time-lapse: Land reclamation, the clean path around strip mining.');
+  setShortcut('strip-mining', false, 'home');
+  ui.look = [...R(10, 12)]; ui.zoomTo = 0.6;
+  say('I switch strip mining off on Ember. Two land reclaimers heal the barren ground around the iron field and plant trees on it.');
+  for (const [rx, ry] of [[-4, 16], [9, 25]]) {
+    const spot = ring(...R(rx, ry), 4, (x, y) => P.canPlace('reclaimer', x, y, 0)); if (!spot) { fails++; continue; }
+    at(...spot); const rc = put('reclaimer', ...spot); await step(250); rebuildAll();
+    if (rc && rc.net < 0) { const pp = ring(spot[0] + 1, spot[1] + 1, 3, (x, y) => P.canPlace('pole', x, y, 0)); if (pp) put('pole', ...pp); rebuildAll(); }
+  }
+  ui.look = [...R(8, 19)]; await warp(6, 25);
   say('Time-lapse: climate damage falls back under 25%. The skies clear.'); await warp(3, 20); W0.climate = 20; W0.wx.next = 1e12;
   ui.look = null;
 
@@ -624,6 +649,7 @@ async function run2() {
   await sleep(5000);
   G.stats.launches = Math.max(G.stats.launches || 0, 4); G.sats = Math.max(G.sats, 4);
   await research('colonization', 'Time-lapse: four launches done. Researching Colonization with orbit packs.');
+  await research('clean-engines', 'Time-lapse: Clean engines. A thousand launches will not cook the sky.');
   ui.look = [...R(145, 44)]; ui.zoomTo = 0.8;
   await buildRockets([silo], 'the colony rocket');
   say('Now the payload. I craft a colony pod: drills, solar panels, assemblers and processors packed for another world.');
@@ -746,6 +772,8 @@ async function run2() {
   G.tech.done['planet-breaking'] = true;
   const brk = RECIPE['planet-breaker'].in;
   say(`Then the planets. Each planet breaker costs ${Object.entries(brk).map(([k, n]) => many_(k, n)).join(', ')}, and draws 40 MW for years.`); await sleep(6000);
+  G.tech.done['shielded-breaking'] = true; for (const w of G.worlds) setShortcut('planet-breaking', false, w.id);
+  say('Breaking a planet fast throws debris storms over every world. With Shielded breaking each breaker works inside a debris shield, at half the speed. I shield them all.'); await sleep(5500);
   for (const pid of ['ashen', 'velm', 'gorr', 'nix']) {
     const w = worldOf(pid); if (!w || w.gone) continue;
     dismantle(w); say(`${PLANET[pid].name} is taken apart for the sphere.`); await sleep(3000);

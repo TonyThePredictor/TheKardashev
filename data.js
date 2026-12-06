@@ -362,6 +362,9 @@ Object.assign(ITEMS, {
   'rival-wall':       { name: 'Rival wall',         stack: 1 },
   'compute-farm':     { name: 'Compute farm',       stack: 10, place: 'compute-farm' },
   'oversight-center': { name: 'Oversight center',   stack: 10, place: 'oversight-center' },
+  'water-wheel':      { name: 'Water wheel',        stack: 20, place: 'water-wheel' },
+  'tree-nursery':     { name: 'Tree nursery',       stack: 10, place: 'tree-nursery' },
+  'reclaimer':        { name: 'Land reclaimer',     stack: 10, place: 'reclaimer' },
 });
 Object.assign(BUILD, {
   'lightning-rod':   { kind: 'rod',      w: 1, h: 1, range: 7, surface: true },
@@ -382,6 +385,9 @@ Object.assign(BUILD, {
   'rival-wall':      { kind: 'rival',    w: 1, h: 1, hp: 250, rival: 'wall' },
   'compute-farm':    { kind: 'compute',  w: 4, h: 4, elec: true, power: 20e6 },
   'oversight-center': { kind: 'oversight', w: 3, h: 3, elec: true, power: 10e6 },
+  'water-wheel':     { kind: 'wheel',    w: 1, h: 1, rot: true, out: 100e3, surface: true },
+  'tree-nursery':    { kind: 'nursery',  w: 3, h: 3, surface: true },
+  'reclaimer':       { kind: 'reclaimer', w: 3, h: 3, elec: true, power: 1e6, surface: true },
 });
 RECIPES.push(
   { id: 'yellowcake',     out: { 'yellowcake': 1 },       in: { 'uranium-ore': 10 }, t: 10, by: 'centrifuge', tech: 'nuclear-power' },
@@ -404,6 +410,9 @@ RECIPES.push(
   { id: 'trade-post',     out: { 'trade-post': 1 },       in: { 'wood': 20, 'iron-plate': 10, 'stone-brick': 10 }, t: 3, tech: 'diplomacy' },
   { id: 'compute-farm',   out: { 'compute-farm': 1 },     in: { 'processor': 100, 'steel-plate': 50, 'battery': 20, 'copper-cable': 200 }, t: 20, tech: 'machine-learning' },
   { id: 'oversight-center', out: { 'oversight-center': 1 }, in: { 'processor': 40, 'concrete': 100, 'steel-plate': 40, 'relay-board': 40 }, t: 20, tech: 'alignment-research' },
+  { id: 'water-wheel',    out: { 'water-wheel': 1 },     in: { 'wood': 10, 'iron-gear': 4, 'copper-cable': 6 }, t: 1, tech: 'water-wheels' },
+  { id: 'tree-nursery',   out: { 'tree-nursery': 1 },    in: { 'wood': 20, 'stone-brick': 10, 'iron-plate': 5 }, t: 2, tech: 'forestry' },
+  { id: 'reclaimer',      out: { 'reclaimer': 1 },       in: { 'steel-plate': 20, 'engine-unit': 4, 'circuit': 10, 'stone-brick': 20 }, t: 5, tech: 'land-reclamation' },
   { id: 'fusion-reactor', out: { 'fusion-reactor': 1 },   in: { 'processor': 300, 'steel-plate': 500, 'battery': 100, 'low-density-structure': 50 }, t: 60, tech: 'cold-fusion' },
 );
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
@@ -457,12 +466,16 @@ const TECHS = [
   at('industrial-revolution',
     { id: 'diplomacy',      name: 'Diplomacy',      cost: R1, units: 20, t: 5, needs: [], text: 'Trade posts: sell goods to a rival and buy theirs. Trade raises relations, and treaties open up.' },
     { id: 'fortifications', name: 'Fortifications', cost: R1, units: 30, t: 5, needs: ['automation'], text: 'Stone walls and gun towers. Towers shoot raiders in range and burn rifle rounds, which inserters can feed.' },
-    { id: 'militia',        name: 'Militia',        cost: R1, units: 30, t: 5, needs: ['fortifications'], text: 'Rifle rounds and barracks. Barracks train squads from rounds and iron, and send them to attack.' });
+    { id: 'militia',        name: 'Militia',        cost: R1, units: 30, t: 5, needs: ['fortifications'], text: 'Rifle rounds and barracks. Barracks train squads from rounds and iron, and send them to attack.' },
+    { id: 'forced-draught', name: 'Forced draught', cost: R1, units: 25, t: 5, needs: ['automation'], shortcut: true, text: 'Shortcut: fans blast air through the fire, so a boiler feeds 2.7 MW, enough for three steam engines. Each boiler smokes twice as much per joule.' },
+    { id: 'water-wheels',   name: 'Water wheels',   cost: R1, units: 20, t: 5, needs: [], clean: true, text: 'Clean path: a water wheel set against open water makes 100 kW for ever, with no fuel and no smoke. Small, but it adds up.' },
+    { id: 'forestry',       name: 'Forestry',       cost: R1, units: 25, t: 5, needs: [], clean: true, text: 'Clean path: tree nurseries plant saplings on open ground within 8 tiles. Standing forest soaks up climate damage, and young woods soak up more.' });
   at('computing',
     { id: 'motor-columns',  name: 'Motor columns',  cost: RG, units: 100, t: 10, needs: ['engines', 'militia'], text: 'Barracks train armoured motor columns, two and a half times as strong. Each squad also takes 2 engine units.' },
     { id: 'meteorology',  name: 'Meteorology',  cost: RGB, units: 100, t: 10, needs: ['sulfur-processing'], text: 'Storm warnings a minute before a storm, and lightning rods.' },
-    { id: 'strip-mining', name: 'Strip mining', cost: RGB, units: 70, t: 10, needs: ['advanced-smelting'], shortcut: true, text: 'Shortcut: drills dig twice as fast, but every ore dug scars the planet and raises climate damage.' },
+    { id: 'strip-mining', name: 'Strip mining', cost: RGB, units: 70, t: 10, needs: ['advanced-smelting'], shortcut: true, text: 'Shortcut: electric drills dig twice as fast, but every ore dug raises climate damage and leaves the ground barren. In rainstorms barren ground opens sinkholes under the drills.' },
     { id: 'gas-venting',  name: 'Gas venting',  cost: RGB, units: 50, t: 10, needs: ['oil-processing'], shortcut: true, text: 'Shortcut: distillers and vats vent surplus fluid into the air instead of stopping. No more balancing, but every vent raises climate damage.' },
+    { id: 'land-reclamation', name: 'Land reclamation', cost: RGB, units: 80, t: 10, needs: ['advanced-smelting'], clean: true, text: 'Clean path: land reclaimers (1 MW) heal barren strip-mined ground within 10 tiles and plant trees on it. Normal drills never scar the land.' },
     { id: 'scrubbers',    name: 'Atmosphere scrubbers', cost: RGB, units: 150, t: 10, needs: ['meteorology'], text: 'Scrubbers pull climate damage back down. Each draws 2 MW.' });
   at('rocketry',
     { id: 'overclocking',  name: 'Overclocking',  cost: RGBP, units: 100, t: 10, needs: ['upgrade-chips'], shortcut: true, text: 'Shortcut: every machine runs 30% faster, but the waste heat of all that power raises climate damage.' },
@@ -482,6 +495,7 @@ const TECHS = [
 const AGE_COST = { steam: 2, industrial: 3, computer: 4, space: 5 };
 { let a = 'steam'; for (const t of TECHS) { t.units = Math.round(t.units * AGE_COST[a]); if (t.age) a = t.age; } }
 TECHS.push(
+  { id: 'clean-engines',        name: 'Clean engines',        cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 500, t: 10, needs: ['rocket-silo'], launches: 4, clean: true, text: 'Clean path: methalox engines that burn clean. Launches no longer add climate damage, which matters at a thousand launches.' },
   { id: 'orbital-yard',         name: 'Orbital yard',         cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 300, t: 10, needs: ['colonization'], launches: 16, text: 'An orbital yard builds rocket stages in space: silos make parts twice as fast.' },
   { id: 'interplanetary-trade', name: 'Interplanetary trade', cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 400, t: 10, needs: ['orbital-yard'], launches: 64, age: 'solar',
     text: 'Ends the Space Age. Landing pads and cargo routes between planets; tungsten from Gorr and ice from Nix.' },
@@ -489,7 +503,8 @@ TECHS.push(
   { id: 'dyson-swarm',          name: 'Dyson swarm',          cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 800, t: 10, needs: ['asteroid-mining'], launches: 1024, text: 'Dyson collectors around the sun, and beam receivers that bring some of that power down.' },
   { id: 'star-lifting',         name: 'Star lifting',         cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 2000, t: 10, needs: ['planet-breaking'], minAge: 'galactic', text: 'Needs a finished Dyson sphere. A star-lifting forge runs on the sphere and pulls star matter off the sun.' },
   { id: 'seed-ships',           name: 'Seed ships',           cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 3000, t: 10, needs: ['star-lifting'], text: `Seed ships: a rocket payload that crosses up to ${12} light-years to another star (ten years a light-year) and lands a starter factory there. Couriers carry you between settled stars.` },
-  { id: 'planet-breaking',      name: 'Planet breaking',      cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1000, t: 10, needs: ['dyson-swarm'], launches: 1024, text: 'A planet breaker takes a colonized world apart for the sphere. There is no undo.' },
+  { id: 'planet-breaking',      name: 'Planet breaking',      cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1000, t: 10, needs: ['dyson-swarm'], launches: 1024, shortcut: true, text: 'A planet breaker takes a colonized world apart for the sphere. There is no undo. Breaking fast throws up debris storms that raise climate damage on every world.' },
+  { id: 'shielded-breaking',    name: 'Shielded breaking',    cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1200, t: 10, needs: ['planet-breaking'], clean: true, text: 'Clean path: a planet breaker can work inside a debris shield. Half the speed, and no debris storms. Switch it per planet in the climate panel.' },
 );
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
 const PLAYER_SLOTS = 60; // stacks the player can carry
@@ -707,4 +722,7 @@ Object.assign(DESC, {
   'centrifuge': 'Spins uranium ore into yellowcake, enriches it, and reprocesses spent rods.',
   'fission-reactor': '40 MW from fuel rods. Pipe water to it for cooling: without water it heats up and melts down, wrecking everything nearby.',
   'fusion-reactor': '250 MW from fusion cells. Clean: no cooling, no meltdown, no climate damage.',
+  'water-wheel': 'Set it facing open water. 100 kW of clean power, no fuel. Connect it with a power pole.',
+  'tree-nursery': 'Plants a sapling on open ground within 8 tiles every few seconds. Needs nothing. Forests soak up climate damage.',
+  'reclaimer': 'Heals barren strip-mined ground within 10 tiles, one tile at a time, and plants trees on it. 1 MW.',
 });

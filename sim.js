@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), shipments: () => [], liftoffs: () => [], cwires: () => [] };
+const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), shipments: () => [], liftoffs: () => [], cwires: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -123,12 +123,12 @@ function insertFacing(t, item, d) { return t.k === 'belt' || t.k === 'splitter' 
 function beltLen(b) { return b.len || 1; }
 
 // burn fuel for `joules`; returns fraction actually available (0..1)
-const OC = () => (G.tech.done.overclocking ? 1.3 : 1) * aiMachineBonus();
+const OC = () => (shortcutOn('overclocking', CLIMATE_W) ? 1.3 : 1) * aiMachineBonus();
 function burn(e, joules) {
   if (e.energy < joules && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; if (--e.fuel.n <= 0) e.fuel = null; }
   if (e.energy <= 0) return 0;
   const f = Math.min(1, e.energy / joules); e.energy -= joules * f;
-  if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn); // smoke
+  if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn * burnStrain(e)); // smoke
   return f;
 }
 
@@ -171,7 +171,7 @@ function tickWorld(w) {
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w) * starSun(w.id);
-  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
@@ -182,7 +182,7 @@ function tickWorld(w) {
     if (!e.water || (!e.fuel && e.energy <= 0)) continue;
     const per = new Map();
     for (const en of e.engines) if (en.net >= 0) per.set(en.net, (per.get(en.net) || 0) + BUILD['steam-engine'].out);
-    let left = BUILD.boiler.out; e.split = [];
+    let left = boilerOut(w); e.split = [];
     for (const [net, c] of per) { const g = Math.min(c, left); left -= g; NETS.get(net).cap += g; e.split.push([net, g]); e.cap += g; }
     boilers.push(e);
   }
@@ -212,9 +212,9 @@ function tickWorld(w) {
     if (use > 0) { burn(bo, use * TICK); if (!bo.pumpTouch) fluidTake(bo, 'water', BUILD.boiler.water * (use / BUILD.boiler.out) * TICK); }
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
-  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub' || e.k === 'wheel') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
   for (const r of reactors) reactorBurn(r, r.cap ? NETS.get(r.net).load : 0, w);
-  if (G.tech.done.overclocking) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
+  if (shortcutOn('overclocking', w)) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
   CLIMATE_W = null;
   return { total, cap, dem };
 }
@@ -269,7 +269,7 @@ function tickLayer(P, sat, want) {
         let f = 1;
         if (b.burner) { f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; } }
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
-        const strip = G.tech.done['strip-mining'] && !b.burner;
+        const strip = shortcutOn('strip-mining', CLIMATE_W) && !b.burner;
         e.prog += b.speed * TICK * f * (1 + boostOf(e).speed) * (strip ? 2 : 1) * OC();
         if (e.prog >= 1) {
           e.prog -= 1;
@@ -278,7 +278,7 @@ function tickLayer(P, sat, want) {
           if (!tiles.length) { e.status = 'depleted'; e.prog = 0; break; }
           const k = tiles[(Math.random() * tiles.length) | 0], item = ORE[P.ore[k]];
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
-          e.hold = item; bump(G.stats.mined, item); if (strip && P.z === 0) climateAdd(CLIMATE_W, CLIMATE.strip);
+          e.hold = item; bump(G.stats.mined, item); if (strip && P.z === 0) { climateAdd(CLIMATE_W, CLIMATE.strip); scarTile(CLIMATE_W, P, k, e); }
           const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null;
         }
         break;
@@ -325,8 +325,9 @@ function tickLayer(P, sat, want) {
         e.working = false; if (e.done) { e.status = 'done'; break; }
         if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
         want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
-        e.status = 'working'; e.working = true; e.prog += TICK * f / SPHERE.breakTime;
-        for (const ow of G.worlds) climateAdd(ow, CLIMATE.breaker * TICK); // debris storms everywhere
+        const fast = shortcutOn('planet-breaking', CLIMATE_W); // off = inside a debris shield: half speed, no debris
+        e.status = fast ? 'working' : 'shieldbreak'; e.working = true; e.prog += TICK * f / SPHERE.breakTime * (fast ? 1 : 0.5);
+        if (fast) for (const ow of G.worlds) climateAdd(ow, CLIMATE.breaker * TICK); // debris storms everywhere
         if (e.prog >= 1) { e.done = true; G.events.push({ type: 'breakerdone' }); }
         break;
       }
@@ -347,7 +348,7 @@ function tickLayer(P, sat, want) {
         if (!e.recipe) { e.status = 'norecipe'; break; }
         const r = RECIPE[e.recipe], outItem = Object.keys(r.out)[0], outN = outItem ? r.out[outItem] : 0;
         if (outItem && e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
-        const vent = !!G.tech.done['gas-venting'];
+        const vent = shortcutOn('gas-venting', CLIMATE_W);
         if (!vent && r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
         // fluids trickle into a small tank inside the machine, enough for two batches
         const fb = e.fbuf || (e.fbuf = {});
@@ -395,6 +396,7 @@ function tickLayer(P, sat, want) {
       case 'silo': {
         e.working = false;
         if (e.parts >= partsNeeded()) {
+          if (e.auto && launchHold(CLIMATE_W)) { e.status = 'weatherhold'; break; }
           if (e.auto && e.route && e.cargo && Object.keys(e.cargo).length) { launchCargo(e); break; }
           if (e.auto && payloadKind(e.payload) === 'orbit') { launchOrbit(e); break; }
           if (G.time - (e.plumeT || -9) > 1) { e.plumeT = G.time; e.plume = plumeBlockers(e).length; }
@@ -445,7 +447,7 @@ function tickCaves(P) {
   const d = -P.z;
   for (const c of P.comps) {
     if (!c.active) continue;
-    c.level = Math.min(1, c.level + SEEP[d] * TICK);
+    c.level = Math.min(1, c.level + SEEP[d] * floodFactor(CLIMATE_W) * TICK);
     if (c.level > 0.15 && !c.wet) { c.wet = true; G.events.push({ type: 'wet', z: P.z }); }
     // strain: dug-out halls with no support creak; floodwater softens everything
     const u = c.unsup.length;
@@ -610,7 +612,7 @@ function updatePlayer() {
   if (mx || my) {
     const wet = P.z < 0 ? (P.caveAt(Math.floor(p.x), Math.floor(p.y)) || { level: 0 }).level : 0;
     const under = P.entAt(Math.floor(p.x), Math.floor(p.y)), road = under && under.k === 'road' ? 1.5 : 1;
-    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag * road;
+    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag * road * (P.z === 0 ? wxWalk(curWorld()) : 1);
     const nx = p.x + mx / l * sp, ny = p.y + my / l * sp;
     const stuck = !walkable(P, p.x, p.y); // e.g. an old save with a building on the player: let them walk out
     if (stuck || walkable(P, nx, p.y)) p.x = nx;
@@ -712,6 +714,7 @@ function launchCheck(e, dest) {
   if (e.parts < partsNeeded()) return `the rocket is not built yet (${e.parts} of ${partsNeeded()} parts)`;
   if (e.payload !== 'colony-pod') return 'put a colony pod in the silo first';
   if (plumeBlockers(e).length) return PLUME_MSG;
+  if (siloHold(e)) return HOLD_MSG;
   if (!G.tech.done.colonization) return 'research Colonization first';
   if (!starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).home) return 'colony pods only reach planets around the Hearth: send a seed ship to another star';
   const p = PLANET[dest]; if (!p) return 'unknown planet';
@@ -725,7 +728,7 @@ function launchRocket(e, dest) {
   const from = G.player.w; curWorld().dock = { x: G.player.x, y: G.player.y };
   // the engineer rides along in the capsule
   G.flight = { kind: 'colony', from, dest, t: 0, x: e.x + e.w / 2, y: e.y + e.h / 2, z: e.z };
-  climateAdd(curWorld(), CLIMATE.launch);
+  climateAdd(curWorld(), launchStrain());
   bump(G.stats, 'launches'); G.events.push({ type: 'launch', dest });
   return '';
 }
@@ -845,7 +848,7 @@ function loadGame() {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load

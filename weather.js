@@ -70,6 +70,7 @@ function tickWeather(w) {
   if (w.climate === undefined) w.climate = 0;
   climateAdd(w, -CLIMATE.decay * TICK);
   for (const e of P.ents.values()) if (e.k === 'scrubber' && e.working) climateAdd(w, -BUILD[e.type].clean * TICK);
+  tickEco(w); tickSinkholes(w);
   const wx = w.wx || (w.wx = { next: G.time + 240 + Math.random() * 240, cur: null, warned: false });
   const c = w.climate;
   if (!wx.cur) {
@@ -119,7 +120,7 @@ function tickClimateMachines(P, w, sat, want) {
       const f = sat(e); e.on = f >= 0.95; e.status = e.on ? (storm ? 'shielding' : 'working') : f > 0 ? 'lowpower' : 'nopower';
     } else if (e.k === 'scrubber') {
       want(e, b.power); const f = sat(e); e.working = f >= 0.5; e.status = e.working ? 'working' : 'nopower';
-    }
+    } else if (e.k === 'reclaimer' && P.z === 0) tickReclaimer(P, w, e, sat, want);
   }
 }
 // fuel a reactor can still burn, in joules
@@ -164,6 +165,7 @@ function meltdown(P, e, w) {
 function drawWeather(c, P, ox, oy, S, time, CW, CH) {
   if (P.z !== 0) return;
   const w = G.worlds.find(x => x.layers[0] === P); if (!w) return;
+  drawScars(c, P, w, ox, oy, S, CW, CH);
   // shields first, under the weather
   const storm = weatherOf(w);
   for (const f of P.ents.values()) if (f.k === 'field' && f.on) {
@@ -210,3 +212,207 @@ function drawWeather(c, P, ox, oy, S, time, CW, CH) {
 const WX_BOLTS = [];
 function addBolt(P, x, y, field) { WX_BOLTS.push({ P, x, y, t: 0, seed: Math.random() * 100, field }); }
 function tickBolts(dt) { for (let i = WX_BOLTS.length - 1; i >= 0; i--) { WX_BOLTS[i].t += dt; if (WX_BOLTS[i].t > 0.4) WX_BOLTS.splice(i, 1); } }
+
+// ---- shortcuts with a real cost, and the clean paths around them ----
+// A shortcut tech is a switch per planet: on by default once researched, so one world can run dirty
+// while another stays clean. Clean-path techs give the slower answer to each shortcut.
+// G.eco (saved): off[world][tech] = true when a shortcut is switched off there; scar[world] = strip-mined
+// tiles (barren until reclaimed); planted[world] = tiles where nurseries or reclaimers grew a tree.
+const ECO = {
+  forest: 0.0015,     // per second, a planet's full original forest; less as it is cut down
+  nursery: 0.0004,    // per second, each tree nursery while its young woods grow
+  plantEvery: 6,      // seconds between saplings from one nursery
+  reachN: 8,          // nursery reach in tiles
+  reclaimEvery: 1.5,  // seconds per scarred tile a reclaimer heals
+  reachR: 10,
+  sinkEvery: 4,       // seconds between sinkholes in a rainstorm on scarred ground
+  wheel: 100e3,       // watts from one water wheel
+};
+// the shortcut switches: what each one buys and what it costs
+const SHORTCUTS = [
+  { id: 'forced-draught', buys: 'Boilers feed 2.7 MW (three engines) instead of 1.8 MW.', costs: 'Every boiler smokes twice as much per joule.', clean: ['water-wheels', 'forestry'] },
+  { id: 'gas-venting', buys: 'Distillers and vats vent surplus fluid instead of stopping.', costs: 'Every unit vented raises climate damage.', clean: [] },
+  { id: 'strip-mining', buys: 'Electric drills dig twice as fast.', costs: 'Mined ground turns barren, and in rainstorms barren ground opens sinkholes under the drills.', clean: ['land-reclamation'] },
+  { id: 'overclocking', buys: 'Every machine runs 30% faster.', costs: 'Waste heat from all power used raises climate damage.', clean: [] },
+  { id: 'planet-breaking', buys: 'Planet breakers work at full speed.', costs: 'Debris storms raise climate damage on every world while one works.', clean: ['shielded-breaking'], needs: 'shielded-breaking' },
+];
+const SHORTCUT = Object.fromEntries(SHORTCUTS.map(s => [s.id, s]));
+function ecoState() { return G.eco || (G.eco = { off: {}, scar: {}, planted: {} }); }
+function shortcutOn(id, w) {
+  if (!G.tech.done[id]) return false;
+  const wid = w ? w.id : G.player.w, off = ecoState().off[wid];
+  return !(off && off[id]);
+}
+// can the player switch this one here? planet breaking needs Shielded breaking first
+function shortcutSwitchable(id) { const s = SHORTCUT[id]; return !!s && !!G.tech.done[id] && (!s.needs || !!G.tech.done[s.needs]); }
+function setShortcut(id, on, wid = G.player.w) {
+  if (!SHORTCUT[id]) return 'unknown shortcut';
+  if (!G.tech.done[id]) return `research ${TECH[id].name} first`;
+  if (SHORTCUT[id].needs && !G.tech.done[SHORTCUT[id].needs]) return `research ${TECH[SHORTCUT[id].needs].name} first: until then it can only run flat out`;
+  const off = ecoState().off; off[wid] = off[wid] || {};
+  if (on) delete off[wid][id]; else off[wid][id] = true;
+  G.events.push({ type: 'shortcut', id, on: !!on, w: wid });
+  return '';
+}
+// weather that reaches past the buildings
+function wxWalk(w) { const s = weatherOf(w); return s && (s.kind === 'dust' || s.kind === 'super') ? 0.7 : 1; }
+function floodFactor(w) { const c = climateOf(w); return c >= 75 ? 2 : c >= 50 ? 1.5 : 1; }
+function launchHold(w) { const s = weatherOf(w); return !!s && (s.kind === 'lightning' || s.kind === 'super'); }
+const HOLD_MSG = 'grounded by the storm: rockets do not fly through lightning or a super-storm. Wait for it to pass, or bring climate damage down';
+function siloHold(e) { const P = G.layers[-e.z] || G.planet; return launchHold(worldOf(curWorldIdOf(P))); }
+function launchStrain() { return G.tech.done['clean-engines'] ? 0 : CLIMATE.launch; }
+function boilerOut(w) { return BUILD.boiler.out * (shortcutOn('forced-draught', w) ? 1.5 : 1); }
+function burnStrain(e) { return e.k === 'boiler' && shortcutOn('forced-draught', CLIMATE_W) ? 2 : 1; }
+// strip mining scars the ground it digs
+function scarTile(w, P, k, e) {
+  if (!w || P.z !== 0) return;
+  const sc = ecoState().scar, m = sc[w.id] || (sc[w.id] = {});
+  // spoil: the pit spreads a tile past the drill's footprint
+  if (e && Math.random() < 0.5) { const x = e.x - 1 + ((Math.random() * (e.w + 2)) | 0), y = e.y - 1 + ((Math.random() * (e.h + 2)) | 0); if (P.inb(x, y)) { const j = P.idx(x, y); if (!m[j] && !SOLID[P.tile[j]] && P.tile[j] < T_WATER) { m[j] = 1; if (P.feat[j] === 1) { P.feat[j] = 0; P.featGone.add(j); } if (P.tile[j] === T_GRASS || P.tile[j] === T_SAND) { P.tile[j] = T_DRY; P.changed.add(j); if (P.col) setTileCol(P, j); } } } }
+  if (m[k]) return;
+  m[k] = 1;
+  if (P.tile[k] === T_GRASS || P.tile[k] === T_SAND) { P.tile[k] = T_DRY; P.changed.add(k); if (P.col) setTileCol(P, k); }
+}
+function plantTree(w, P, k) {
+  P.feat[k] = 1; P.featGone.delete(k);
+  const pl = ecoState().planted; (pl[w.id] || (pl[w.id] = [])).push(k);
+}
+// applied while a save loads, before the felled trees are taken away again
+function ecoLoadWorld(w) {
+  const P = w.layers[0], pl = ecoState().planted[w.id] || [];
+  for (const k of pl) P.feat[k] = 1;
+}
+function treeCount(w) {
+  const P = w.layers[0];
+  if (w._trees === undefined || G.time - (w._treesT || 0) > 10) {
+    let n = 0; for (let i = 0; i < P.feat.length; i++) if (P.feat[i] === 1) n++;
+    w._trees = n; w._treesT = G.time;
+    if (w._trees0 === undefined) w._trees0 = Math.max(1, n + P.featGone.size);
+  }
+  return w._trees;
+}
+function forestShare(w) { treeCount(w); return Math.min(1.5, w._trees / w._trees0); }
+// a free tile a sapling can take: open ground, no building, not barren, not water
+function plantable(P, k, scars) { const t = P.tile[k]; return (t === T_GRASS || t === T_DRY) && !P.feat[k] && !P.grid[k] && !(scars && scars[k]) && !P.ore[k]; }
+function tickEco(w) {
+  const P = w.layers[0];
+  // standing forests soak up some of the damage
+  if (P.feat) climateAdd(w, -ECO.forest * forestShare(w) * TICK);
+  const scars = ecoState().scar[w.id];
+  for (const e of P.ents.values()) {
+    if (e.k === 'wheel') { e.status = e.net >= 0 ? 'working' : 'nopole'; e.working = e.net >= 0; continue; }
+    if (e.k === 'nursery') {
+      e.t = (e.t || 0) + TICK;
+      if (e.t < ECO.plantEvery) continue;
+      e.t = 0;
+      let done = false;
+      for (let tries = 0; tries < 24 && !done; tries++) {
+        const x = e.x + 1 + Math.round((Math.random() * 2 - 1) * ECO.reachN), y = e.y + 1 + Math.round((Math.random() * 2 - 1) * ECO.reachN);
+        if (!P.inb(x, y)) continue;
+        const k = P.idx(x, y);
+        if (plantable(P, k, scars)) { plantTree(w, P, k); done = true; G.events.push({ type: 'sapling', w: w.id, x: x + 0.5, y: y + 0.5 }); }
+      }
+      e.status = done ? 'planting' : 'woodsfull'; e.working = done;
+      if (done) climateAdd(w, -ECO.nursery * ECO.plantEvery);
+    }
+  }
+}
+// reclaimers draw power, so they tick with the other climate machines
+function tickReclaimer(P, w, e, sat, want) {
+  const b = BUILD[e.type], scars = ecoState().scar[w.id];
+  // the next barren tile in reach that no building stands on
+  let pick = -1;
+  if (scars) for (const ks in scars) { const k = +ks, x = k % P.W, y = (k / P.W) | 0; if (!P.grid[k] && Math.hypot(x + 0.5 - (e.x + 1.5), y + 0.5 - (e.y + 1.5)) <= ECO.reachR) { pick = k; break; } }
+  if (pick < 0) { want(e, b.power * 0.05); e.status = 'noscars'; e.working = false; return; }
+  want(e, b.power); const f = sat(e);
+  if (!f) { e.status = 'nopower'; e.working = false; return; }
+  e.status = 'reclaiming'; e.working = true;
+  e.prog = (e.prog || 0) + TICK * f / ECO.reclaimEvery;
+  if (e.prog < 1) return;
+  e.prog = 0;
+  const k = pick;
+  delete scars[k];
+  if (P.tile[k] === T_DRY) { P.tile[k] = T_GRASS; P.changed.add(k); if (P.col) setTileCol(P, k); }
+  if (!P.ore[k] && !P.feat[k] && Math.random() < 0.5) plantTree(w, P, k);
+  bump(G.stats, 'reclaimed');
+  G.events.push({ type: 'sapling', w: w.id, x: k % P.W + 0.5, y: ((k / P.W) | 0) + 0.5 });
+}
+// rain on barren ground: sinkholes open under whatever stands on it
+function tickSinkholes(w) {
+  const s = weatherOf(w); if (!s || s.kind === 'dust') return;
+  const scars = ecoState().scar[w.id]; if (!scars) return;
+  s.sink = (s.sink || 0) + TICK;
+  if (s.sink < ECO.sinkEvery) return;
+  s.sink = 0;
+  const P = w.layers[0], keys = Object.keys(scars); if (!keys.length) return;
+  const fields = fieldsOn(P);
+  for (let tries = 0; tries < 30; tries++) {
+    const k = +keys[(Math.random() * keys.length) | 0], e = P.grid[k] && P.ents.get(P.grid[k] - 1);
+    if (!e) continue;
+    const x = k % P.W + 0.5, y = ((k / P.W) | 0) + 0.5;
+    if (shielded(fields, x, y)) continue;
+    G.events.push({ type: 'sinkhole', w: w.id, x, y });
+    stormDestroy(P, e, 'sinkhole'); bump(G.stats, 'sinkholes');
+    return;
+  }
+}
+// the climate window: every planet's damage, what the weather does at each level, and the switches here
+const RISK = [[0, 'Under 25%', 'Clear skies. A clean base never sees weather.'], [25, '25 to 50%', 'Dust storms dim solar panels and slow the engineer. Acid rain eats belts, pipes, poles and inserters in the open.'],
+  [50, '50 to 75%', 'Lightning destroys what it hits. Caves flood half again as fast. Rockets stay grounded while it lasts.'], [75, 'Over 75%', 'Super-storms wreck everything in their path that no force field covers. Caves flood twice as fast.']];
+function climateWinHTML(esc) {
+  const w = curWorld(), c = climateOf(w), here = PLANET[w.id].name;
+  const band = c >= 75 ? 3 : c >= 50 ? 2 : c >= 25 ? 1 : 0;
+  let h = `<p style="margin:0 0 10px;color:#d4c6aa">Each planet keeps its own climate damage. Smoke, venting, strip mining, waste heat and launches raise it; forests, nurseries, scrubbers and time bring it down. The worse it gets, the worse the weather. Storms destroy buildings for good; underground is safe, and force fields hold them off while they have full power.</p>`;
+  h += `<div class="cols"><div><h4>Planets</h4>${G.worlds.map(o => { const v = climateOf(o), s = weatherOf(o); return `<div style="display:flex;gap:10px;align-items:center;margin:4px 0"><b style="min-width:70px">${esc(PLANET[o.id].name)}</b><div class="bar" style="flex:1;height:10px"><i style="width:${v}%;background:${v >= 50 ? 'var(--bad)' : v >= 25 ? 'var(--copper)' : ''}"></i></div><span style="min-width:120px;font-size:13px">${Math.round(v)}%${s ? ' · ' + esc(STORMS[s.kind].name) : ''}</span></div>`; }).join('')}
+    <p style="font-size:13px;color:var(--mute);margin:6px 0 0">Forest on ${esc(here)}: ${Math.round(forestShare(w) * 100)}% of what it was.${ecoState().scar[w.id] ? ` Barren ground from strip mining: ${Object.keys(ecoState().scar[w.id]).length} tiles.` : ''}</p>
+    <h4 style="margin-top:12px">What the weather does</h4>${RISK.map((r, i) => `<div style="margin:4px 0;${i === band ? 'color:var(--ink)' : 'color:var(--mute)'}"><b>${r[1]}${i === band ? ' · now' : ''}</b><div style="font-size:13px">${r[2]}</div></div>`).join('')}</div>`;
+  h += `<div><h4>Shortcuts on ${esc(here)}</h4>`;
+  const known = SHORTCUTS.filter(s => G.tech.done[s.id]);
+  if (!known.length) h += `<p style="font-size:14px;color:var(--mute);margin:0">None researched. Shortcut techs are marked in the research tree: each one is faster, and each one costs climate damage for as long as it runs.</p>`;
+  for (const s of known) {
+    const on = shortcutOn(s.id, w), can = shortcutSwitchable(s.id);
+    h += `<div style="padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(TECH[s.id].name)}</b>${can ? `<button class="btn${on ? '' : ' primary'}" data-act="eco:${s.id}">${s.id === 'planet-breaking' ? (on ? 'Shield the breaking here' : 'Break fast here') : on ? 'Switch off here' : 'Switch on here'}</button>` : `<span style="font-size:12px;color:var(--mute)">always on until ${esc(TECH[s.needs].name)}</span>`}</div>
+      <div style="font-size:13px;color:${on ? 'var(--copper)' : 'var(--mute)'}">${s.id === 'planet-breaking' ? (on ? 'Breaking fast.' : 'Shielded: half speed, no debris.') : on ? 'On.' : 'Off.'} ${esc(s.buys)} ${esc(s.costs)}</div>${s.clean.length ? `<div style="font-size:12px;color:var(--mute)">Clean path: ${s.clean.map(id => esc(TECH[id].name) + (G.tech.done[id] ? ' ✓' : '')).join(', ')}</div>` : ''}</div>`;
+  }
+  return h + '</div></div>';
+}
+function drawEcoEnt(c, e, px, py, S, time) {
+  const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2;
+  if (e.k === 'wheel') {
+    const [dx, dy] = DIRS[e.dir || 0], wx = cx + dx * S * 0.35, wy = cy + dy * S * 0.35;
+    c.fillStyle = '#5a3d24'; c.fillRect(px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2);
+    c.save(); c.translate(wx, wy); c.rotate((e.icon ? 0.3 : time * 1.6) * (dx || dy));
+    c.strokeStyle = '#3a2615'; c.lineWidth = S * 0.08; c.beginPath(); c.arc(0, 0, S * 0.42, 0, 7); c.stroke();
+    c.fillStyle = '#9a6d3f'; for (let k = 0; k < 8; k++) { c.rotate(Math.PI / 4); c.fillRect(-S * 0.05, S * 0.12, S * 0.1, S * 0.36); }
+    c.fillStyle = '#c9973f'; c.beginPath(); c.arc(0, 0, S * 0.12, 0, 7); c.fill(); c.restore();
+  } else if (e.k === 'nursery') {
+    shadow(c, px, py, w, h, S);
+    c.fillStyle = lg(c, px, py, px, py + h, '#7a5a3a', '#4a3420'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.15); c.fill();
+    c.fillStyle = '#3b2a1a'; for (let j = 0; j < 3; j++) c.fillRect(px + S * 0.25, py + S * (0.35 + j * 0.5), w - S * 0.5, S * 0.22);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 4; i++) { const x = px + S * (0.4 + i * 0.4), y = py + S * (0.42 + j * 0.5), g = 0.8 + 0.2 * Math.sin(time * 1.5 + i + j * 2); c.fillStyle = j % 2 ? '#5f9a46' : '#4d8a3a'; c.beginPath(); c.arc(x, y, S * 0.13 * g, 0, 7); c.fill(); }
+  } else if (e.k === 'reclaimer') {
+    shadow(c, px, py, w, h, S);
+    c.fillStyle = lg(c, px, py, px, py + h, '#8a8f6a', '#4a4f34'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
+    c.fillStyle = '#3c2c1c'; c.beginPath(); c.arc(cx, cy, S * 0.9, 0, 7); c.fill();
+    c.save(); c.translate(cx, cy); c.rotate(e.working ? time * 2 : 0);
+    c.strokeStyle = '#c9b48a'; c.lineWidth = S * 0.12; for (let k = 0; k < 3; k++) { c.rotate(Math.PI * 2 / 3); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(S * 0.4, S * 0.2, S * 0.75, 0); c.stroke(); }
+    c.restore();
+    c.fillStyle = '#5f9a46'; for (const [ox, oy] of [[-1.1, -1.1], [1.1, -1.1], [-1.1, 1.1], [1.1, 1.1]]) { c.beginPath(); c.arc(cx + ox * S, cy + oy * S, S * 0.18, 0, 7); c.fill(); }
+  }
+}
+
+// barren strip-mined ground: dug-over earth with spoil, drawn where no building stands on it
+function drawScars(c, P, w, ox, oy, S, CW, CH) {
+  const sc = G.eco && G.eco.scar[w.id]; if (!sc) return;
+  const x0 = Math.floor(-ox / S) - 1, y0 = Math.floor(-oy / S) - 1, x1 = x0 + CW / S + 2, y1 = y0 + CH / S + 2;
+  for (const ks in sc) {
+    const k = +ks, x = k % P.W, y = (k / P.W) | 0;
+    if (x < x0 || x > x1 || y < y0 || y > y1 || P.grid[k]) continue;
+    const px = ox + x * S, py = oy + y * S, h = hash2(x, y, 77);
+    c.fillStyle = `rgba(${92 + h * 20 | 0},${66 + h * 12 | 0},40,.82)`; c.fillRect(px - 0.3, py - 0.3, S + 0.6, S + 0.6);
+    if (S > 8) {
+      c.fillStyle = 'rgba(40,26,14,.55)'; c.beginPath(); c.ellipse(px + S * (0.3 + h * 0.4), py + S * (0.35 + h * 0.3), S * 0.22, S * 0.12, h * 3, 0, 7); c.fill();
+      c.fillStyle = 'rgba(170,140,100,.5)'; c.fillRect(px + S * h * 0.7, py + S * (1 - h) * 0.7, S * 0.12, S * 0.08);
+    }
+  }
+}

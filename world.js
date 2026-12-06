@@ -153,7 +153,7 @@ class Planet {
       const B = this.below; if (!B) return false;
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (B.grid[B.idx(x + i, y + j)]) return false;
     }
-    if (BUILD[type].kind === 'pump') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
+    if (BUILD[type].kind === 'pump' || BUILD[type].kind === 'wheel') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
     if (BUILD[type].surface && this.z !== 0) return false; // sunlight, sky
     if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = this.ore[this.idx(x + i, y + j)]; if (o && o !== OIL) any = true; } if (!any) return false; }
     if (BUILD[type].kind === 'well') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)] === OIL) any = true; if (!any) return false; }
@@ -317,7 +317,7 @@ function rebuildWorld(layers) {
   const nets = new Map();
   poles.forEach((p, i) => { p.net = find(i); });
   for (const P of layers) for (const e of P.ents.values()) {
-    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu' || e.k === 'receiver' || e.k === 'reactor') || e.k === 'lift') continue;
+    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'wheel' || e.k === 'accu' || e.k === 'receiver' || e.k === 'reactor') || e.k === 'lift') continue;
     for (const p of poles) {
       if (p.z !== e.z) continue;
       const [ax, ay, bx, by] = poleArea(p);

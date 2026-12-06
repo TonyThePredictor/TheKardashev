@@ -228,6 +228,7 @@ if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.body.
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 0.88 : 1.14); }, { passive: false });
 window.addEventListener('keydown', e => {
   if (!ui.started) return;
+  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys[k] = true; e.preventDefault(); return; }
   if (e.repeat) return;
@@ -309,23 +310,32 @@ const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'spli
   ['Space Age', ['low-density-structure', 'rocket-fuel', 'rocket-control-unit', 'rocket-silo', 'colony-pod']],
   ['Strange worlds', ['magma-tap', 'heat-coil', 'sky-deck', 'lift-cell', 'gas-skimmer']]];
 let lastWin = '';
+$('wb').addEventListener('input', ev => { if (ev.target.id === 'craftQ') { ui.craftQ = ev.target.value; renderWin(true); } });
 function renderWin(force) {
   const w = ui.win; if (!w) return;
   let title = '', html = '';
   if (w === 'inv') {
-    title = 'Inventory and crafting';
+    title = 'Craft';
     const inv = Object.keys(G.inv).filter(k => G.inv[k] > 0).sort((a, b) => Object.keys(ITEMS).indexOf(a) - Object.keys(ITEMS).indexOf(b));
     html = `<div class="cols"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty. Hold right mouse on resources to gather.</span>'}</div>
       <h4>Tip</h4><p style="margin:0;font-size:14px;color:#d4c6aa">${document.body.classList.contains('touch') ? 'Tap to craft one; press and hold to see what it is.' : 'Click to craft one, right-click for five, shift-click for as many as you can.'} Missing parts are crafted for you when you have the raw plates.</p></div><div>`;
-    for (const [g, list] of GROUPS) {
-      html += `<h4>${g}</h4><div class="grid">`;
-      for (const id of list) {
-        const r = RECIPE[id]; if (!r) continue;
-        const un = recipeUnlocked(r), can = un && maxCraftable(id) > 0;
-        html += `<div class="slot${un ? can ? '' : ' cant' : ' lock'}" data-craft="${un ? id : ''}" data-tip="recipe:${id}">${img(Object.keys(r.out)[0])}${un && can ? `<span class="n">${maxCraftable(id) >= 50 ? '50+' : maxCraftable(id)}</span>` : ''}</div>`;
-      }
-      html += '</div>';
+    // a list with names: what it takes and how many you can make now; things locked by research stay out of the way
+    const q = (ui.craftQ || '').trim().toLowerCase(), tab = ui.craftTab || 'All';
+    const listed = new Set(GROUPS.flatMap(g => g[1])), rest = RECIPES.filter(r => !r.by && !listed.has(r.id) && ITEMS[Object.keys(r.out)[0]]).map(r => r.id);
+    const groups = GROUPS.map(([g, ids]) => [g, ids.filter(id => RECIPE[id] && !RECIPE[id].by)]).concat([['Other', rest]]);
+    const open = groups.map(([g, ids]) => [g, ids.filter(id => recipeUnlocked(RECIPE[id]))]).filter(([, ids]) => ids.length);
+    const locked = groups.reduce((n, [, ids]) => n + ids.filter(id => !recipeUnlocked(RECIPE[id])).length, 0);
+    const shown = open.filter(([g]) => tab === 'All' || g === tab).map(([g, ids]) => [g, ids.filter(id => !q || name(Object.keys(RECIPE[id].out)[0]).toLowerCase().includes(q))]).filter(([, ids]) => ids.length);
+    html += `<input id="craftQ" class="srch" type="search" placeholder="Search: drill, belt, furnace…" value="${esc(ui.craftQ || '')}" autocomplete="off">
+      <div class="ctabs">${['All', ...open.map(([g]) => g)].map(g => `<button class="ctab${g === tab ? ' on' : ''}" data-act="ctab:${esc(g)}">${esc(g)}</button>`).join('')}</div>`;
+    for (const [g, ids] of shown) {
+      if (tab === 'All') html += `<h4>${esc(g)}</h4>`;
+      html += '<div class="clist">' + ids.map(id => { const r = RECIPE[id], it = Object.keys(r.out)[0], m = maxCraftable(id);
+        const need = Object.entries(r.in).map(([k, v]) => `<span class="${(G.inv[k] || 0) >= v ? '' : 'short'}">${img(k, 16)}${v}</span>`).join('');
+        return `<div class="crow${m ? '' : ' cant'}" data-craft="${id}" data-tip="recipe:${id}">${img(it, 34)}<div><b>${esc(name(it))}</b><small>${need}</small></div><span class="mk">${m ? 'Make ' + (m >= 50 ? '50+' : m) : 'Short'}</span></div>`; }).join('') + '</div>';
     }
+    if (!shown.length) html += `<p style="color:var(--mute)">Nothing you can make matches “${esc(q)}”.</p>`;
+    if (locked && !q) html += `<div class="more">${locked} more things unlock with research. They appear here when you can make them.</div>`;
     html += '</div></div>';
   } else if (w === 'tech') {
     title = 'Research';
@@ -384,7 +394,9 @@ function renderWin(force) {
     title = name(e.type); html = entityHTML(e);
   }
   if (!force && html === lastWin) return;
+  const qf = document.activeElement && document.activeElement.id === 'craftQ' ? document.activeElement.selectionStart : -1;
   lastWin = html; $('wt').textContent = title; $('wb').innerHTML = html;
+  if (qf >= 0 && $('craftQ')) { $('craftQ').focus(); $('craftQ').setSelectionRange(qf, qf); }
 }
 function orbitSVG() {
   const t = G.time * 0.05;
@@ -604,6 +616,7 @@ function winAction(t0, ev) {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act && e && logicAction(e, d.act)) { /* wire logic */ }
+  else if (d.act && d.act.startsWith('ctab:')) { ui.craftTab = d.act.slice(5); renderWin(true); return; }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'climate') openWin('climate');
   else if (d.act && d.act.startsWith('eco:')) { const id = d.act.slice(4), why = setShortcut(id, !shortcutOn(id)); if (why) { toast(esc(why), 3000); sfx('deny'); } else sfx('craft'); }

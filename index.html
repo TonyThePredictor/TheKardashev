@@ -200,6 +200,22 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   body.touch #tZin,body.touch #tZout{display:none}
   body.touch #tbtns{grid-template-columns:repeat(2,56px)!important}
 }
+/* crafting as a list with names */
+.srch{width:100%;font:16px Barlow,sans-serif;color:var(--ink);background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:8px;padding:8px 11px;margin-bottom:8px}
+.srch:focus{outline:2px solid var(--brass2);outline-offset:1px}
+.ctabs{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
+.ctab{font:600 14px Barlow,sans-serif;color:var(--mute);background:none;border:1px solid rgba(201,151,63,.3);border-radius:8px;padding:6px 10px;min-height:36px;cursor:pointer}
+.ctab.on{background:rgba(201,151,63,.22);color:var(--ink);border-color:var(--brass)}
+.clist{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:5px;margin-bottom:10px}
+.crow{display:grid;grid-template-columns:36px 1fr auto;gap:9px;align-items:center;padding:6px 9px;border-radius:8px;background:rgba(0,0,0,.25);border:1px solid rgba(201,151,63,.2);cursor:pointer;user-select:none}
+.crow:hover{border-color:var(--brass2);background:rgba(201,151,63,.1)}
+.crow b{font:700 16px/1.1 "Barlow Condensed",sans-serif;display:block}
+.crow small{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12px;color:var(--mute)}
+.crow small span{display:inline-flex;align-items:center;gap:2px}.crow small .short{color:#f08a70}
+.crow .mk{font:700 14px "Barlow Condensed",sans-serif;padding:4px 9px;border-radius:7px;background:var(--brass);color:#1d150c;white-space:nowrap}
+.crow.cant .mk{background:none;border:1px solid rgba(201,151,63,.3);color:var(--mute)}
+.crow.cant img:first-child{opacity:.6}
+.more{margin-top:6px;padding:8px 11px;border-radius:8px;border:1px dashed rgba(201,151,63,.4);color:var(--mute);font-size:14px}
 /* hotbar grouped by job, with a word on what is in your hand */
 #hotbar{align-items:flex-end;gap:8px}
 .grp{display:flex;gap:5px;position:relative;padding-top:14px;flex:none}

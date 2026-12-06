@@ -309,6 +309,34 @@ const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'spli
   ['Climate', ['water-wheel', 'tree-nursery', 'lightning-rod', 'reclaimer', 'scrubber', 'force-field']],
   ['Space Age', ['low-density-structure', 'rocket-fuel', 'rocket-control-unit', 'rocket-silo', 'colony-pod']],
   ['Strange worlds', ['magma-tap', 'heat-coil', 'sky-deck', 'lift-cell', 'gas-skimmer']]];
+// the road ahead: one lane per age, done in green, open ones bright, the rest dim
+function techRoad() {
+  const by = AGES.map(() => []); let ai = 0;
+  for (const t of TECHS) { by[Math.min(AGES.length - 1, ai)].push(t); if (t.age) ai = AGES.findIndex(a => a.id === t.age); }
+  return '<h4 style="margin-top:16px">The road ahead</h4><div class="road">' + by.map((list, i) => { if (!list.length || i > G.age + 1) return '';
+    const done = list.filter(t => G.tech.done[t.id]).length;
+    return `<div class="lane"><b class="${i === G.age ? 'now' : ''}">${esc(AGES[i].name)}<span>${done} of ${list.length}${i === G.age ? ' · now' : ''}</span></b><div class="nodes">${list.map(t => { const d = G.tech.done[t.id], av = !d && techAvailable(t);
+      return `<span class="nd${d ? ' d' : av ? ' a' : ''}${G.tech.cur === t.id ? ' cur' : ''}"${av ? ` data-tech="${t.id}"` : ''} title="${esc(t.text)}">${esc(t.name)}</span>`; }).join('')}</div></div>`; }).join('') +
+    (G.age + 2 < AGES.length ? `<p style="color:var(--mute);font-size:13px;margin:6px 0 0">Later ages show here as you reach them.</p>` : '') + '</div>';
+}
+// a machine window leads with what is wrong and how to fix it
+function statusFix(e, txt, cls) {
+  const b = BUILD[e.type] || {}, n = e.net >= 0 && World.nets.get(e.net);
+  const tone = cls === 'bad' ? 'bad' : cls === 'ok' ? 'ok' : 'idle';
+  if (b.elec && e.k !== 'pole') {
+    if (!n) return { cls: 'bad', title: 'Not working: no power', fix: 'Put a power pole within reach of it, linked to poles from your engines.' };
+    if (!n.cap) return { cls: 'bad', title: 'Not working: no power', fix: 'Its poles are not linked to anything that makes power. Run poles from your steam engines (or other power) to here.' };
+    if (n.sat < 0.6) return { cls: 'warn', title: `Slow: only ${Math.round(n.sat * 100)}% power`, fix: 'Your engines make less than your machines want. Build more power.' };
+  }
+  if (e.status === 'noinput') {
+    const r = e.recipe && RECIPE[e.recipe], miss = r ? Object.keys(r.in).filter(k => (e.inv[k] || 0) < r.in[k]).map(k => name(k)) : [];
+    return { cls: 'warn', title: 'Waiting for ingredients', fix: miss.length ? `Needs ${miss.join(', ')}. Bring it by inserter from a belt or chest, or put some in by hand.` : 'Feed it with an inserter from a belt or chest.' };
+  }
+  if (e.status === 'blocked') return { cls: 'warn', title: 'Stopped: output full', fix: 'Put an inserter at its output to take things away, onto a belt or into a chest.' };
+  if (e.status === 'nofuel') return { cls: 'bad', title: 'Not working: no fuel', fix: 'Put coal or wood in its fuel slot, or feed it with an inserter.' };
+  if (!e.recipe && b.kind === 'assembler') return { cls: 'warn', title: 'Idle: no recipe', fix: 'Pick what it should make below.' };
+  return { cls: tone === 'bad' ? 'bad' : tone === 'ok' ? 'ok' : 'idle', title: txt || 'Idle', fix: '' };
+}
 let lastWin = '';
 $('wb').addEventListener('input', ev => { if (ev.target.id === 'craftQ') { ui.craftQ = ev.target.value; renderWin(true); } });
 function renderWin(force) {
@@ -339,14 +367,16 @@ function renderWin(force) {
     html += '</div></div>';
   } else if (w === 'tech') {
     title = 'Research';
-    html = `<p style="margin:0 0 12px;color:#d4c6aa">Labs use up research packs to research the selected technology. Pick one, then keep the labs supplied. <span style="color:var(--copper)">Shortcuts</span> are faster and cost climate damage while they run; <span style="color:#8fc78a">clean paths</span> are slower and cost nothing. <button class="btn" data-act="climate">Climate and shortcuts</button></p><div class="tech">` + TECHS.map(t => {
+    const pick = TECHS.filter(t => !G.tech.done[t.id] && techAvailable(t)).sort((a, b) => (G.tech.cur === b.id) - (G.tech.cur === a.id) || (!!b.age) - (!!a.age));
+    html = `<p style="margin:0 0 12px;color:#d4c6aa">Pick what to research; labs with power and packs work on it. <span style="color:var(--copper)">Shortcuts</span> are faster but harm the climate; <span style="color:#8fc78a">clean paths</span> are slower and cost nothing. <button class="btn sm" data-act="climate">Climate and shortcuts</button></p>
+      <h4>Pick next: ${pick.length} you can start now</h4><div class="tech">` + pick.map(t => {
       const done = G.tech.done[t.id], av = techAvailable(t), cur = G.tech.cur === t.id, p = (G.tech.prog[t.id] || 0) / t.units;
-      const unlocks = RECIPES.filter(r => r.tech === t.id && Object.keys(r.out).length).map(r => img(Object.keys(r.out)[0], 24)).join('');
+      const unlocks = RECIPES.filter(r => r.tech === t.id && ITEMS[Object.keys(r.out)[0]]).slice(0, 4).map(r => { const it = Object.keys(r.out)[0]; return `<span class="un">${img(it, 20)}${esc(name(it))}</span>`; }).join('');
       return `<div class="tc${cur ? ' cur' : ''}${done ? ' done' : ''}${!av && !done ? ' locked' : ''}" data-tech="${av ? t.id : ''}">
         <b>${esc(t.name)}${done ? ' ✓' : ''}${t.choice && !done ? ' <span style="color:var(--copper)">· choice</span>' : ''}${t.shortcut ? ` <span style="color:var(--copper)">· shortcut${done && G.tech.done[t.id] && !shortcutOn(t.id) ? ' (off here)' : ''}</span>` : ''}${t.clean ? ' <span style="color:#8fc78a">· clean path</span>' : ''}</b><p>${t.excl && G.tech.done[t.excl] ? `Closed: you chose ${esc(TECH[t.excl].name)}.<br>` : ''}${esc(t.text)}${!av && !done ? `<br>Needs: ${t.needs.map(n => esc(TECH[n].name)).join(', ')}${t.launches ? `${t.needs.length ? ', and ' : ''}${t.launches.toLocaleString()} rocket launches (${launches().toLocaleString()} so far)` : ''}` : ''}</p>
-        <div class="c">${Object.keys(t.cost).map(k => img(k, 22)).join('')} × ${t.units}<span style="margin-left:auto">${unlocks}</span></div>
+        ${unlocks ? `<div class="uns">${unlocks}</div>` : t.age ? `<div class="uns"><span class="un">Opens the ${esc(AGES[AGES.findIndex(a => a.id === t.age)].name)}</span></div>` : ''}<div class="c">${Object.keys(t.cost).map(k => img(k, 22)).join('')} × ${t.units}${cur ? ' · researching' : ''}</div>
         ${p > 0 && !done ? `<div class="bar"><i style="width:${p * 100}%"></i></div>` : ''}</div>`;
-    }).join('') + '</div>';
+    }).join('') + '</div>' + techRoad();
   } else if (w === 'climate') {
     title = 'Climate and shortcuts';
     html = climateWinHTML(esc);
@@ -481,7 +511,8 @@ function logicAction(e, act) {
 }
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
-  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="stat ${stCls}">${esc(stTxt)}</div>`;
+  const sf = statusFix(e, stTxt, stCls);
+  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${esc(sf.title)}</b>${sf.fix ? `<span>${esc(sf.fix)}</span>` : ''}</div></div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
   if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
@@ -519,12 +550,12 @@ function entityHTML(e) {
     h += `<div class="mach">${r ? Object.keys(r.in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${r.in[it]}`)).join('') + (Object.keys(r.out).length ? slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : '') : ''}${r && (r.fin || r.fout) ? `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">${fl(r.fin, 'In:')}${fl(r.fout, 'Out:')}</div>` : ''}</div>${prog}
       ${r ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(r, b.speed, 'This machine')}</div>` : ''}
       <p style="color:var(--mute);font-size:13px;margin:8px 0 0">Fluids come and go through pipes touching any side. Give each fluid its own pipe; an empty pipe takes the fluid of the machine it leads to.</p>
-      <h4 style="margin-top:12px">Recipe</h4><div class="grid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="slot${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q))}</div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
+      <h4 style="margin-top:12px">Recipe: pick what it makes</h4><div class="rgrid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="rc${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q), 24)}<span>${esc(name(Object.keys(q.out)[0] || q.id))}</span></div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
   }
   if (e.k === 'assembler') {
     h += `<div class="mach">${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
       ${e.recipe ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
-      <h4 style="margin-top:12px">Recipe</h4><div class="grid">${RECIPES.filter(r => !r.by && recipeUnlocked(r)).map(r => `<div class="slot${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(Object.keys(r.out)[0])}</div>`).join('')}</div>`;
+      <h4 style="margin-top:12px">Recipe: pick what it makes</h4><div class="rgrid">${RECIPES.filter(r => !r.by && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
   }
   if (e.k === 'lab') {
     const tc = G.tech.cur && TECH[G.tech.cur];
@@ -533,7 +564,7 @@ function entityHTML(e) {
   }
   if (e.k === 'engine' || e.k === 'pole' || BUILD[e.type].elec) {
     const n = e.net >= 0 && World.nets.get(e.net);
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Network: demand ${fmtW(n.demand)}, capacity ${fmtW(n.cap)}, satisfaction ${Math.round(n.sat * 100)}%.` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `This machine's power network: ${fmtW(n.demand)} wanted of ${fmtW(n.cap)} made${n.cap ? `, ${Math.round(n.sat * 100)}% delivered` : ''}.${G.power.cap > n.cap ? ` Your whole base makes ${fmtW(G.power.cap)}; poles link networks.` : ''}` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
     if (e.k === 'reactor') { const b = BUILD[e.type]; h += `<p style="font-size:13px;margin:4px 0 0">Output ${fmtW(e.cap ? b.out * (e.load || 0) : 0)} of ${fmtW(b.out)} · fuel ${e.fuel ? e.fuel.n : 0} ${esc(name(b.fuelItem))}${b.spent ? ` · spent rods ${e.out ? e.out.n : 0}` : ''}${b.cool ? ` · heat ${Math.round(e.heat || 0)}%` : ''}</p><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${esc(DESC[e.type])}</p>`; }
     if (e.k === 'field') h += `<p style="font-size:13px;margin:4px 0 0">${e.on ? 'Shield up' : 'Shield down'} · radius ${BUILD[e.type].range} tiles · draws ${fmtW(stormActive(curWorld()) ? BUILD[e.type].stormPower : BUILD[e.type].power)}</p>`;
     if (e.k === 'barracks') { const c = squadCost(), s = squadStats(); h += `<p style="font-size:13px;margin:4px 0 0">${e.garrison || 0} of 10 squads trained (${s.kind === 'drone' ? 'combat drone wings' : s.kind === 'motor' ? 'motor columns' : 'militia'}: ${Math.round(s.hp)} health, ${Math.round(s.dmg)} damage). Each squad takes ${Object.entries(c).map(([k, n]) => n + ' ' + esc(name(k).toLowerCase())).join(', ')}.</p>${prog}`;

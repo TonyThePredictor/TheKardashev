@@ -21,14 +21,16 @@ const AGES = [
 // Bodies visible in the sky from the start. Colonization needs the Space Age.
 const PLANETS = [
   { id: 'home',   name: 'Ember',   color: '#6f9a4e', r: 9,  orbit: 70,  home: true, about: 'Your home world: temperate, forested, rich in coal.' },
-  { id: 'ashen',  name: 'Ashen',   color: '#c46a3c', r: 6,  orbit: 40,  about: 'A scorched inner world. Copper everywhere, little wood.',
-    ground: [[150, 92, 58], [170, 110, 66], [204, 160, 110]], trees: ['#5a3020', '#7a4128', '#a3562e'], ores: [2, 2, 1, 4, 3, 5] },
+  { id: 'ashen',  name: 'Ashen',   color: '#c46a3c', r: 6,  orbit: 40,  about: 'A lava world close to the sun. Copper everywhere, little wood, no water: lava seas, basalt plains and vents that erupt.',
+    ground: [[150, 92, 58], [74, 56, 50], [204, 160, 110]], tiles: { 3: [206, 78, 26], 4: [246, 150, 44] }, trees: ['#5a3020', '#7a4128', '#a3562e'], ores: [2, 2, 1, 4, 3, 5] },
   { id: 'velm',   name: 'Velm',    color: '#7fb5c9', r: 7,  orbit: 100, about: 'A cold blue world of crystal forests and quartz plains.',
     ground: [[128, 158, 160], [146, 166, 168], [204, 216, 218]], trees: ['#1d4a5a', '#2d7088', '#7fd0e0'], ores: [1, 2, 5, 5, 4, 3, 10, 10] },
   { id: 'gorr',   name: 'Gorr',    color: '#c9a86b', r: 13, orbit: 140, about: 'A heavy dusty giant. Huge iron and stone fields.',
     ground: [[150, 128, 86], [166, 142, 96], [196, 176, 130]], trees: ['#4d4a2a', '#6b6636', '#8f8648'], ores: [1, 7, 4, 4, 3, 2, 7, 9] },
-  { id: 'nix',    name: 'Nix',     color: '#9aa3c9', r: 5,  orbit: 172, about: 'A small frozen moon-world at the edge of the system.',
-    ground: [[150, 156, 180], [170, 174, 196], [214, 218, 232]], trees: ['#4a4f70', '#6a72a0', '#b8c0e8'], ores: [8, 1, 2, 3, 4, 8] },
+  { id: 'nix',    name: 'Nix',     color: '#9aa3c9', r: 5,  orbit: 172, about: 'An ice world at the edge of the system. Frozen seas to build on, and a cold that slows every machine that is not kept warm.',
+    ground: [[150, 156, 180], [170, 174, 196], [214, 218, 232]], tiles: { 2: [150, 196, 226] }, trees: ['#4a4f70', '#6a72a0', '#b8c0e8'], ores: [8, 1, 2, 3, 4, 8] },
+  { id: 'moru',   name: 'Moru',    color: '#a990c9', r: 15, orbit: 205, gas: true, about: 'A gas giant beyond Nix. No ground and no ore: a base here floats on sky decks, and skimmers pull helium-3 from the clouds.',
+    ground: [[150, 130, 180], [150, 130, 180], [170, 150, 200]], trees: ['#5a4a70', '#7a6a90', '#b8a8d8'], ores: [], tiles: { 3: [176, 156, 204], 4: [186, 166, 214], 7: [142, 110, 76] } },
 ];
 const PLANET = Object.fromEntries(PLANETS.map(p => [p.id, p]));
 const ROCKET_PARTS = 100; // parts a silo builds before a rocket can fly

@@ -191,7 +191,7 @@ function tickTrains(P) {
     let want = Math.min(TRAIN.top, Math.sqrt(2 * TRAIN.brake * Math.max(0, left)) + 0.3);
     // look ahead: claim the blocks past the gates in braking range, and brake for a gate that stays red
     if (sig && t.path) {
-      const reach = t.v * t.v / (2 * TRAIN.brake) + 1.5;
+      const reach = t.v * t.v / (2 * TRAIN.brake) + 8; // claim early, so a train can still pick the other track before it is past the junction
       for (let i = 0; i < t.path.length && i + (1 - t.prog) <= reach + 1; i++) {
         const k = RK(...t.path[i]); if (!RB.gates.has(k) || t.cleared.has(k)) continue;
         if (!passGate(P, RB, occ, t, i)) {

@@ -326,15 +326,16 @@ async function run2() {
     // a stretch whose whole block is empty, so the semaphores keep the two apart from the start
     const RB = railBlocks(P), occ = blockOcc(P, RB);
     // send it the opposite way to the first, so they meet on the single track
-    const t1 = trains[0], goWest = !t1 || (t1.state === 'stopped' ? (t1.stop + 1) % 2 : t1.stop) === 1;
+    const t1 = trains[0]; if (t1 && t1.state === 'stopped') t1.waitT = TRAIN.maxWait + 1; // the first train sets off now
+    const goWest = !t1 || (t1.state === 'stopped' ? (t1.stop + 1) % 2 : t1.stop) === 1;
     const spots = (goWest ? [[2, 61, 3, 0], [-30, 61, 1, 1]] : [[-30, 61, 1, 1], [2, 61, 3, 0]]).map(([x, y, d, st]) => [...R(x, y), d, st]);
     const free = spots.find(([x, y]) => !occ.has(RB.block.get(x + ',' + y)));
-    const t2 = free && placeTrain(P, free[0], free[1], free[2], 3); if (t2) { trains.push(t2); t2.fuel = { item: 'coal', n: 50 }; t2.stop = free[3]; ui.look = [free[0] + 0.5, free[1] + 0.5]; } else fails++;
+    const t2 = free && placeTrain(P, free[0], free[1], free[2], 3); if (t2) { trains.push(t2); t2.fuel = { item: 'coal', n: 50 }; t2.stop = free[3]; } else fails++;
   }
   say('A second coal train on the same line. Watch them meet: one waits in the loop while the other goes by.');
   // follow the trains until they pass each other in the loop (or time runs out)
-  { const t0 = performance.now(); let saidLoop = false; ui.warp = 5; ui.zoomTo = 0.85;
-    while (!stop && performance.now() - t0 < 18000) { const lp = trains.find(t => t.trail[0][1] === R(0, 63)[1]); const mid = trains.length > 1 ? [(trains[0].trail[0][0] + trains[1].trail[0][0]) / 2 + 0.5, R(0, 62)[1]] : [...R(-12, 61)]; ui.look = lp ? [lp.trail[0][0] + 0.5, lp.trail[0][1] - 1] : mid; if (lp && !saidLoop && performance.now() - t0 > 3500) { saidLoop = true; say('One train takes the loop and waits at the far semaphore; the other passes on the main line.'); } await sleep(120); }
+  { const t0 = performance.now(); let saidLoop = false; ui.warp = 2; ui.zoomTo = 0.8; ui.look = [...R(-12, 62)];
+    while (!stop && performance.now() - t0 < 16000) { const lp = trains.find(t => t.trail[0][1] === R(0, 63)[1]); const mid = trains.length > 1 ? [Math.max(R(-24, 0)[0], Math.min(R(0, 0)[0], (trains[0].trail[0][0] + trains[1].trail[0][0]) / 2 + 0.5)), R(0, 62)[1]] : [...R(-12, 62)]; ui.look = lp ? [Math.max(R(-24, 0)[0], Math.min(R(0, 0)[0], lp.trail[0][0] + 0.5)), lp.trail[0][1] - 1] : mid; if (lp && !saidLoop && performance.now() - t0 > 2200) { saidLoop = true; say('One train takes the loop and waits at the far semaphore; the other passes on the main line.'); } await sleep(120); }
     ui.warp = 0; }
   // ---- signal wires at the works station ----
   await research('signal-wiring', 'Time-lapse: Signal wiring. Stations, chests and inserters can talk.');

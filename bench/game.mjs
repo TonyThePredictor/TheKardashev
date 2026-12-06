@@ -2,7 +2,8 @@
 // same tools the page offers over WebMCP (api.js), with a fair clock.
 //
 // Fair clock: game time is frozen while the agent thinks. It only moves while an
-// action plays out (walking, mining) or when the agent calls kardashev_wait.
+// action plays out (walking, mining) or when the agent calls kardashev_wait, and
+// then by exact game ticks (KARDASHEV.manualClock), never by real frames.
 // So a slow model is not punished for thinking, and a fast one gains nothing.
 // Randomness is seeded, so every run of a scenario starts from the same world.
 import { createRequire } from 'node:module';
@@ -21,7 +22,8 @@ const INIT = `(() => {
   Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const raf = window.requestAnimationFrame.bind(window);
   let open = true, held = null;
-  window.requestAnimationFrame = cb => { if (!open) { held = cb; return 0; } return raf(cb); };
+  // a frame already queued when the gate closes is held too, not run
+  window.requestAnimationFrame = cb => { if (!open) { held = cb; return 0; } return raf(ts => { if (!open) { held = cb; return; } cb(ts); }); };
   window.__bench = {
     seedRandom(v) { s = v | 0; },
     pause() { open = false; },
@@ -60,6 +62,8 @@ export class Game {
       for (const w of G.worlds) for (const L of w.layers) L.col = null;
       rebuildAll(); K.cam.x = G.player.x; K.cam.y = G.player.y;
       window.__bench.pause();
+      // the harness owns the clock: actions advance the game by exact ticks, never by real frames
+      K.manualClock = ms => { const n = Math.max(1, Math.round(ms / 1000 * 60)); for (let i = 0; i < n && !G.lost; i++) tick(); };
     }, seed);
   }
 
@@ -74,10 +78,9 @@ export class Game {
     return this.page.evaluate(async ({ name, input }) => {
       const t = window.KARDASHEV.tools.find(t => t.name === name), t0 = G.time;
       if (!t) return { result: { ok: false, error: 'unknown tool ' + name }, gameSeconds: 0 };
-      window.__bench.resume();
       let result;
       try { result = await t.run(input || {}); } catch (e) { result = { ok: false, error: String(e && e.message || e) }; }
-      window.__bench.pause();
+      if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       if (result && result.entity) { const { entity, ...rest } = result; result = rest; }
       return { result, gameSeconds: +(G.time - t0).toFixed(2) };
     }, { name, input });

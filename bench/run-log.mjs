@@ -3,7 +3,11 @@
 // browser session later) writes the same shape, so runs can be compared.
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { score } from './game.mjs';
+
+// the game commit a run was played on: a replay must use the same rules
+const gameVersion = (() => { try { return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return 'unknown'; } })();
 
 export const SCENARIOS = {
   // the first rung: a fresh Steam Age start on a fixed map
@@ -18,7 +22,7 @@ export class RunLog {
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${scenario}_${String(player).replace(/[^\w.-]+/g, '-')}`;
     fs.mkdirSync(dir, { recursive: true });
     Object.assign(this, { id, scenario, player, kind, model, file: path.join(dir, id + '.jsonl'), actions: 0, errors: 0, curve: [], started: Date.now() });
-    this.write({ type: 'start', id, scenario, player, kind, model, config: SCENARIOS[scenario], at: new Date().toISOString() });
+    this.write({ type: 'start', id, scenario, player, kind, model, gameVersion, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
   write(o) { fs.appendFileSync(this.file, JSON.stringify(o) + '\n'); }
   action(tool, input, out, metrics) {
@@ -30,7 +34,7 @@ export class RunLog {
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {
-    const summary = { type: 'summary', id: this.id, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model,
+    const summary = { type: 'summary', id: this.id, gameVersion, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model,
       score: score(metrics), actions: this.actions, failedActions: this.errors, wallSeconds: Math.round((Date.now() - this.started) / 1000), metrics, curve: this.curve, ...extra };
     this.write(summary);
     return summary;

@@ -44,8 +44,9 @@ function stormDestroy(P, e, why) {
 }
 
 // ---- the weather, per world ----
-function pickStorm(c) {
+function pickStorm(c, w) {
   const r = Math.random();
+  if (w && traitOf(w.id) === 'gas' && c < 50) return r < 0.75 ? 'lightning' : 'dust'; // a gas giant is never calm for long
   if (c >= 75) return r < 0.5 ? 'super' : r < 0.8 ? 'lightning' : 'acid';
   if (c >= 50) return r < 0.5 ? 'lightning' : r < 0.8 ? 'acid' : 'dust';
   return r < 0.5 ? 'dust' : 'acid';
@@ -74,9 +75,10 @@ function tickWeather(w) {
   const wx = w.wx || (w.wx = { next: G.time + 240 + Math.random() * 240, cur: null, warned: false });
   const c = w.climate;
   if (!wx.cur) {
-    if (c < 25) { wx.next = Math.max(wx.next, G.time + 60); return; }
-    if (!wx.warned && G.tech.done.meteorology && G.time > wx.next - 60) { wx.warned = true; wx.kind = pickStorm(c); G.events.push({ type: 'stormwarn', kind: wx.kind, w: w.id }); }
-    if (G.time >= wx.next) startStorm(w, wx.kind || pickStorm(c));
+    const gas = traitOf(w.id) === 'gas';
+    if (c < 25 && !gas) { wx.next = Math.max(wx.next, G.time + 60); return; }
+    if (!wx.warned && G.tech.done.meteorology && G.time > wx.next - 60) { wx.warned = true; wx.kind = pickStorm(c, w); G.events.push({ type: 'stormwarn', kind: wx.kind, w: w.id }); }
+    if (G.time >= wx.next) startStorm(w, wx.kind || pickStorm(c, w));
     return;
   }
   const s = wx.cur; s.t += TICK;

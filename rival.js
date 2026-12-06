@@ -7,7 +7,7 @@
 // ============================================================
 'use strict';
 
-const RIVAL_NAMES = { home: ['the Vey', '#9b6bd6'], ashen: ['the Kesh', '#e0703c'], velm: ['the Ilu', '#5fc4c9'], gorr: ['the Dravani', '#c9a23c'], nix: ['the Somm', '#8fa0ff'] };
+const RIVAL_NAMES = { home: ['the Vey', '#9b6bd6'], ashen: ['the Kesh', '#e0703c'], velm: ['the Ilu', '#5fc4c9'], gorr: ['the Dravani', '#c9a23c'], nix: ['the Somm', '#8fa0ff'], moru: ['the Aune', '#6fd6c0'] };
 const RIVAL = {
   growth: 0.1,                       // industry a second at age 0, times (1 + age)^1.5
   ageAt: [0, 300, 1500, 6000, 20000], // industry needed for each age
@@ -31,17 +31,17 @@ function hpOf(e) { return e.hp === undefined ? hpMax(e) : e.hp; }
 function foundRival(w, at) {
   const P = w.layers[0], [name, color] = RIVAL_NAMES[w.id] || ['the Others', '#b06bd6'];
   const sx = (w.land ? w.land.x : P.W >> 1), sy = (w.land ? w.land.y : P.H >> 1);
-  let spot = at || null;
+  let spot = at || P.rivalAt || null;
   for (let tries = 0; !spot && tries < 400; tries++) {
     const a = hash2(tries, 3, w.seed) * 6.283, d = 70 + hash2(tries, 4, w.seed) * 25;
     const x = Math.round(sx + Math.cos(a) * d), y = Math.round(sy + Math.sin(a) * d);
     if (x < 12 || y < 12 || x > P.W - 18 || y > P.H - 18) continue;
-    let ok = true; for (let j = -2; j < 7 && ok; j++) for (let i = -2; i < 7; i++) { const k = P.idx(x + i, y + j); if (SOLID[P.tile[k]] || P.tile[k] >= T_WATER || P.grid[k]) { ok = false; break; } }
+    let ok = true; for (let j = -2; j < 7 && ok; j++) for (let i = -2; i < 7; i++) { const k = P.idx(x + i, y + j); if (!rivalTileOK(P, k) || P.grid[k]) { ok = false; break; } }
     if (ok) spot = [x, y];
   }
   if (!spot) return null;
   const r = { w: w.id, name, color, ind: 0, age: 0, rel: 0, contact: false, state: 'peace', treaty: null, score: 0, raidAt: 0, hx: spot[0], hy: spot[1], claim: 10, met: 0 };
-  clearArea(P, spot[0] - 1, spot[1] - 1, 7, 7);
+  clearArea(P, spot[0] - 1, spot[1] - 1, 7, 7); rivalTilePrep(P, spot[0] - 1, spot[1] - 1, 7, 7);
   const h = P.place('rival-hall', spot[0], spot[1], 0); h.rid = w.id; h.inv = {}; r.hall = h.id;
   // a rival around another star may be ages ahead of the seed you land
   const st = typeof STAR !== 'undefined' && STAR[w.id]; if (st && !st.home) { r.age = st.rage; r.ind = RIVAL.ageAt[st.rage] + 1; }
@@ -56,9 +56,9 @@ function rivalBuild(r, type, dist) {
     const a = hash2(t, r.ind | 0, 17) * 6.283, d = dist * (0.8 + hash2(t, 9, 5) * 0.4);
     const x = Math.round(r.hx + 2 + Math.cos(a) * d), y = Math.round(r.hy + 2 + Math.sin(a) * d);
     if (!P.inb(x, y)) continue;
-    let ok = true; for (let j = 0; j < h && ok; j++) for (let i = 0; i < w; i++) { if (!P.inb(x + i, y + j)) { ok = false; break; } const k = P.idx(x + i, y + j); if (SOLID[P.tile[k]] || P.tile[k] >= T_WATER || P.grid[k]) { ok = false; break; } }
+    let ok = true; for (let j = 0; j < h && ok; j++) for (let i = 0; i < w; i++) { if (!P.inb(x + i, y + j)) { ok = false; break; } const k = P.idx(x + i, y + j); if (!rivalTileOK(P, k) || P.grid[k]) { ok = false; break; } }
     if (!ok) continue;
-    clearArea(P, x, y, w, h); const e = P.place(type, x, y, 0); e.rid = r.w; return e;
+    clearArea(P, x, y, w, h); rivalTilePrep(P, x, y, w, h); const e = P.place(type, x, y, 0); e.rid = r.w; return e;
   }
   return null;
 }
@@ -68,8 +68,8 @@ function rivalWalls(r, n) {
   for (let k = 0; k < 56 && made < n; k++) {
     const a = k / 56 * 6.283; if (Math.abs(Math.sin(a * 2)) < 0.12) continue; // gates at the four points
     const x = Math.floor(cx + Math.cos(a) * R), y = Math.floor(cy + Math.sin(a) * R);
-    if (!P.inb(x, y) || P.grid[P.idx(x, y)] || SOLID[P.tile[P.idx(x, y)]] || P.tile[P.idx(x, y)] >= T_WATER) continue;
-    clearArea(P, x, y, 1, 1); const e = P.place('rival-wall', x, y, 0); e.rid = r.w; made++;
+    if (!P.inb(x, y) || P.grid[P.idx(x, y)] || !rivalTileOK(P, P.idx(x, y))) continue;
+    clearArea(P, x, y, 1, 1); rivalTilePrep(P, x, y, 1, 1); const e = P.place('rival-wall', x, y, 0); e.rid = r.w; made++;
   }
   return made;
 }

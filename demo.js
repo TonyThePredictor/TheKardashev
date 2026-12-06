@@ -169,6 +169,141 @@ async function battle(ms, side, keep) { const t0 = performance.now(); ui.warp = 
 // our own squads, for scenes where the barracks are off camera
 function squad(n, x, y, kind, hp, dmg) { for (let i = 0; i < n; i++) spawnUnit({ w: G.player.w, side: 'you', kind, x: x + (i % 5) * 0.8, y: y + ((i / 5) | 0) * 0.8, hp, dmg }); }
 
+// ---- three strange worlds: a lava world, an ice world and a gas giant, each asking for its own approach ----
+async function goWorld(pid) { if (G.player.w === pid) return; const why = travel(pid); if (why) { console.warn('demo: travel', pid, why); return; } while (!stop && G.flight) await sleep(100); await sleep(600); }
+function polesBetween(P, ax, ay, bx, by) { // a pole every five tiles from a to b, nudged round anything in the way
+  const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 5)), made = [];
+  for (let k = 0; k <= n; k++) { const x = Math.round(ax + (bx - ax) * k / n), y = Math.round(ay + (by - ay) * k / n), s = ring(x, y, 2, (u, v) => P.canPlace('pole', u, v, 0)); if (s) { const e = put('pole', ...s); if (e) made.push(e); } }
+  return made;
+}
+function tapSpot(P, cx, cy, R) { for (let r = 2; r <= R; r++) for (let a = 0; a < r * 8; a++) { const x = Math.round(cx + Math.cos(a / (r * 8) * 6.283) * r), y = Math.round(cy + Math.sin(a / (r * 8) * 6.283) * r); for (let d = 0; d < 4; d++) if (P.canPlace('magma-tap', x, y, d)) return [x, y, d]; } return null; }
+async function strangeWorlds() {
+  const st = traitState();
+  // ---- Ashen: lava ----
+  await goWorld('ashen'); if (stop) return;
+  const AP = G.planet, aw = worldOf('ashen'), AL = aw.land;
+  ui.look = [AL.x + 1.5, AL.y + 1.5]; ui.zoomTo = 0.5;
+  say('Ashen is a lava world. There is no water anywhere: the seas are molten rock, and an offshore pump has nothing to draw on.'); await sleep(6000);
+  const near = tapSpot(AP, AL.x + 1, AL.y + 1, 40);
+  if (near) {
+    ui.look = [near[0] + 1, near[1] + 1];
+    say('Power comes from the lava itself. Magma taps set against the shore: no fuel, no smoke. Deep taps is on, so each gives 4 MW instead of 2.');
+    const taps = [];
+    for (let i = 0; i < 3; i++) { const s = tapSpot(AP, near[0] + 1, near[1] + 1, 12); if (!s) break; at(s[0], s[1]); const t = put('magma-tap', s[0], s[1], s[2]); if (t) taps.push(t); await step(500); }
+    if (taps.length) polesBetween(AP, taps[0].x + 1, taps[0].y + 1, AL.x + 1, AL.y + 1); rebuildAll(); await sleep(3500);
+  }
+  // the vent nearest the colony, with two small outposts on its flanks
+  const [vx, vy] = AP.vents.slice().sort((a, b) => Math.hypot(a[0] - AL.x, a[1] - AL.y) - Math.hypot(b[0] - AL.x, b[1] - AL.y))[0];
+  const vi = AP.vents.findIndex(v => v[0] === vx && v[1] === vy);
+  for (let j = vy - 14; j < vy + 12; j++) for (let i = vx - 18; i < vx + 16; i++) if (AP.inb(i, j) && Math.hypot(i - vx, j - vy) > 2.6 && Math.hypot(i - vx, (j - vy) * 1.3) < 17 + vnoise(i / 3, j / 3, 5) * 2) { const k = AP.idx(i, j); if (AP.grid[k]) continue; AP.tile[k] = T_DRY; AP.feat[k] = 0; AP.ore[k] = 0; AP.amt[k] = 0; AP.changed.add(k); }
+  for (const L of G.layers) L.col = null; AP.shore = null;
+  ui.look = [vx + 0.5, vy + 0.5]; ui.zoomTo = 0.42;
+  say('A volcanic vent, forty tiles out. Ashen\'s copper runs richest around them, so outposts end up on their flanks.'); await sleep(5000);
+  const east = [], west = [];
+  for (const [x, y] of [[4, -4], [4, 1], [8, -4], [8, 1]]) { at(vx + x, vy + y); const e = put('assembler', vx + x, vy + y); if (e) east.push(e); await step(250); }
+  for (const [x, y] of [[-7, -4], [-7, 1], [-11, -4], [-11, 1]]) { at(vx + x, vy + y); const e = put('assembler', vx + x, vy + y); if (e) west.push(e); await step(250); }
+  // the crater tap sits on the side the field covers, so no flow can cut the field's power
+  let vt = null; for (let y = vy - 5; y <= vy + 5; y++) for (let x = vx - 5; x <= vx + 5; x++) for (let d = 0; d < 4; d++) if (AP.canPlace('magma-tap', x, y, d) && Math.hypot(x + 1 - (vx - 8.5), y + 1 - (vy - 7.5)) < 10 && (!vt || Math.hypot(x + 1 - (vx - 8.5), y + 1 - (vy - 7.5)) < Math.hypot(vt[0] + 1 - (vx - 8.5), vt[1] + 1 - (vy - 7.5)))) vt = [x, y, d];
+  let field = null;
+  if (vt) { at(vt[0], vt[1]); put('magma-tap', vt[0], vt[1], vt[2]); at(vx - 10, vy - 9); field = put('force-field', vx - 10, vy - 9); polesBetween(AP, vt[0] + 1, vt[1] + 1, vx - 8, vy - 7); rebuildAll(); }
+  say('The west outpost gets a force field, fed by a tap on the vent\'s own crater. The east one does not.'); await warp(3, 2);
+  // the ground rumbles, then the east flank goes under
+  st.erupt.ashen = { next: G.time + 1e9, warned: true, vent: vi };
+  G.events.push({ type: 'eruptwarn', w: 'ashen', x: vx, y: vy });
+  say('The ground rumbles. The vent glows: about a minute until it goes.'); await sleep(4500);
+  const r1 = erupt(aw, AP, vi, true, { angle: 0, r: 7 });
+  await sleep(2500);
+  const goneE = east.filter(e => !AP.ents.has(e.id)).length;
+  say(`Eruption! Lava runs ${r1.tiles} tiles down the east flank and buries ${goneE} of the ${east.length} machines there.`); await sleep(5500);
+  const r2 = erupt(aw, AP, vi, true, { angle: Math.PI, r: 10 });
+  await sleep(2500);
+  const keptW = west.filter(e => AP.ents.has(e.id)).length;
+  say(`A second flow, west this time. It parts round the field: ${keptW} of ${west.length} machines still standing. Shields cost 4 MW, but the taps pay for them.`); await sleep(6000);
+  say('Time-lapse: fresh lava crusts over into black basalt in about a minute and a half.'); for (let i = 0; i < 20 && !stop && st.flows.some(f => f.w === 'ashen'); i++) await warp(1, 30);
+  const veins = (st.veins.ashen || []).length;
+  say(`The new basalt is rich: ${veins} tiles of fresh copper and iron where the flows cooled. Climate damage makes eruptions come sooner, and Deep taps doubles them.`); await sleep(6500);
+  st.erupt.ashen.next = 1e12;
+  // ---- Nix: ice ----
+  await goWorld('nix'); if (stop) return;
+  const NP = G.planet, nw = worldOf('nix'), NL = nw.land;
+  ui.look = [NL.x + 1.5, NL.y + 1.5]; ui.zoomTo = 0.5;
+  say('Nix is an ice world. Its seas are frozen solid: plenty of flat ground to build on.'); await sleep(5000);
+  // a row of assemblers out on the frozen sea, well away from the hub's warmth
+  const onIce = (x, y) => { for (let j = -1; j < 5; j++) for (let i = -1; i < 17; i++) { const k = NP.inb(x + i, y + j) && NP.idx(x + i, y + j); if (!k || !NP.sheet[k] || NP.tile[k] !== T_SAND || NP.grid[k]) return false; } return Math.hypot(x - NL.x, y - NL.y) > 16; };
+  let ice = null; for (let r = 16; r < 70 && !ice; r += 2) for (let a = 0; a < 24 && !ice; a++) { const x = Math.round(NL.x + Math.cos(a / 24 * 6.283) * r), y = Math.round(NL.y + Math.sin(a / 24 * 6.283) * r); if (onIce(x, y)) ice = [x, y]; }
+  if (!ice) { ice = [NL.x + 20, NL.y + 2]; prepRegion(NP, ice[0] - 1, ice[1] - 1, 18, 6); for (let j = 0; j < 4; j++) for (let i = 0; i < 16; i++) { const k = NP.idx(ice[0] + i, ice[1] + j); NP.tile[k] = T_SAND; NP.sheet[k] = 1; NP.changed.add(k); } NP.col = null; }
+  ui.look = [ice[0] + 6, ice[1] + 1.5];
+  const nf = ring(NL.x - 7, NL.y - 6, 5, (x, y) => NP.canPlace('fusion-reactor', x, y, 0));
+  if (nf) { const r = put('fusion-reactor', ...nf); if (r) { r.fuel = { item: 'fusion-cell', n: 10 }; polesBetween(NP, nf[0] + 2, nf[1] + 2, NL.x + 1, NL.y + 1); } }
+  say('Four gear assemblers out on the ice, with plates to work and power from a fusion reactor by the hub.');
+  const row = [];
+  for (let i = 0; i < 4; i++) { at(ice[0] + i * 4, ice[1]); const e = put('assembler', ice[0] + i * 4, ice[1]); if (e) { e.recipe = 'iron-gear'; e.inv['iron-plate'] = 200; row.push(e); } await step(300); }
+  for (let i = 0; i < 3; i++) put('pole', ice[0] + 3 + i * 4, ice[1] + 3); polesBetween(NP, ice[0] + 3, ice[1] + 3, NL.x + 1, NL.y + 1);
+  rebuildAll(); await warp(2, 2);
+  const cold = row.filter(e => e.cold).length;
+  say(`Frost on all ${cold} of them. On Nix's surface, drills, assemblers and labs run at a quarter speed unless something keeps them warm.`); await sleep(6000);
+  say('Heat coils between them: 200 kW each, and everything within 7 tiles runs at full speed. Furnaces and boilers keep themselves warm, and underground is always warm.');
+  for (let i = 0; i < 3; i++) { const x = ice[0] + 3 + i * 4; at(x, ice[1] + 1); put('heat-coil', x, ice[1] + 1); await step(300); }
+  rebuildAll(); await warp(2, 2);
+  say(`${row.filter(e => !e.cold).length} of ${row.length} thawed and back at full speed.`); await sleep(4000);
+  nw.climate = 48;
+  say('But Nix has its own smelters, and its own climate. Time-lapse: climate damage passes 40%, and the frozen sea starts to thin.'); await warp(2, 10);
+  const sunk = row.filter(e => NP.ents.has(e.id)).slice(0, 2); for (const e of sunk) { breakIce(nw, NP, e); await sleep(1800); }
+  say(`The ice gave way under ${sunk.length} of them. On an ice world, a warming climate takes the ground itself.`); await sleep(5500);
+  nw.climate = 15; st.crack.nix = 1e12;
+  // ---- Moru: a gas giant ----
+  if (!worldOf('moru')) { const w = makeWorld('moru', seedFor('moru')); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; const hub = w.layers[0].place('colony-hub', x, y, 0); const kit = { ...COLONY_KIT, ...TRAIT_KIT.moru }; for (const k in kit) invAdd(hub.inv, k, kit[k]); w.wx = { next: 1e12, cur: null, warned: false }; rebuildAll(); }
+  say('One more colony pod, to Moru: the gas giant beyond Nix. It has no ground at all.'); await sleep(3500);
+  await goWorld('moru'); if (stop) return;
+  const MP = G.planet, mw = worldOf('moru'), ML = mw.land, hubM = MP.entAt(ML.x, ML.y);
+  ui.look = [ML.x + 1.5, ML.y + 1.5]; ui.zoomTo = 0.45;
+  say('The pod unfolds into a raft of sky decks. The colony hub holds it up: every deck within 14 tiles stays aloft.'); await sleep(6000);
+  // decks out east past the hub's reach
+  let ex = ML.x + 1; while (MP.tile[MP.idx(ex, ML.y + 1)] === T_FLOOR) ex++;
+  say('I lay decks east, out past the hub\'s reach, for a gas works.');
+  for (let pass = 0; pass < 2; pass++) for (let i = -2; i < 16; i++) for (let j = -3; j <= 4; j++) { const x = ex + i, y = ML.y + 1 + j; if (!tileItemCheck(MP, 'sky-deck', x, y)) { tileItemApply(MP, 'sky-deck', x, y); } if (j === 4 && !pass) { at(x, ML.y + 1); await step(60); } }
+  rebuildAll(); await warp(3, 2);
+  say(`Out of reach, the decks sag: ${MP.sagging || 0} tiles turn red. In 45 seconds they fall into the clouds.`); await sleep(4500);
+  const lc = ring(ex + 8, ML.y, 2, (x, y) => MP.canPlace('lift-cell', x, y, 0));
+  let lift = null; if (lc) { at(...lc); lift = put('lift-cell', ...lc); }
+  const fx = ring(ML.x - 6, ML.y - 6, 4, (x, y) => MP.canPlace('fusion-reactor', x, y, 0)); let fus = null; if (fx) { at(...fx); fus = put('fusion-reactor', ...fx); if (fus) fus.fuel = { item: 'fusion-cell', n: 10 }; }
+  polesBetween(MP, ML.x + 1, ML.y + 1, lc ? lc[0] + 1 : ex + 8, ML.y); if (fus) polesBetween(MP, fus.x + 2, fus.y + 2, ML.x + 1, ML.y + 1);
+  rebuildAll(); await warp(1, 2);
+  say('A lift cell: a gasbag that holds every deck within 10 tiles, as long as it has power. Power here comes from fusion.'); await sleep(5500);
+  // skimmers on the far edge
+  const sks = [];
+  for (let j = -2; j <= 3 && sks.length < 3; j += 2) { const x = ex + 14, y = ML.y + 1 + j; for (let d = 0; d < 4; d++) if (MP.canPlace('gas-skimmer', x, y, d)) { at(x, y); const s = put('gas-skimmer', x, y, d); if (s) sks.push(s); break; } await step(300); }
+  if (sks.length) polesBetween(MP, sks[0].x, sks[0].y + 1, lc ? lc[0] + 1 : ex + 8, ML.y); rebuildAll();
+  say('Gas skimmers on the deck edge reach down into the clouds for helium-3.'); await warp(6, 12);
+  const he = sks.reduce((a, s) => a + ((s.inv && s.inv['helium-3']) || 0), 0);
+  say(`${he} helium-3 already. Three of it and a processor make two fusion cells, with no lithium and no deuterium. The reactor that runs this raft burns them.`); await sleep(6000);
+  // lightning cuts the lift cell's power
+  const lpoles = lift ? [...MP.ents.values()].filter(e => { if (e.k !== 'pole') return false; const [ax, ay, bx, by] = poleArea(e); return ax <= lift.x + 1 && bx >= lift.x && ay <= lift.y + 1 && by >= lift.y; }) : [], lpole = lpoles[0];
+  if (lpole) {
+    ui.look = [lift.x + 1, lift.y + 1];
+    say('Moru is never calm for long. Lightning storms come whatever the climate…'); await sleep(2500);
+    startStorm(mw, 'lightning'); mw.wx.cur.hit = -1e9;
+    for (const p of lpoles) { G.events.push({ type: 'strike', w: 'moru', x: p.x + 0.5, y: p.y + 0.5 }); stormDestroy(MP, p, 'lightning'); await sleep(500); } rebuildAll(); await sleep(1500);
+    say('…and strikes take out the poles that fed the lift cell. Without power it lets go, and the decks start to sag.'); await warp(4, 4);
+    const before = sks.filter(s => MP.ents.has(s.id)).length;
+    say('Time-lapse: forty-five seconds.'); for (let i = 0; i < 25 && !stop && MP.sagging; i++) await warp(1, 12);
+    const after = sks.filter(s => MP.ents.has(s.id)).length;
+    say(`The outer decks fell into the clouds, and ${before - after} skimmer${before - after === 1 ? '' : 's'} went with them.`); await sleep(5000);
+    endStorm(mw); mw.wx.next = 1e12;
+    say('The lesson of a gas giant: lightning rods by every lift cell, and lift cells that overlap, so one lost pole cannot drop the deck.'); await sleep(6000);
+  }
+  // the people of the clouds
+  const aune = G.rivals.moru || foundRival(mw);
+  if (aune) {
+    aune.hold = true; growRival(aune, 2, 3, 4, 3, 30); aune.contact = true; aune.met = G.time;
+    ui.look = [aune.hx + 2.5, aune.hy + 2.5]; ui.zoomTo = 0.42;
+    say('Moru has people too. The Aune have lived on their raft-town for thousands of years, adding decks as they grow.'); await sleep(6000);
+    aune.rel = 30; rivalDo('moru', 'pact'); say('They trade helium-3 for steel. A pact.'); await sleep(3500);
+  }
+  ui.look = null; ui.zoomTo = 0.8;
+  await goWorld('home');
+}
+
 async function run2() {
   stop = false; fails = 0;
   K.startGame(false); ui.demo = true; ui.look = null; ui.zoomTo = 0.8;
@@ -706,7 +841,7 @@ async function run2() {
   const doneUpTo = n => { G.stats.launches = Math.max(G.stats.launches || 0, n); for (const t of TECHS) if ((t.launches || 0) <= n && t.id !== 'planet-breaking' && t.id !== 'dyson-swarm') G.tech.done[t.id] = true; };
   for (const [n, txt] of [[16, 'Reusable rockets: a launch now needs 25 parts, then 10.'], [64, 'Colonies on Gorr for tungsten, Nix for ice, Ashen for copper. Cargo rockets trade between them.'], [256, 'Mining ships and the orbital yard.'], [1024, 'The swarm can begin.']]) {
     doneUpTo(n);
-    if (n === 64) for (const pid of ['gorr', 'nix', 'ashen']) if (!worldOf(pid)) { const w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; w.layers[0].place('colony-hub', x, y, 0); }
+    if (n === 64) { for (const pid of ['gorr', 'nix', 'ashen']) if (!worldOf(pid)) { const w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; w.layers[0].place('colony-hub', x, y, 0); } traitState().erupt.ashen = { next: 1e12, warned: false, vent: 0 }; }
     say(`${n.toLocaleString()} launches. ${txt}`); await sleep(3200);
   }
   rebuildAll();
@@ -742,6 +877,8 @@ async function run2() {
     travel('home'); while (!stop && G.flight) await sleep(100); await sleep(600);
     G.units = G.units.filter(u => u.w !== 'gorr');
   }
+  rebuildAll();
+  if (!stop) await strangeWorlds();
   rebuildAll();
   // ---- an orbital platform: a factory that never touches the ground ----
   if (!stop && silos[0]) {
@@ -950,6 +1087,6 @@ async function run2() {
   $('cap').style.display = 'none';
 }
 $('bDemo2').addEventListener('click', () => { K.sfx('place'); run2().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
-K.demo2 = run2;
+K.demo2 = run2; K.demoWorlds = strangeWorlds; // the strange-worlds scene alone, for tests
 $('bDemo').addEventListener('click', () => { K.sfx('place'); run().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
 }

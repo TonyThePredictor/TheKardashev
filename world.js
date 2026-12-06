@@ -75,6 +75,7 @@ class Planet {
       if (best) { this.ore[i] = best; this.amt[i] = Math.round((1200 + 1600 * d) * (0.6 + (bv - 0.34) * 4) * (0.8 + 0.4 * hash2(x, y, s + 5))); }
     }
     // keep the area under the landing site solid so the first stairs start in rock
+    traitGenerateDeep(this);
   }
 
   generate() {
@@ -129,6 +130,7 @@ class Planet {
       if (f > 0.18 && hash2(x, y, seed + 11) < 0.32 + f) this.feat[i] = 1;
       else if (hash2(x, y, seed + 13) < 0.006) this.feat[i] = 2;
     }
+    traitGenerate(this, R); // lava, ice and gas worlds reshape their ground (planets.js)
   }
   blob(cx, cy, r, fn, ring) {
     for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {
@@ -156,6 +158,7 @@ class Planet {
     if (BUILD[type].kind === 'pump' || BUILD[type].kind === 'wheel') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
     if (BUILD[type].surface && this.z !== 0) return false; // sunlight, sky
     if (platPlaceBlock(this, type)) return false; // decks have no ground; platform machines need a deck
+    if (!traitCanPlace(this, type, x, y, dir)) return false; // the rules of lava, ice and gas worlds
     if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = this.ore[this.idx(x + i, y + j)]; if (o && o !== OIL) any = true; } if (!any) return false; }
     if (BUILD[type].kind === 'well') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)] === OIL) any = true; if (!any) return false; }
     return true;
@@ -348,7 +351,7 @@ function initEntity(e) {
   if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
-  if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival' || e.k === 'forge') { e.inv = {}; e.prog = 0; }
+  if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival' || e.k === 'forge' || e.k === 'skimmer') { e.inv = {}; e.prog = 0; }
   if (e.k === 'barracks') { e.inv = {}; e.prog = 0; e.garrison = 0; }
   if (e.k === 'tradepost') { e.inv = {}; e.recv = {}; }
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }

@@ -6,7 +6,8 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 - **Fixed world.** A scenario names a seed. The harness also seeds `Math.random`, so the map, rivals and weather rolls match from run to run.
 - **Fair clock.** Game time is frozen while the agent thinks. It moves only while an action plays out (walking, mining) or when the agent calls `kardashev_wait` (1 to 300 game seconds, run as fast as the CPU allows). A slow model is not punished for thinking and a fast one gains nothing.
-- **Budgets.** Each scenario caps tool calls and game time. Every call counts, read-only ones included, because looking is part of playing well.
+- **Budgets.** Each scenario caps actions and game time. Every action counts, read-only ones included, because looking is part of playing well.
+- **Batches.** `kardashev_batch` runs up to 20 actions in one call (walk, mine, place, insert, even `kardashev_wait`), stopping at the first failure. Each step still counts as one action, so a batch saves calls and tokens without buying a bigger budget. Logs and summaries record `calls` beside `actions`.
 - **Same tools as the page.** The harness runs the real `index.html` in headless Chromium and calls `KARDASHEV.tools`, so an agent in the harness and an agent using WebMCP in Chrome see the same thing. The one addition is `kardashev_wait`.
 - **A run log.** One JSON line per action, then a summary with the score, metrics and a progress curve (milestones and research against actions and game time).
 
@@ -59,6 +60,18 @@ Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/resu
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-06 | Claude Opus 5.5 (Claude Code, step-by-step server) | steam-sprint | 12,240 | 11 of 29 | 3 | 400 | 26 | 36 |
 | 2026-12-06 | Claude Opus 5.5 (Claude Code, step-by-step server), fixed tools | steam-sprint | 12,250 | 11 of 32 | 3 | 390 | 24 | 25 |
+
+### Round 1: three models, fresh (game c5c479b)
+
+Each model played once as a Claude Code subagent with the same prompt, the same tools and only `llms.txt` to read; none had seen the map. Logs: `bench/results/*_round1.jsonl`, all three replay exactly.
+
+| model | score | milestones | research | actions | failed | game min | stuck on |
+|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | 12,132 | 11 of 32 | 2 | 395 | 50 | 42 | Mechanisms (green packs) |
+| Claude Opus 5.5 | 10,295 | 9 of 32 | 3 | 398 | 23 | 23 | Up the shaft (mine lift) |
+| Claude Haiku 5.5 | 10,017 | 9 of 32 | 1 | 400 | 49 | 28 | Up the shaft (mine lift) |
+
+One run per model, so a gap of one or two milestones is within luck. All three ran out of actions, not game time, and all spent the most calls on hand logistics (insert + take: Opus 145, Haiku 136, Sonnet 117). Opus failed half as many calls but lost its boiler's coal feed and never worked out the mine lift; Sonnet got past it.
 
 That run reached "Two lanes, two ways" and had 14 of 30 mechanism packs made when its actions ran out. Notes on where it lost time are in the pull request that added this folder.
 

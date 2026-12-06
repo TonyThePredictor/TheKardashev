@@ -23,7 +23,7 @@ const PLAT_NAMES = ['Lantern', 'Heron', 'Anvil', 'Cinder', 'Tern', 'Kestrel', 'L
 // where a platform can park: the home system's planets and the asteroid belt
 const PLAT_BELT = { id: 'belt', name: 'the asteroid belt', orbit: 120 };
 // rock mix by place: metal, ice, carbon
-const ROCK_MIX = { home: [0.6, 0.1, 0.3], ashen: [0.5, 0, 0.5], velm: [0.4, 0.4, 0.2], gorr: [0.8, 0, 0.2], nix: [0.2, 0.8, 0], belt: [0.75, 0.1, 0.15] };
+const ROCK_MIX = { home: [0.6, 0.1, 0.3], ashen: [0.5, 0, 0.5], velm: [0.4, 0.4, 0.2], gorr: [0.8, 0, 0.2], nix: [0.2, 0.8, 0], moru: [0.15, 0.45, 0.4], belt: [0.75, 0.1, 0.15] };
 const ROCKS = ['metal-rock', 'ice-rock', 'carbon-rock'];
 const PLAT_ONLY = new Set(['snare', 'thruster', 'deflector', 'chute']);
 const PLAT_TYPES = new Set(['platform-helm', 'rock-snare', 'thruster', 'deflector', 'drop-chute']);

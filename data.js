@@ -13,7 +13,7 @@ const AGES = [
   { id: 'computer',   name: 'Computer Age',          blurb: 'Quartz from the deep, silicon, processors and solar power.', playable: true },
   { id: 'space',      name: 'Space Age',             blurb: 'Rockets. Colonization missions unlock here.', playable: true },
   { id: 'solar',      name: 'Solar System Age',      blurb: 'Trade between planets, the asteroid belt, and a Dyson sphere around the sun.', playable: true },
-  { id: 'galactic',   name: 'Galactic Age',          blurb: 'Star lifting and interstellar logistics.' },
+  { id: 'galactic',   name: 'Galactic Age',          blurb: 'Star lifting, seed ships to other stars, and a sphere around each.', playable: true },
   { id: 'beyond',     name: 'Beyond',                blurb: 'Clusters, voids and stranger physics.' },
   { id: 'heatdeath',  name: 'Heat Death',            blurb: 'The last useful joule in the universe.' },
 ];
@@ -86,6 +86,10 @@ const ITEMS = {
   'landing-pad':     { name: 'Landing pad',        stack: 10, place: 'landing-pad' },
   'beam-receiver':   { name: 'Beam receiver',      stack: 10, place: 'beam-receiver' },
   'planet-breaker':  { name: 'Planet breaker',     stack: 1,  place: 'planet-breaker' },
+  'star-forge':      { name: 'Star-lifting forge', stack: 1,  place: 'star-forge' },
+  'star-matter':     { name: 'Star matter',        stack: 50 },
+  'seed-core':       { name: 'Seed core',          stack: 10 },
+  'seed-ship':       { name: 'Seed ship',          stack: 1, payload: 'seed' },
   'fabricator':      { name: 'Fabricator',         stack: 50, place: 'fabricator' },
   'electric-furnace':{ name: 'Electric furnace',   stack: 50, place: 'electric-furnace' },
   'booster-tower':   { name: 'Booster tower',      stack: 10, place: 'booster-tower' },
@@ -172,6 +176,7 @@ const BUILD = {
   'landing-pad':     { kind: 'pad',      w: 3, h: 3, slots: 60, surface: true },
   'beam-receiver':   { kind: 'receiver', w: 3, h: 3, surface: true },
   'planet-breaker':  { kind: 'breaker',  w: 5, h: 5, elec: true, power: 40e6, surface: true },
+  'star-forge':      { kind: 'forge',    w: 5, h: 5, surface: true },
   // Computer Age
   'fabricator':      { kind: 'assembler',w: 3, h: 3, elec: true, power: 375e3, speed: 1.25 },
   'electric-furnace':{ kind: 'furnace',  w: 3, h: 3, elec: true, power: 180e3, speed: 2 },
@@ -289,6 +294,9 @@ const RECIPES = [
   { id: 'mining-ship',    out: { 'mining-ship': 1 },    in: { 'low-density-structure': 20, 'electric-engine': 10, 'tungsten-plate': 20, 'drone': 10 }, t: 20, tech: 'asteroid-mining' },
   { id: 'dyson-collector', out: { 'dyson-collector': 1 }, in: { 'solar-panel': 5, 'frame-alloy': 10, 'tungsten-plate': 5, 'cryo-cell': 2, 'processor': 5 }, t: 10, tech: 'dyson-swarm' },
   { id: 'beam-receiver',  out: { 'beam-receiver': 1 },  in: { 'tungsten-plate': 20, 'processor': 20, 'cryo-cell': 10 }, t: 10, tech: 'dyson-swarm' },
+  { id: 'star-forge',     out: { 'star-forge': 1 },     in: { 'tungsten-plate': 400, 'frame-alloy': 400, 'processor': 300, 'beam-receiver': 10 }, t: 60, tech: 'star-lifting' },
+  { id: 'seed-core',      out: { 'seed-core': 1 },      in: { 'star-matter': 40, 'processor': 50, 'frame-alloy': 20 }, t: 30, tech: 'seed-ships' },
+  { id: 'seed-ship',      out: { 'seed-ship': 1 },      in: { 'seed-core': 10, 'low-density-structure': 100, 'cryo-cell': 50, 'drone': 50 }, t: 60, tech: 'seed-ships' },
   { id: 'planet-breaker', out: { 'planet-breaker': 1 }, in: { 'tungsten-plate': 500, 'frame-alloy': 500, 'electric-engine': 100, 'processor': 200 }, t: 60, tech: 'planet-breaking' },
   { id: 'rocket-part',    out: {},                      in: { 'low-density-structure': 1, 'rocket-fuel': 1, 'rocket-control-unit': 1 }, t: 3, by: 'silo', tech: 'rocket-silo' },
   // furnace recipes
@@ -323,6 +331,8 @@ Object.assign(ITEMS, {
   'rival-hall':       { name: 'Rival capital',      stack: 1 },
   'rival-outpost':    { name: 'Rival outpost',      stack: 1 },
   'rival-tower':      { name: 'Rival watchtower',   stack: 1 },
+  'rival-works':      { name: 'Rival works',        stack: 1 },
+  'rival-wall':       { name: 'Rival wall',         stack: 1 },
   'compute-farm':     { name: 'Compute farm',       stack: 10, place: 'compute-farm' },
   'oversight-center': { name: 'Oversight center',   stack: 10, place: 'oversight-center' },
 });
@@ -341,6 +351,8 @@ Object.assign(BUILD, {
   'rival-hall':      { kind: 'rival',    w: 5, h: 5, hp: 3000, rival: 'hall' },
   'rival-outpost':   { kind: 'rival',    w: 3, h: 3, hp: 600, rival: 'outpost' },
   'rival-tower':     { kind: 'rival',    w: 2, h: 2, hp: 400, rival: 'tower', range: 9, dmg: 10 },
+  'rival-works':     { kind: 'rival',    w: 3, h: 3, hp: 700, rival: 'works' },
+  'rival-wall':      { kind: 'rival',    w: 1, h: 1, hp: 250, rival: 'wall' },
   'compute-farm':    { kind: 'compute',  w: 4, h: 4, elec: true, power: 20e6 },
   'oversight-center': { kind: 'oversight', w: 3, h: 3, elec: true, power: 10e6 },
 });
@@ -446,6 +458,8 @@ TECHS.push(
     text: 'Ends the Space Age. Landing pads and cargo routes between planets; tungsten from Gorr and ice from Nix.' },
   { id: 'asteroid-mining',      name: 'Asteroid mining',      cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 600, t: 10, needs: ['interplanetary-trade', 'drones'], launches: 256, text: 'Mining ships strip the asteroid belt and send ore home: frame alloy for the sphere.' },
   { id: 'dyson-swarm',          name: 'Dyson swarm',          cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 800, t: 10, needs: ['asteroid-mining'], launches: 1024, text: 'Dyson collectors around the sun, and beam receivers that bring some of that power down.' },
+  { id: 'star-lifting',         name: 'Star lifting',         cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 2000, t: 10, needs: ['planet-breaking'], minAge: 'galactic', text: 'Needs a finished Dyson sphere. A star-lifting forge runs on the sphere and pulls star matter off the sun.' },
+  { id: 'seed-ships',           name: 'Seed ships',           cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 3000, t: 10, needs: ['star-lifting'], text: `Seed ships: a rocket payload that crosses up to ${12} light-years to another star (ten years a light-year) and lands a starter factory there. Couriers carry you between settled stars.` },
   { id: 'planet-breaking',      name: 'Planet breaking',      cost: { 'purple-science': 1, 'orbit-pack': 1 }, units: 1000, t: 10, needs: ['dyson-swarm'], launches: 1024, text: 'A planet breaker takes a colonized world apart for the sphere. There is no undo.' },
 );
 const TECH = Object.fromEntries(TECHS.map(t => [t.id, t]));
@@ -512,12 +526,18 @@ const GOALS = [
     check: g => [Math.min(100, g.dyson ? g.dyson.swarm : 0), 100], reward: {} },
   { id: 'sphere',  name: 'A star in a shell',  hint: 'Finish the Dyson sphere: the swarm, the asteroid belt and four planets taken apart.',
     check: g => [Math.round(sphereDone() * 100), 100], reward: {} },
+  { id: 'seed',    name: 'Another sun',        hint: 'Research Star lifting and Seed ships, build a star-lifting forge, and send a seed ship to a nearby star (G opens the galaxy map).',
+    check: g => [g.stats.seeded || 0, 1], reward: {} },
+  { id: 'spread',  name: 'A handful of stars', hint: 'Settle five star systems. Seed ships can leave from any settled star with a silo.',
+    check: g => [Math.min(5, g.stats.seeded || 0), 5], reward: {} },
+  { id: 'starsphere', name: 'A second shell',  hint: `Launch ${'1,000'} Dyson collectors from a world around another star to close a sphere there.`,
+    check: g => [g.galaxy && g.galaxy.done ? Math.min(1, g.galaxy.done.length) : 0, 1], reward: {} },
 ];
 
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -599,6 +619,10 @@ const DESC = {
   'mining-ship': 'A rocket payload. Each ship mines 4 asteroid ore a second and sends it to landing pads on Ember.',
   'landing-pad': 'Cargo rockets and mining ships unload here. Take the items out with inserters.',
   'beam-receiver': 'Brings Dyson power down: 5 MW for every collector in the swarm, up to 500 MW each.',
+  'star-forge': 'Runs on the finished Dyson sphere of its star, so it needs no power lines. Lifts 1 star matter every 2 seconds off the sun. Inserters take it out.',
+  'star-matter': 'Hydrogen, helium and heavy elements pulled straight off a star. No planet has it.',
+  'seed-core': 'The heart of a seed ship: a factory folded small.',
+  'seed-ship': 'A rocket payload. Launch it at a star up to 12 light-years away; it flies for decades and lands a starter factory with drones, solar panels and a silo.',
   'planet-breaker': 'Place on a colonized planet other than Ember. With 40 MW for 10 minutes it takes the world apart for the Dyson sphere. Everything on that planet is lost.',
   'road': 'Paved stone. You walk half again as fast on it, and roads tie distant sites together.',
   'rail': 'Lay track by dragging. Rails join the rails beside them; trains take the shortest way and turn back at dead ends.',
@@ -637,6 +661,8 @@ Object.assign(DESC, {
   'rival-hall': 'The capital of a rival civilization. Open it for diplomacy.',
   'rival-outpost': 'A rival outpost, working the land around it.',
   'rival-tower': 'A rival watchtower. It shoots your squads.',
+  'rival-works': 'Rival works: their furnaces and assembly halls. Their smoke adds to the climate damage.',
+  'rival-wall': 'A rival wall around their capital. Squads have to break through it.',
   'compute-farm': 'Turns processors and power into AI capability. Draws 20 MW, more on the self-improvement path as the mind grows. Feed it processors.',
   'oversight-center': 'Builds alignment: how far the AI can be trusted. 10 MW. Keep alignment within 5 points of capability on the self-improvement path.',
   'force-field': 'Shields everything within 12 tiles from storms while it has full power: 4 MW always, 16 MW during a storm. If the power dips, the shield drops.',

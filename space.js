@@ -60,9 +60,118 @@ function drawSphere(p, R, col, sun, ring) {
   if (ring) { sx.strokeStyle = ring; sx.lineWidth = 2; sx.beginPath(); sx.arc(p.x, p.y, R + 6, 0, 7); sx.stroke(); }
 }
 
+
+// ---------- the galaxy map: our corner of the galaxy, flat, seen from above ----------
+const gal = { cx: 0, cy: 0, zoom: 13, sel: null, drag: null, hits: [] };
+// faint spiral arms behind the local stars, for scale: our neighbourhood sits out on an arm
+const arms = Array.from({ length: 3000 }, (_, i) => {
+  const arm = i % 4, r = Math.pow(hash2(i, 31, 7), 0.6), a = arm * Math.PI / 2 + r * 5.2 + (hash2(i, 32, 7) - 0.5) * 0.5;
+  return [Math.cos(a) * r * 1400 + (hash2(i, 33, 7) - 0.5) * 60, Math.sin(a) * r * 1400 + (hash2(i, 34, 7) - 0.5) * 60, hash2(i, 35, 7)];
+});
+const HERE = [1400 * 0.62 * Math.cos(Math.PI / 2 + 0.62 * 5.2), 1400 * 0.62 * Math.sin(Math.PI / 2 + 0.62 * 5.2)];
+const gx = (x, y) => [W / 2 + (x - gal.cx) * gal.zoom, H / 2 + (y - gal.cy) * gal.zoom];
+const starName = s => s.home ? 'the Hearth' : s.name;
+function renderGalaxy(dt, f, u) {
+  const bg = sx.createRadialGradient(W * 0.3, H * 0.2, 0, W / 2, H / 2, Math.max(W, H)); bg.addColorStop(0, '#0f0c1a'); bg.addColorStop(1, '#030207');
+  sx.fillStyle = bg; sx.fillRect(0, 0, W, H);
+  const T = performance.now() / 1000;
+  // during a courier jump the camera rides along
+  let from = null, to = null, ship = null;
+  if (f && f.jump) {
+    from = starOf(f.from); to = starOf(f.dest); const k = ease(u);
+    ship = [mix(from.x, to.x, k), mix(from.y, to.y, k)];
+    gal.cx = mix(gal.cx, ship[0], clamp(dt * 3)); gal.cy = mix(gal.cy, ship[1], clamp(dt * 3)); gal.zoom = mix(gal.zoom, 22, clamp(dt * 2));
+  }
+  // the spiral backdrop moves slower than the stars, so it reads as far away
+  const k = gal.zoom * 0.05;
+  for (const [x, y, b] of arms) {
+    const px = W / 2 + (x - HERE[0]) * k - gal.cx * gal.zoom * 0.05, py = H / 2 + (y - HERE[1]) * k - gal.cy * gal.zoom * 0.05;
+    if (px < -2 || py < -2 || px > W + 2 || py > H + 2) continue;
+    sx.fillStyle = `rgba(${170 + b * 60},${160 + b * 50},${210},${0.14 + b * 0.2})`; sx.fillRect(px, py, 1.6, 1.6);
+  }
+  // reach: a seed ship crosses this far from any settled star
+  const set = STARS.filter(s => settled(s.id));
+  sx.fillStyle = 'rgba(232,194,114,.04)'; sx.strokeStyle = 'rgba(232,194,114,.22)'; sx.lineWidth = 1; sx.setLineDash([4, 6]);
+  for (const s of set) { const [x, y] = gx(s.x, s.y); sx.beginPath(); sx.arc(x, y, GALAXY.reach * gal.zoom, 0, 7); sx.fill(); sx.stroke(); }
+  sx.setLineDash([]);
+  // seed ships in flight
+  const fleets = (G.galaxy && G.galaxy.fleets) || [];
+  for (const q of fleets) {
+    const a = STAR[q.from], b = STAR[q.to], p = clamp((G.time - q.t0) / (q.eta - q.t0)), [ax, ay] = gx(a.x, a.y), [bx, by] = gx(b.x, b.y);
+    sx.strokeStyle = 'rgba(140,220,255,.35)'; sx.setLineDash([3, 5]); sx.beginPath(); sx.moveTo(ax, ay); sx.lineTo(bx, by); sx.stroke(); sx.setLineDash([]);
+    const sxp = mix(ax, bx, p), syp = mix(ay, by, p);
+    sx.strokeStyle = 'rgba(140,220,255,.9)'; sx.lineWidth = 2; sx.beginPath(); sx.moveTo(ax, ay); sx.lineTo(sxp, syp); sx.stroke(); sx.lineWidth = 1;
+    const g = sx.createRadialGradient(sxp, syp, 0, sxp, syp, 9); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(140,220,255,0)'); sx.fillStyle = g; sx.beginPath(); sx.arc(sxp, syp, 9, 0, 7); sx.fill();
+    const yrs = fleetYears(q); sx.font = '600 12px Barlow Condensed, sans-serif'; sx.textAlign = 'left'; sx.textBaseline = 'bottom'; sx.fillStyle = 'rgba(180,230,255,.9)'; sx.fillText(`seed ship · year ${Math.floor(yrs.done)} of ${Math.round(yrs.total)}`, sxp + 8, syp - 4);
+  }
+  // stars
+  const hits = [];
+  for (const s of STARS) {
+    const [x, y] = gx(s.x, s.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    const kd = starKind(s), R = kd.r * clamp(gal.zoom / 13, 0.6, 1.8), here = starOf(G.player.w) === s && !f, own = settled(s.id), sp = G.galaxy ? starSphere(s.id) : 0;
+    const g = sx.createRadialGradient(x, y, 0, x, y, R * 3.5); g.addColorStop(0, kd.color); g.addColorStop(0.3, kd.color + '88'); g.addColorStop(1, kd.color + '00');
+    sx.fillStyle = g; sx.beginPath(); sx.arc(x, y, R * 3.5, 0, 7); sx.fill();
+    sx.fillStyle = '#fff'; sx.beginPath(); sx.arc(x, y, R * 0.6, 0, 7); sx.fill();
+    // a sphere: an arc that closes as the swarm grows, then a dark shell
+    if (sp > 0) {
+      sx.strokeStyle = 'rgba(242,210,122,.95)'; sx.lineWidth = 2.5; sx.beginPath(); sx.arc(x, y, R * 1.9, -Math.PI / 2, -Math.PI / 2 + sp * 6.283); sx.stroke(); sx.lineWidth = 1;
+      if (sp >= 1) { sx.fillStyle = 'rgba(30,22,10,.75)'; sx.beginPath(); sx.arc(x, y, R * 1.8, 0, 7); sx.fill(); sx.strokeStyle = 'rgba(242,210,122,.6)'; for (let i = 0; i < 3; i++) { sx.beginPath(); sx.ellipse(x, y, R * 1.8, R * 1.8 * Math.abs(Math.cos(T * 0.3 + i)), 0, 0, 7); sx.stroke(); } }
+    }
+    if (own) { sx.strokeStyle = here ? '#f2d27a' : 'rgba(120,255,160,.8)'; sx.lineWidth = 2; sx.beginPath(); sx.arc(x, y, R * 2.5, 0, 7); sx.stroke(); sx.lineWidth = 1; }
+    if (gal.sel === s.id) { sx.strokeStyle = 'rgba(255,255,255,.7)'; sx.setLineDash([3, 3]); sx.beginPath(); sx.arc(x, y, R * 3.1, 0, 7); sx.stroke(); sx.setLineDash([]); }
+    // the civilization of that system, once you are there
+    const r = rivalOf(s.id); if (r && (r.contact || own)) { sx.fillStyle = r.state === 'assimilated' ? '#f2d27a' : r.state === 'gone' ? '#555' : r.color; sx.beginPath(); sx.moveTo(x + R * 2.4, y - R * 2.4 - 4); sx.lineTo(x + R * 2.4 + 4, y - R * 2.4); sx.lineTo(x + R * 2.4, y - R * 2.4 + 4); sx.lineTo(x + R * 2.4 - 4, y - R * 2.4); sx.closePath(); sx.fill(); }
+    if (gal.zoom > 9 || own || gal.sel === s.id) {
+      sx.font = `600 ${own ? 15 : 12}px Barlow Condensed, sans-serif`; sx.textAlign = 'center'; sx.textBaseline = 'top';
+      sx.fillStyle = 'rgba(0,0,0,.6)'; sx.fillText(starName(s), x + 1, y + R * 2.6 + 3); sx.fillStyle = own ? '#f2e3bd' : 'rgba(200,190,170,.75)'; sx.fillText(starName(s), x, y + R * 2.6 + 2);
+    }
+    hits.push({ id: s.id, x, y, r: Math.max(12, R * 3) });
+  }
+  // the courier
+  if (ship) {
+    const [x, y] = gx(...ship), [ax, ay] = gx(from.x, from.y);
+    sx.strokeStyle = 'rgba(255,210,140,.8)'; sx.lineWidth = 2; sx.beginPath(); sx.moveTo(ax, ay); sx.lineTo(x, y); sx.stroke(); sx.lineWidth = 1;
+    const g = sx.createRadialGradient(x, y, 0, x, y, 14); g.addColorStop(0, '#fff'); g.addColorStop(0.3, 'rgba(255,200,120,.8)'); g.addColorStop(1, 'rgba(255,120,40,0)'); sx.fillStyle = g; sx.beginPath(); sx.arc(x, y, 14, 0, 7); sx.fill();
+  }
+  gal.hits = hits;
+  // scale bar
+  sx.strokeStyle = 'rgba(232,194,114,.6)'; sx.beginPath(); sx.moveTo(W - 30 - 5 * gal.zoom, H - 30); sx.lineTo(W - 30, H - 30); sx.stroke();
+  sx.font = '600 12px Barlow Condensed, sans-serif'; sx.textAlign = 'right'; sx.textBaseline = 'bottom'; sx.fillStyle = 'rgba(232,194,114,.8)'; sx.fillText('5 light-years', W - 30, H - 34);
+  const cap = $('spaceCap');
+  if (ship) {
+    const ly = lyBetween(from, to);
+    cap.innerHTML = `<b>Courier</b> ${esc(starName(from))} → ${esc(starName(to))} · ${ly.toFixed(1)} light-years, folded into days`; cap.style.display = 'block';
+    let a = 1; if (f.t < FLIGHT.up) a = clamp((f.t - (FLIGHT.up - 0.6)) / 0.6); else if (u > 0.94) a = clamp((1 - u) / 0.06);
+    sc.style.opacity = a; box.style.opacity = a;
+  } else { cap.style.display = 'none'; sc.style.opacity = 1; box.style.opacity = 1; }
+}
+function galaxyPanel() {
+  const el = $('spaceInfo'), s = gal.sel && STAR[gal.sel], g = G.galaxy || { fleets: [], spheres: {} };
+  const nSet = STARS.filter(q => settled(q.id)).length, nSph = STARS.filter(q => starSphere(q.id) >= 1).length;
+  if (!s) { el.innerHTML = `<b>Our corner of the galaxy</b><p>${nSet} star${nSet > 1 ? 's' : ''} settled · ${nSph} sphere${nSph === 1 ? '' : 's'} · ${g.fleets.length} seed ship${g.fleets.length === 1 ? '' : 's'} in flight.</p><p class="mute">Seed ships reach ${GALAXY.reach} light-years from a settled star (the dashed rings). Drag to pan, scroll to zoom, pick a star.</p>`; return; }
+  const kd = starKind(s), own = settled(s.id), here = starOf(G.player.w) === s, fleet = g.fleets.find(q => q.to === s.id), [near, d] = nearestSettled(s);
+  let act = '';
+  if (here) act = '<p class="ok">You are here.</p>';
+  else if (own) { const why = travelCheck(s.home ? 'home' : s.id); act = why ? `<p class="mute">${esc(why)}</p>` : `<button class="btn primary" data-go="${s.home ? 'home' : s.id}">Take the courier to ${esc(starName(s))}</button>`; }
+  else if (fleet) { const y = fleetYears(fleet); act = `<p class="mute">A seed ship is on its way: year ${Math.floor(y.done)} of ${Math.round(y.total)}.</p>`; }
+  else if (d <= GALAXY.reach) act = `<p class="mute">In reach: ${d.toFixed(1)} light-years from ${esc(starName(near))}. ${G.tech.done['seed-ships'] ? 'Load a seed ship in a silo there and launch it here.' : 'Seed ships (after Star lifting) can fly here.'}</p>`;
+  else act = `<p class="mute">Out of reach: ${d.toFixed(1)} light-years from the nearest settled star. Settle a star closer to it first.</p>`;
+  const r = rivalOf(s.id), riv = r && (r.contact || own) ? `<p>${esc(r.name.replace(/^the /, 'The '))}: ${r.state === 'assimilated' ? 'part of us now' : r.state === 'gone' ? 'gone' : `${esc(AGES[r.age].name)}, ${r.state === 'war' ? 'at war with us' : REL_TEXT(r.rel)}`}.</p>` : own ? '' : '<p class="mute">Every star system has a civilization of its own. Nobody knows what waits there.</p>';
+  const sp = starSphere(s.id), sph = sp > 0 ? `<p>Sphere: ${Math.round(sp * 100)}%${s.home ? '' : ` (${((g.spheres[s.id]) || 0).toLocaleString()} of ${GALAXY.starSphere.toLocaleString()} collectors)`}.</p>` : '';
+  el.innerHTML = `<b>${esc(starName(s).replace(/^the /, 'The '))}</b><p class="mute">${esc(kd.name)} · ${s.home ? 'home' : starDistText(s)} · light ${Math.round(kd.sun * 100)}% of home</p>${s.home ? '' : `<p>${esc(PLANET[s.id].about)}</p>`}${sph}${riv}${act}`;
+}
+// the new look: soft nebulae on a sky sphere behind the stars, drawn from a few big blobs of colour
+const NEB = Array.from({ length: 26 }, (_, i) => { const u = hash2(i, 1, 55) * 2 - 1, a = hash2(i, 2, 55) * 6.283, r = Math.sqrt(1 - u * u); return [r * Math.cos(a), u * 0.6, r * Math.sin(a), 0.2 + hash2(i, 3, 55) * 0.5, ['120,70,180', '60,110,200', '200,90,120', '70,160,170'][i % 4]]; });
+function drawNebula() {
+  sx.save(); sx.globalCompositeOperation = 'lighter';
+  for (const n of NEB) { const p = dirProject(n); if (!p) continue; const R = n[3] * Math.max(W, H) * 0.6, g = sx.createRadialGradient(p.x, p.y, 0, p.x, p.y, R); g.addColorStop(0, `rgba(${n[4]},.10)`); g.addColorStop(1, `rgba(${n[4]},0)`); sx.fillStyle = g; sx.fillRect(p.x - R, p.y - R, R * 2, R * 2); }
+  sx.restore();
+}
 function render(dt) {
   const f = G.flight, flying = f && f.t >= FLIGHT.up - 0.6 && f.t < FLIGHT.arrive;
   const u = f ? clamp((f.t - FLIGHT.up) / (FLIGHT.arrive - FLIGHT.up)) : 0;
+  W = sc.clientWidth; H = sc.clientHeight; { const D = Math.min(2, devicePixelRatio || 1); if (sc.width !== W * D || sc.height !== H * D) { sc.width = W * D; sc.height = H * D; } sx.setTransform(D, 0, 0, D, 0, 0); }
+  if ((flying && f.jump) || (!f && view.mode === 'galaxy')) return renderGalaxy(dt, f, u);
   const T = flying ? flightT(f, f.t) : G.time * 0.05;
   W = sc.clientWidth; H = sc.clientHeight; const D = Math.min(2, devicePixelRatio || 1);
   if (sc.width !== W * D || sc.height !== H * D) { sc.width = W * D; sc.height = H * D; }
@@ -84,6 +193,7 @@ function render(dt) {
   // background
   const bg = sx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H) * 0.8); bg.addColorStop(0, '#0d0b14'); bg.addColorStop(1, '#030206');
   sx.fillStyle = bg; sx.fillRect(0, 0, W, H);
+  if (GFX.hd) drawNebula();
   for (const s of stars) { const p = dirProject(s); if (!p) continue; sx.fillStyle = `rgba(${200 + s[4] * 55},${210 + s[4] * 30},255,${s[3] * (0.6 + 0.4 * Math.sin(G.time * 2 + s[4] * 50))})`; sx.fillRect(p.x, p.y, s[3] * 1.6, s[3] * 1.6); }
   // orbits
   for (const p of PLANETS) {
@@ -104,6 +214,7 @@ function render(dt) {
   for (const b of bodies) {
     const q = b.q;
     if (b.sun) {
+      if (GFX.hd) { const R9 = SUN_R * q.s * 10, gb = sx.createRadialGradient(q.x, q.y, 0, q.x, q.y, R9); gb.addColorStop(0, 'rgba(255,210,140,.35)'); gb.addColorStop(0.25, 'rgba(255,160,80,.10)'); gb.addColorStop(1, 'rgba(255,120,40,0)'); sx.save(); sx.globalCompositeOperation = 'lighter'; sx.fillStyle = gb; sx.fillRect(q.x - R9, q.y - R9, R9 * 2, R9 * 2); sx.restore(); }
       const R = SUN_R * q.s, g = sx.createRadialGradient(q.x, q.y, 0, q.x, q.y, R * 3.2);
       g.addColorStop(0, 'rgba(255,248,220,1)'); g.addColorStop(0.28, 'rgba(255,200,90,.95)'); g.addColorStop(0.35, 'rgba(240,140,50,.45)'); g.addColorStop(1, 'rgba(220,90,20,0)');
       sx.fillStyle = g; sx.beginPath(); sx.arc(q.x, q.y, R * 3.2, 0, 7); sx.fill();
@@ -189,6 +300,7 @@ function drawMiners(T) {
 
 // ---------- the info panel when looking around ----------
 function panel() {
+  if (view.mode === 'galaxy') return galaxyPanel();
   const p = view.sel && PLANET[view.sel], el = $('spaceInfo');
   const beltTxt = G.dyson && (G.dyson.ships || G.dyson.asteroids) ? `<p class="mute">Asteroid belt: ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined by ${G.dyson.ships || 0} mining ship${G.dyson.ships === 1 ? '' : 's'}.</p>` : `<p class="mute">Between Velm and Gorr lies the asteroid belt. Mining ships (Asteroid mining, 256 launches) strip it for the Dyson sphere.</p>`;
   if (!p) { el.innerHTML = `<b>The home system</b><p>Drag to turn, scroll to zoom. Pick a planet for details.</p>${beltTxt}`; return; }
@@ -201,18 +313,20 @@ function panel() {
   el.innerHTML = `<b>${esc(p.name)}</b><p>${esc(p.about || '')}</p><p class="mute">Orbit ${p.orbit} · ${col ? 'colonized' : 'uncolonized'}</p>${act}`;
 }
 let shown = false;
-function open(sel) { ui.system = true; view.sel = sel || G.player.w; view.dist = 420; K.closeWin(); panel(); }
-function close() { ui.system = false; }
+function open(sel) { if (!STAR[G.player.w] || STAR[G.player.w].home) { ui.system = true; view.mode = 'system'; view.sel = sel || G.player.w; view.dist = 420; K.closeWin(); panel(); } else galaxy(); }
+function galaxy(sel) { ui.system = true; view.mode = 'galaxy'; const s = STAR[sel] || starOf(G.player.w); gal.sel = s.id; gal.cx = s.x; gal.cy = s.y; K.closeWin(); panel(); }
+function close() { ui.system = false; view.mode = 'system'; }
 $('spaceX').onclick = close;
 $('spaceInfo').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const why = travel(b.dataset.go); if (why) K.toast(esc(why), 3000); else { close(); K.sfx('place'); } });
-sc.addEventListener('pointerdown', e => { if (G.flight) return; view.drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch, moved: false }; sc.setPointerCapture(e.pointerId); });
-sc.addEventListener('pointermove', e => { const d = view.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.hypot(dx, dy) > 4) d.moved = true; view.yaw = d.yaw + dx * 0.006; view.pitch = clamp(d.pitch + dy * 0.005, 0.05, 1.45); });
+sc.addEventListener('pointerdown', e => { if (G.flight) return; if (view.mode === 'galaxy') { gal.drag = { x: e.clientX, y: e.clientY, cx: gal.cx, cy: gal.cy, moved: false }; sc.setPointerCapture(e.pointerId); return; } view.drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch, moved: false }; sc.setPointerCapture(e.pointerId); });
+sc.addEventListener('pointermove', e => { const q = gal.drag; if (q) { const dx = e.clientX - q.x, dy = e.clientY - q.y; if (Math.hypot(dx, dy) > 4) q.moved = true; gal.cx = q.cx - dx / gal.zoom; gal.cy = q.cy - dy / gal.zoom; return; } const d = view.drag; if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.hypot(dx, dy) > 4) d.moved = true; view.yaw = d.yaw + dx * 0.006; view.pitch = clamp(d.pitch + dy * 0.005, 0.05, 1.45); });
 sc.addEventListener('pointerup', e => {
+  const q = gal.drag; if (q) { gal.drag = null; if (q.moved) return; const r = sc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; const h = gal.hits.find(h => Math.hypot(h.x - x, h.y - y) < h.r); gal.sel = h ? h.id : null; panel(); K.sfx('pick'); return; }
   const d = view.drag; view.drag = null; if (!d || d.moved) return;
   const r = sc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
   const h = (view.hits || []).find(h => Math.hypot(h.x - x, h.y - y) < h.r); view.sel = h ? h.id : null; panel(); K.sfx('pick');
 });
-sc.addEventListener('wheel', e => { e.preventDefault(); if (!G.flight) view.dist = clamp(view.dist * (e.deltaY > 0 ? 1.12 : 0.9), 60, 1400); }, { passive: false });
+sc.addEventListener('wheel', e => { e.preventDefault(); if (view.mode === 'galaxy') { if (!G.flight) gal.zoom = clamp(gal.zoom * (e.deltaY > 0 ? 0.88 : 1.12), 3, 60); return; } if (!G.flight) view.dist = clamp(view.dist * (e.deltaY > 0 ? 1.12 : 0.9), 60, 1400); }, { passive: false });
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && ui.system) { close(); e.stopPropagation(); } }, true);
 
 let panelT = 0;
@@ -224,5 +338,5 @@ function frame(dt) {
   render(dt);
   if (!f && (panelT += dt) > 0.5) { panelT = 0; panel(); }
 }
-K.space = { open, close, frame, view };
+K.space = { open, close, galaxy, frame, view, gal };
 }

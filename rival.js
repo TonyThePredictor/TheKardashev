@@ -43,6 +43,8 @@ function foundRival(w, at) {
   const r = { w: w.id, name, color, ind: 0, age: 0, rel: 0, contact: false, state: 'peace', treaty: null, score: 0, raidAt: 0, hx: spot[0], hy: spot[1], claim: 10, met: 0 };
   clearArea(P, spot[0] - 1, spot[1] - 1, 7, 7);
   const h = P.place('rival-hall', spot[0], spot[1], 0); h.rid = w.id; h.inv = {}; r.hall = h.id;
+  // a rival around another star may be ages ahead of the seed you land
+  const st = typeof STAR !== 'undefined' && STAR[w.id]; if (st && !st.home) { r.age = st.rage; r.ind = RIVAL.ageAt[st.rage] + 1; }
   (G.rivals || (G.rivals = {}))[w.id] = r;
   return r;
 }
@@ -59,6 +61,17 @@ function rivalBuild(r, type, dist) {
     clearArea(P, x, y, w, h); const e = P.place(type, x, y, 0); e.rid = r.w; return e;
   }
   return null;
+}
+// a ring of wall round the capital, with four gates; a few segments a build step
+function rivalWalls(r, n) {
+  const P = rivalWorldPlanet(r), cx = r.hx + 2.5, cy = r.hy + 2.5, R = 6.5; let made = 0;
+  for (let k = 0; k < 56 && made < n; k++) {
+    const a = k / 56 * 6.283; if (Math.abs(Math.sin(a * 2)) < 0.12) continue; // gates at the four points
+    const x = Math.floor(cx + Math.cos(a) * R), y = Math.floor(cy + Math.sin(a) * R);
+    if (!P.inb(x, y) || P.grid[P.idx(x, y)] || SOLID[P.tile[P.idx(x, y)]] || P.tile[P.idx(x, y)] >= T_WATER) continue;
+    clearArea(P, x, y, 1, 1); const e = P.place('rival-wall', x, y, 0); e.rid = r.w; made++;
+  }
+  return made;
 }
 function rivalEnts(r) { const P = rivalWorldPlanet(r); return P ? [...P.ents.values()].filter(e => isRivalEnt(e) && e.rid === r.w) : []; }
 function yourEnts(P) { return [...P.ents.values()].filter(e => !isRivalEnt(e)); }
@@ -90,11 +103,13 @@ function tickRivals() {
       G.events.push({ type: 'rivalage', id });
     }
     r.claim = Math.min(42, 10 + Math.sqrt(r.ind) * 0.6);
-    const mine = rivalEnts(r), outs = mine.filter(e => e.type === 'rival-outpost').length, towers = mine.filter(e => e.type === 'rival-tower').length;
+    const mine = rivalEnts(r), outs = mine.filter(e => e.type === 'rival-outpost').length, towers = mine.filter(e => e.type === 'rival-tower').length, works = mine.filter(e => e.type === 'rival-works').length;
     if (G.time >= (r.buildAt || 0)) { // one new building at a time, slower while at war
       const before = mine.length;
       if (outs < Math.min(6, Math.floor(r.claim / 6))) rivalBuild(r, 'rival-outpost', r.claim * 0.7);
+      else if (works < Math.min(8, 1 + r.age * 2)) rivalBuild(r, 'rival-works', Math.max(7, r.claim * 0.3));
       else if (towers < Math.min(8, outs + (r.state === 'war' ? 3 : 0))) rivalBuild(r, 'rival-tower', r.claim * 0.45);
+      else if (r.age >= 1 || r.state === 'war') rivalWalls(r, 4);
       if (rivalEnts(r).length > before) r.buildAt = G.time + (r.state === 'war' ? 90 : 30);
     }
     climateAdd(w, r.ind * 1e-7 * (1 + r.age));
@@ -160,7 +175,7 @@ function warScore(r, n) {
   if (r.score >= 100 && !r.surrender) { r.surrender = true; G.events.push({ type: 'surrender', id: r.w }); for (const u of G.units) if (u.w === r.w) u.dead = true; }
   if (r.score <= -100) lose(r);
 }
-function lose(r) { if (G.lost) return; G.lost = { by: r.w, name: r.name, at: G.time }; G.events.push({ type: 'lost', id: r.w }); }
+function lose(r) { if (G.lost || ui_isDemo()) return; G.lost = { by: r.w, name: r.name, at: G.time }; G.events.push({ type: 'lost', id: r.w }); }
 function wipeOut(r, how) {
   const P = rivalWorldPlanet(r); if (P) for (const e of rivalEnts(r)) { G.events.push({ type: 'fall', e: { ...e }, z: 0, w: r.w }); P.remove(e); }
   for (const u of G.units) if (u.w === r.w) u.dead = true;
@@ -211,10 +226,16 @@ function raid(r) {
   const P = rivalWorldPlanet(r), yours = yourEnts(P); if (!yours.length) return;
   const cx = r.hx + 2.5, cy = r.hy + 2.5;
   const tgt = yours.reduce((b, e) => { const d = Math.hypot(e.x - cx, e.y - cy); return !b || d < b.d ? { e, d } : b; }, null).e;
-  const n = 2 + r.age * 2 + (r.state === 'war' ? 2 : 0), hp = 50 * Math.pow(1 + 0.9 * r.age, 2), dmg = 6 * Math.pow(1 + r.age, 1.5);
-  const a = Math.atan2(tgt.y - cy, tgt.x - cx);
-  for (let i = 0; i < n; i++) spawnUnit({ w: r.w, side: 'rival', x: cx + Math.cos(a) * 4 + (i % 3) * 0.6, y: cy + Math.sin(a) * 4 + (i / 3 | 0) * 0.6, hp, dmg, age: r.age });
-  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y });
+  // raids grow with their age and with every raid before: columns come from more than one side
+  r.raids = (r.raids || 0) + 1;
+  const n = Math.min(36, 4 + r.age * 3 + Math.min(5, r.raids - 1) * 2 + (r.state === 'war' ? 4 : 0)), hp = 40 * Math.pow(1 + 0.9 * r.age, 2), dmg = 5 * Math.pow(1 + r.age, 1.5);
+  const kind = ['spear', 'rifle', 'motor', 'drone', 'drone'][Math.min(4, r.age)];
+  const a = Math.atan2(tgt.y - cy, tgt.x - cx), cols = n >= 18 ? 3 : n >= 9 ? 2 : 1;
+  for (let i = 0; i < n; i++) {
+    const c = i % cols, fa = a + (c - (cols - 1) / 2) * 0.55, j = (i / cols) | 0;
+    spawnUnit({ w: r.w, side: 'rival', kind, x: cx + Math.cos(fa) * 5 + (j % 3) * 0.7, y: cy + Math.sin(fa) * 5 + ((j / 3) | 0) * 0.7, hp, dmg, age: r.age, flank: fa });
+  }
+  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y, cols });
 }
 function squadStats() {
   const k = G.tech.done['combat-drones'] ? 6 : G.tech.done['motor-columns'] ? 2.5 : 1;
@@ -234,7 +255,9 @@ function sendSquads(wid) {
   if (n) G.events.push({ type: 'attack', id: wid, n });
   return n;
 }
-const WAR_SHOTS = [];
+const WAR_SHOTS = [], WAR_BLASTS = [];
+// fireballs where buildings fall and machines die: drawn by render.js, gone in a second or two
+function blast(w, x, y, size) { if (WAR_BLASTS.length < 120) WAR_BLASTS.push({ w, x, y, size, t: 0, seed: Math.random() * 1e4 }); }
 function shoot(w, x1, y1, x2, y2, col) { if (WAR_SHOTS.length < 300) WAR_SHOTS.push({ w, x1, y1, x2, y2, t: 0.15, col }); }
 function entCenter(e) { return [e.x + e.w / 2, e.y + e.h / 2]; }
 function distToEnt(x, y, e) { const dx = Math.max(e.x - x, 0, x - (e.x + e.w)), dy = Math.max(e.y - y, 0, y - (e.y + e.h)); return Math.hypot(dx, dy); }
@@ -243,15 +266,17 @@ function damageEnt(P, e, n, wid) {
   const rival = isRivalEnt(e), r = rivalOf(rival ? e.rid : wid);
   // a fallen capital means surrender: it stands, so it can be taken over
   if (e.type === 'rival-hall' && r && r.state === 'war') { e.hp = 1; warScore(r, 100); return; }
+  blast(wid, e.x + e.w / 2, e.y + e.h / 2, Math.max(1, e.w));
   G.events.push({ type: 'fall', e: { ...e }, z: e.z, w: wid }); G.events.push({ type: 'warhit', w: wid, x: e.x + e.w / 2, y: e.y + e.h / 2, rival });
   // your losses leave a plan behind, so builder drones can put them back
   if (!rival && G.tech.done['builder-swarms'] && ITEMS[e.type] && ITEMS[e.type].place) G.ghosts.push({ id: 1e6 + (G.time * 1000 | 0) + e.id, w: wid, z: e.z, t: e.type, x: e.x, y: e.y, d: placeDir(e), r: e.recipe, q: e.req });
   P.remove(e);
-  if (r) { if (rival) warScore(r, e.type === 'rival-hall' ? 100 : e.type === 'rival-outpost' ? 15 : 6); else warScore(r, -Math.min(8, 0.6 * e.w * e.h + 0.5)); }
+  if (r) { if (rival) warScore(r, e.type === 'rival-hall' ? 100 : e.type === 'rival-outpost' ? 15 : e.type === 'rival-works' ? 10 : e.type === 'rival-wall' ? 1 : 6); else warScore(r, -Math.min(8, 0.6 * e.w * e.h + 0.5)); }
 }
 function tickWar() {
   if (!G.units) G.units = [];
   for (let i = WAR_SHOTS.length - 1; i >= 0; i--) if ((WAR_SHOTS[i].t -= TICK) <= 0) WAR_SHOTS.splice(i, 1);
+  for (let i = WAR_BLASTS.length - 1; i >= 0; i--) if ((WAR_BLASTS[i].t += TICK) > 1.6) WAR_BLASTS.splice(i, 1);
   for (const u of G.units) {
     if (u.dead) continue;
     const w = worldOf(u.w); if (!w) { u.dead = true; continue; }
@@ -261,7 +286,7 @@ function tickWar() {
     // the nearest enemy unit in reach comes first
     let foe = null, fd = 1e9;
     for (const v of G.units) if (!v.dead && v.w === u.w && v.side !== u.side) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < fd) { fd = d; foe = v; } }
-    if (foe && fd < 1.6) { if (u.cd <= 0) { u.cd = 1; foe.hp -= u.dmg; shoot(u.w, u.x, u.y, foe.x, foe.y, u.side === 'you' ? '#ffe08a' : '#d68bff'); if (foe.hp <= 0) { foe.dead = true; if (r && foe.side === 'rival') warScore(r, 1); } } continue; }
+    if (foe && fd < 1.6) { u.tx = foe.x; u.ty = foe.y; if (u.cd <= 0) { u.cd = 1; foe.hp -= u.dmg; shoot(u.w, u.x, u.y, foe.x, foe.y, u.side === 'you' ? '#ffe08a' : '#d68bff'); if (foe.hp <= 0) { foe.dead = true; if (r && foe.side === 'rival') warScore(r, 1); } } continue; }
     // otherwise a building: raiders go for yours, your squads for theirs
     let tgt = u.tgt && P.ents.get(u.tgt);
     if (!tgt || (u.side === 'rival') === isRivalEnt(tgt) || (u.side === 'you' && tgt.rid !== u.w)) {
@@ -272,13 +297,15 @@ function tickWar() {
     }
     if (!tgt && foe) { unitStep(u, foe.x, foe.y, P); continue; }
     if (!tgt) { if (u.side === 'rival' && r) { unitStep(u, r.hx + 2.5, r.hy + 2.5, P); if (Math.hypot(u.x - r.hx - 2.5, u.y - r.hy - 2.5) < 3) u.dead = true; } continue; }
-    if (distToEnt(u.x, u.y, tgt) < 1.1) { if (u.cd <= 0) { u.cd = 1; const [cx, cy] = entCenter(tgt); shoot(u.w, u.x, u.y, cx, cy, u.side === 'you' ? '#ffe08a' : '#d68bff'); damageEnt(P, tgt, u.dmg, u.w); } }
+    if (distToEnt(u.x, u.y, tgt) < 1.1) { [u.tx, u.ty] = entCenter(tgt); if (u.cd <= 0) { u.cd = 1; const [cx, cy] = entCenter(tgt); shoot(u.w, u.x, u.y, cx, cy, u.side === 'you' ? '#ffe08a' : '#d68bff'); damageEnt(P, tgt, u.dmg, u.w); } }
     else { const [cx, cy] = entCenter(tgt); unitStep(u, cx, cy, P); }
   }
+  for (const u of G.units) if (u.hp <= 0 && !u.blown) { u.blown = true; blast(u.w, u.x, u.y, u.kind === 'motor' ? 0.9 : u.kind === 'drone' ? 0.6 : 0.35); }
   if (G.units.some(u => u.dead || u.hp <= 0)) G.units = G.units.filter(u => !u.dead && u.hp > 0);
 }
 // walk toward a point; anything of the other side in the way gets attacked instead
 function unitStep(u, tx, ty, P) {
+  u.tx = tx; u.ty = ty;
   const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy); if (l < 0.05) return;
   const s = Math.min(l, RIVAL.unitSpeed * (u.kind === 'drone' ? 1.6 : u.kind === 'motor' ? 1.3 : 1) * TICK), nx = u.x + dx / l * s, ny = u.y + dy / l * s;
   const e = P.entAt(Math.floor(nx), Math.floor(ny));

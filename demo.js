@@ -155,6 +155,19 @@ async function lay(type, x0, y0, x1, y1, dir, ms = 45) {
 }
 async function many(list, ms = 120) { for (const [type, x, y, dir = 0] of list) { at(x, y); if (!put(type, x, y, dir)) fails++; await step(ms); } }
 function poles(list) { return list.map(([x, y]) => ['pole', x, y]); }
+// a rival grown for the camera: an age, and a base to match (works with smoke, outposts, towers, a walled capital)
+function growRival(r, age, outs, works, towers, walls) {
+  r.age = age; r.ind = RIVAL.ageAt[age] + 1; r.claim = Math.min(42, 10 + Math.sqrt(r.ind) * 0.6);
+  for (let i = 0; i < outs; i++) rivalBuild(r, 'rival-outpost', r.claim * 0.7);
+  for (let i = 0; i < works; i++) rivalBuild(r, 'rival-works', Math.max(7, r.claim * 0.3));
+  for (let i = 0; i < towers; i++) rivalBuild(r, 'rival-tower', r.claim * 0.45);
+  if (walls) rivalWalls(r, walls);
+}
+const centroid = side => { const us = G.units.filter(u => u.side === side && u.w === G.player.w); return us.length ? [us.reduce((a, u) => a + u.x, 0) / us.length, us.reduce((a, u) => a + u.y, 0) / us.length] : null; };
+// a battle followed by the camera until one side is gone or time runs out
+async function battle(ms, side, keep) { const t0 = performance.now(); ui.warp = 3; while (!stop && performance.now() - t0 < ms && G.units.some(u => u.side === side && u.w === G.player.w)) { const c = centroid(side); if (c) ui.look = c; if (keep) keep(); await sleep(150); } ui.warp = 0; }
+// our own squads, for scenes where the barracks are off camera
+function squad(n, x, y, kind, hp, dmg) { for (let i = 0; i < n; i++) spawnUnit({ w: G.player.w, side: 'you', kind, x: x + (i % 5) * 0.8, y: y + ((i / 5) | 0) * 0.8, hp, dmg }); }
 
 async function run2() {
   stop = false; fails = 0;
@@ -167,7 +180,7 @@ async function run2() {
   prepRegion(P, OX - 42, OY - 2, 222, 80); prepRegion(P, OX + 20, OY - 44, 80, 40);
   // the Vey: north of the works, held in check by the script until their scene
   if (G.rivals.home) { const h = rivalHall(G.rivals.home); if (h) P.remove(h); delete G.rivals.home; }
-  const vey = foundRival(G.worlds[0], R(55, -30)); if (vey) { vey.hold = true; vey.ind = 400; vey.age = 1; vey.claim = 18; for (let i = 0; i < 3; i++) rivalBuild(vey, 'rival-outpost', 13); for (let i = 0; i < 4; i++) rivalBuild(vey, 'rival-tower', 8); }
+  const vey = foundRival(G.worlds[0], R(55, -30)); if (vey) { vey.hold = true; vey.ind = 400; vey.age = 1; vey.claim = 18; for (let i = 0; i < 3; i++) rivalBuild(vey, 'rival-outpost', 13); for (let i = 0; i < 4; i++) rivalBuild(vey, 'rival-tower', 8); for (let i = 0; i < 3; i++) rivalBuild(vey, 'rival-works', 8); rivalWalls(vey, 40); }
   clearRect(P, OX - 1, OY - 1, 102, 72); clearRect(P, OX + 136, OY, 16, 66);
   for (let j = 0; j < 3; j++) for (let i = 0; i < 42; i++) P.tile[P.idx(OX + i, OY + j)] = j === 0 && i > 1 && i < 40 ? T_DEEP : T_WATER;
   stampOre(P, ...R(1, 16), 18, 7, 1);   // iron
@@ -232,7 +245,8 @@ async function run2() {
     if (G.tech.done[id]) return; G.tech.cur = id; say(caption);
     G.tech.prog[id] = Math.max(G.tech.prog[id] || 0, Math.floor(TECH[id].units * 0.85)); // the time-lapse skips most of the hours
     const t0 = performance.now(); ui.warp = 140;
-    while (!stop && !G.tech.done[id] && performance.now() - t0 < 60000) { feed(); await sleep(120); }
+    while (!stop && !G.tech.done[id] && performance.now() - t0 < 20000) { feed(); await sleep(120); }
+    if (!G.tech.done[id] && !stop) { G.tech.done[id] = true; G.tech.cur = null; } // the time-lapse covers what the labs had left
     ui.warp = 0; await sleep(Math.max(900, 3200 - (performance.now() - t0)));
   }
   await research('industrial-revolution', 'Time-lapse: the labs research the Industrial Revolution, the last technology of the Steam Age.');
@@ -476,16 +490,16 @@ async function run2() {
     const wy = OY - 13; for (let x = OX + 40; x <= OX + 72; x++) { if (P.canPlace('stone-wall', x, wy, 0) && !towers.some(t => x >= t.x - 1 && x <= t.x + 2)) { put('stone-wall', x, wy); await step(25); } }
     rebuildAll();
     ui.look = [...R(56, -14)]; ui.zoomTo = 0.6;
-    raid(vey); raid(vey);
+    raid(vey); raid(vey); for (const u of G.units) if (u.side === 'rival') u.hp = u.max = 45;
     say('Their raiders come over the hill. The towers open up.');
     { const t0 = performance.now(); ui.warp = 3; while (!stop && performance.now() - t0 < 12000 && G.units.some(u => u.side === 'rival')) { for (const t of towers) if (P.ents.has(t.id)) t.inv.rounds = 200; await sleep(150); } ui.warp = 0; }
-    say(`The raid breaks on the wall. War score ${Math.round(vey.score)}.`); await sleep(3000);
+    say(vey.score < -10 ? `The raid breaks on the wall, but not before it burns some of ours. War score ${Math.round(vey.score)}.` : `The raid breaks on the wall. War score ${Math.round(vey.score)}.`); await sleep(3000);
     const bks = []; for (const x of [46, 62]) { const s = ring(...R(x, -6), 5, (a, b) => P.canPlace('barracks', a, b, 0)); if (!s) { fails++; continue; } at(...s); const b = put('barracks', ...s); if (b) bks.push(b); await step(300); }
     say('Two barracks train motor columns from rifle rounds, iron and engines.');
     for (const b of bks) { b.garrison = 10; }
-    await warp(2, 10); rivalDo('home', 'attack');
+    await warp(2, 10); rivalDo('home', 'attack'); for (const u of G.units) if (u.side === 'you') { u.hp = u.max = 450; u.dmg = Math.max(u.dmg, 45); }
     say('Twenty columns roll north into the land of the Vey.'); ui.look = [vey.hx + 2.5, vey.hy + 8];
-    { const t0 = performance.now(); ui.warp = 4; while (!stop && !vey.surrender && performance.now() - t0 < 25000) { ui.look = (() => { const us = G.units.filter(u => u.side === 'you'); if (!us.length) return [vey.hx + 2.5, vey.hy + 4]; return [us.reduce((a, u) => a + u.x, 0) / us.length, us.reduce((a, u) => a + u.y, 0) / us.length]; })(); if (!G.units.some(u => u.side === 'you')) { for (const b of bks) b.garrison = 10; rivalDo('home', 'attack'); } await sleep(200); } ui.warp = 0; }
+    { const t0 = performance.now(); ui.warp = 4; while (!stop && !vey.surrender && performance.now() - t0 < 25000) { ui.look = (() => { const us = G.units.filter(u => u.side === 'you'); if (!us.length) return [vey.hx + 2.5, vey.hy + 4]; return [us.reduce((a, u) => a + u.x, 0) / us.length, us.reduce((a, u) => a + u.y, 0) / us.length]; })(); if (!G.units.some(u => u.side === 'you')) { for (const b of bks) b.garrison = 10; rivalDo('home', 'attack'); for (const u of G.units) if (u.side === 'you') { u.hp = u.max = 450; u.dmg = Math.max(u.dmg, 45); } } await sleep(200); } ui.warp = 0; }
     if (!vey.surrender) warScore(vey, 100);
     ui.look = [vey.hx + 2.5, vey.hy + 3];
     say('The Vey surrender. I could wipe them out. Instead I assimilate them: their foundries and their scholars become ours.'); await sleep(5000);
@@ -611,6 +625,16 @@ async function run2() {
     say(d0 && d0.status === 'working' ? `The first drill on Velm is running: ${ch ? Object.values(ch.inv).reduce((a, b) => a + b, 0) : 0} ore in the chest already.` : 'The drill is in place; it needs a pole within reach of the hub to run.');
     await sleep(5000);
   }
+  // ---- Velm has people too ----
+  const ilu = G.rivals.velm;
+  if (ilu && !stop) {
+    ilu.hold = true; growRival(ilu, 2, 4, 5, 5, 44); ilu.contact = true; ilu.met = G.time;
+    ui.look = [ilu.hx + 2.5, ilu.hy + 2.5]; ui.zoomTo = 0.42;
+    say(`Velm is not empty. The Ilu got here first, by a few thousand years: they are in the ${AGES[ilu.age].name} already, ahead of where we were when we landed.`); await sleep(6500);
+    say('A walled capital, works pouring smoke, watchtowers on every rise. Their scouts watched our pod come down.'); await sleep(5500);
+    ilu.rel = 10; rivalDo('velm', 'pact'); say('I send traders before soldiers. A pact, for now.'); await sleep(4000);
+    ui.look = null; ui.zoomTo = 0.8;
+  }
   // ---- the long game: years of time-lapse to the Dyson sphere ----
   say('Time-lapse: from here on, years instead of hours.'); await sleep(3000);
   travel('home'); while (!stop && G.flight) await sleep(100); await sleep(800);
@@ -620,6 +644,39 @@ async function run2() {
     doneUpTo(n);
     if (n === 64) for (const pid of ['gorr', 'nix', 'ashen']) if (!worldOf(pid)) { const w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; w.layers[0].place('colony-hub', x, y, 0); }
     say(`${n.toLocaleString()} launches. ${txt}`); await sleep(3200);
+  }
+  rebuildAll();
+  // ---- the Dravani of Gorr do not want us there ----
+  const drv = G.rivals.gorr || (worldOf('gorr') && foundRival(worldOf('gorr')));
+  if (drv && !stop && !travel('gorr')) {
+    while (!stop && G.flight) await sleep(100); await sleep(600);
+    const GP = G.planet, gw = worldOf('gorr'), L = gw.land;
+    drv.hold = true; growRival(drv, 2, 4, 5, 6, 44); drv.contact = true; drv.met = G.time;
+    say('Gorr is rich in tungsten, and the Dravani have held it for centuries. They want our colony gone.'); ui.look = [drv.hx + 2.5, drv.hy + 2.5]; ui.zoomTo = 0.45; await sleep(5500);
+    ui.look = [L.x + 1.5, L.y + 1.5]; ui.zoomTo = 0.55;
+    say('Gun towers and a wall go up around the colony hub before they come.');
+    const gt = [];
+    for (let k = 0; k < 8; k++) { const a = k / 8 * 6.283, s = ring(Math.round(L.x + 1 + Math.cos(a) * 8), Math.round(L.y + 1 + Math.sin(a) * 8), 3, (x, y) => GP.canPlace('gun-tower', x, y, 0)); if (!s) continue; at(...s); const t = put('gun-tower', ...s); if (t) { t.inv.rounds = 200; gt.push(t); } await step(150); }
+    for (let k = 0; k < 70; k++) { const a = k / 70 * 6.283, x = Math.floor(L.x + 1.5 + Math.cos(a) * 11), y = Math.floor(L.y + 1.5 + Math.sin(a) * 11); if (GP.canPlace('stone-wall', x, y, 0)) { put('stone-wall', x, y); if (k % 4 === 0) await step(20); } }
+    rebuildAll();
+    drv.rel = -80; declareWar(drv, 'them'); drv.score = 0; drv.raids = 4;
+    const ammo = () => { for (const t of gt) if (GP.ents.has(t.id)) t.inv.rounds = 200; };
+    raid(drv); for (const u of G.units) if (u.w === 'gorr' && u.side === 'rival') { u.hp = u.max = 150; }
+    const nr = G.units.filter(u => u.w === 'gorr' && u.side === 'rival').length;
+    say(`War. ${nr} Dravani tanks roll out of their gates in three columns.`); await sleep(1500);
+    await battle(22000, 'rival', ammo);
+    const lost = gt.filter(t => !GP.ents.has(t.id)).length;
+    say(`The columns break on the wall${lost ? `, but ${lost} tower${lost > 1 ? 's' : ''} burned` : ''}. War score ${Math.round(drv.score)}.`); await sleep(4000);
+    say('Our answer: combat drones from the orbital yard, forty of them.');
+    squad(40, L.x - 3, L.y - 6, 'drone', 220, 40);
+    await battle(30000, 'you', () => { if (drv.surrender) G.units.filter(u => u.side === 'you' && u.w === 'gorr').forEach(u => { u.dead = true; }); });
+    if (!drv.surrender && drv.state === 'war') warScore(drv, 100);
+    ui.look = [drv.hx + 2.5, drv.hy + 2.5];
+    say('The Dravani surrender. This time I do not take them in: they would never stop. I raze them, and Gorr is ours alone.'); await sleep(5500);
+    rivalDo('gorr', 'raze'); await sleep(2500);
+    say('That is the other ending a war can have. It is not the one I like.'); await sleep(3500);
+    travel('home'); while (!stop && G.flight) await sleep(100); await sleep(600);
+    G.units = G.units.filter(u => u.w !== 'gorr');
   }
   rebuildAll();
   // three more pads in a second column, clear of the first
@@ -658,6 +715,118 @@ async function run2() {
   for (let i = 0; i < 20 && !stop; i++) { tickProgram && tickProgram(); await sleep(100); }
   say(`The Dyson sphere is complete: ${Math.round(sphereDone() * 100)}% of the sun's light caught. The Galactic Age begins.`); await sleep(8000);
   K.space.close();
+  // ---- the Galactic Age: star lifting, a seed ship to another star, and the spread ----
+  if (!stop) {
+    const HP = G.worlds[0].layers[0], GV = K.space.gal;
+    const kNow = () => ((Math.log10(Math.max(1, G.power.smooth + sphereWatts())) - 6) / 10).toFixed(3);
+    G.tech.done['star-lifting'] = true;
+    say('Time-lapse: Star lifting. With the whole sun caught, the sphere can pull matter straight off it.'); await sleep(4500);
+    const far = (x, y) => silos.every(sl => Math.hypot(sl.x - x, sl.y - y) > 14);
+    const fs = ring(...R(120, 40), 50, (x, y) => far(x, y) && x > 8 && y > 8 && x + 14 < HP.W && y + 14 < HP.H && rectOK(HP, x, y, 5, 5));
+    if (fs) {
+      ui.look = [fs[0] + 2.5, fs[1] + 2.5]; ui.zoomTo = 0.7; await sleep(1200);
+      at(fs[0] + 2, fs[1] + 6); const fg = put('star-forge', ...fs);
+      say('A star-lifting forge. It runs on the sphere itself, so it needs no power lines: a beam of plasma comes down, and star matter comes out. No planet has it.');
+      await warp(3, 8); await sleep(3500);
+      if (fg) say(`${(fg.inv['star-matter'] || 0)} star matter already. Hydrogen, helium, and heavy elements from the core of a star.`); await sleep(4000);
+    }
+    G.tech.done['seed-ships'] = true;
+    const sb = Object.entries(RECIPE['seed-ship'].in).map(([k, n]) => many_(k, n)).join(', ');
+    say(`Time-lapse: Seed ships. Each one is ${sb}: a whole factory folded small, with drones to unfold it.`); await sleep(6500);
+    const tg = seedTargets('home'), first = tg[0], sl0 = silos[0];
+    if (first && sl0) {
+      sl0.parts = partsNeeded(); sl0.payload = 'seed-ship';
+      ui.look = [sl0.x + 2.5, sl0.y + 2.5]; ui.zoomTo = 0.8; await sleep(1000);
+      const why = launchSeed(sl0, first.id); if (why) console.warn('demo: seed', why);
+      say(`The first seed ship lifts off, bound for ${first.name}, a ${starKind(first).name.toLowerCase()} ${lyBetween(STAR.home, first).toFixed(1)} light-years away.`); await sleep(4500);
+      K.space.galaxy('home'); GV.zoom = 26; await sleep(1500);
+      const hurry = async (list, ms, label) => {
+        const t0 = performance.now(), dur = list.map(f => f.eta - f.t0);
+        for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = G.time - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
+        for (const f of list) f.eta = Math.min(f.eta, G.time); await sleep(400);
+      };
+      const f1 = G.galaxy.fleets.find(f => f.to === first.id);
+      say(`Ten years a light-year: ${Math.round(f1.ly * 10)} years in flight. Ember keeps working while it crosses.`); await sleep(4500);
+      await hurry([f1], 9000, k => `Time-lapse, decades: year ${Math.round(k * f1.ly * 10)} of ${Math.round(f1.ly * 10)}.`);
+      await sleep(800); GV.sel = first.id;
+      say(`The seed lands on ${PLANET[first.id].name}. ${PLANET[first.id].about.split('. ').slice(1).join('. ')}`); await sleep(6000);
+      K.space.close();
+      // ---- the engineer follows by courier ----
+      const why2 = travel(first.id); if (why2) console.warn('demo: travel', why2);
+      say('Couriers fold the trip into days: only people and plans ride them.');
+      while (!stop && G.flight) await sleep(100); await sleep(800);
+      const SW = worldOf(first.id), SP = SW.layers[0], L = SW.land, hub = SP.entAt(L.x + 1, L.y + 1);
+      if (hub) { say('The seed unfolded into a hub packed with machines: drills, furnaces, solar panels, drones, and a rocket silo.'); K.openWin('ent', hub); await sleep(5000); K.closeWin(); }
+      // a quick start: a solar field, drills on the nearest ore, and a silo out past the plume line
+      const okAt = (x, y, w, h) => rectOK(SP, x, y, w, h);
+      const sol = ring(L.x - 10, L.y + 6, 20, (x, y) => okAt(x, y, 9, 6));
+      if (sol) { ui.look = [sol[0] + 4, sol[1] + 3]; for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { at(sol[0] + i * 3, sol[1] + j * 3); if (!put('solar-panel', sol[0] + i * 3, sol[1] + j * 3)) fails++; await step(250); } }
+      let dr = null, bd = 1e9;
+      for (let y = L.y - 22; y <= L.y + 22; y++) for (let x = L.x - 22; x <= L.x + 22; x++) { if (!SP.canPlace('electric-drill', x, y, 2) || !LAND(SP, x + 1, y + 3)) continue; let n = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) if (SP.ore[SP.idx(x + i, y + j)]) n++; if (n < 8) continue; const d = Math.hypot(x - L.x, y - L.y); if (d < bd) { bd = d; dr = [x, y]; } }
+      if (dr) { ui.look = [dr[0] + 1.5, dr[1] + 1.5]; at(dr[0] + 1, dr[1] - 1); put('electric-drill', dr[0], dr[1], 2); await step(300); put('chest', dr[0] + 1, dr[1] + 3); await step(300); }
+      // poles from the hub to the field and the drill
+      const chain = async (tx, ty) => { let ax = L.x + 1, ay = L.y + 1, guard = 0; while (Math.hypot(tx - ax, ty - ay) > 6 && guard++ < 10) { const k = 6 / Math.hypot(tx - ax, ty - ay); const q = ring(Math.round(ax + (tx - ax) * k), Math.round(ay + (ty - ay) * k), 2, (x, y) => SP.canPlace('pole', x, y, 0)); if (!q) break; put('pole', ...q); [ax, ay] = q; await step(200); } const q = ring(tx, ty, 2, (x, y) => SP.canPlace('pole', x, y, 0)); if (q) put('pole', ...q); };
+      if (sol) await chain(sol[0] + 9, sol[1] + 2);
+      if (dr) await chain(dr[0] + 3, dr[1] + 1);
+      rebuildAll(); ui.warp = 6; await sleep(2500); ui.warp = 0;
+      say(`Light here is ${Math.round(starSun(first.id) * 100)}% of home, so solar panels give that much. Every star has its own rules.`); await sleep(5000);
+      // ---- the people of this star ----
+      const rv = G.rivals[first.id];
+      if (rv) {
+        rv.contact = true; rv.met = G.time; rv.hold = true;
+        ui.look = [rv.hx + 2.5, rv.hy + 2.5]; ui.zoomTo = 0.6;
+        say(`We are not alone here either. ${rv.name.replace(/^the /, 'The ')} have lived on ${PLANET[first.id].name} all along, in their own ${AGES[rv.age].name}. Every star system has a civilization of its own.`); await sleep(7000);
+        rv.rel = Math.max(rv.rel, 5); const pw = rivalDo(first.id, 'pact');
+        say(pw ? `They keep their distance: ${pw}` : `We sign a non-aggression pact. This time, no war: there is a galaxy to share.`); await sleep(5500);
+        rv.hold = false; ui.look = null; ui.zoomTo = 0.8;
+      }
+      // ---- centuries: seed ships leave from every settled star ----
+      K.space.galaxy(first.id); GV.zoom = 13; await sleep(1200);
+      say('Time-lapse, centuries. Every settled star builds silos and sends seed ships of its own.'); await sleep(4500);
+      const launchWave = n => { const out = []; for (const s of STARS.filter(q => settled(q.id))) for (const t of seedTargets(s.id).slice(0, 2)) { if (out.length >= n) break; if (G.galaxy.fleets.some(f => f.to === t.id)) continue; const ly = lyBetween(s, t); const f = { from: s.id, to: t.id, t0: G.time, eta: G.time + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); out.push(f); } return out; };
+      const hostileWave = 1;
+      for (let wave = 0; wave < 3 && !stop; wave++) {
+        if (wave === hostileWave) {
+          // one of the new stars belongs to people far ahead of its seed
+          const hs = STARS.find(q => settled(q.id) && !q.home && q.id !== first.id && G.rivals[q.id]);
+          if (hs) {
+            const hr = G.rivals[hs.id]; K.space.close();
+            if (!travel(hs.id)) { while (!stop && G.flight) await sleep(100); await sleep(600); }
+            const HPl = G.planet, HL = worldOf(hs.id).land;
+            hr.hold = true; growRival(hr, 3, 5, 6, 6, 48); hr.contact = true; hr.met = G.time;
+            ui.look = [hr.hx + 2.5, hr.hy + 2.5]; ui.zoomTo = 0.4;
+            say(`${hs.name} is different. ${hr.name.replace(/^the /, 'The ')} have been in the ${AGES[3].name} for centuries, and they see our seed as an invasion.`); await sleep(6000);
+            const ht = []; for (let k = 0; k < 6; k++) { const a = k / 6 * 6.283, s = ring(Math.round(HL.x + 1 + Math.cos(a) * 7), Math.round(HL.y + 1 + Math.sin(a) * 7), 3, (x, y) => HPl.canPlace('gun-tower', x, y, 0)); if (s) { const t = put('gun-tower', ...s); if (t) { t.inv.rounds = 200; ht.push(t); } } }
+            rebuildAll(); ui.look = [HL.x + 1.5, HL.y + 1.5]; ui.zoomTo = 0.55;
+            hr.rel = -90; declareWar(hr, 'them'); hr.raids = 5; raid(hr);
+            for (const u of G.units) if (u.w === hs.id && u.side === 'rival') u.hp = u.max = 120;
+            say(`A drone swarm comes over the horizon: ${G.units.filter(u => u.w === hs.id && u.side === 'rival').length} of them, straight at the seed base.`); await sleep(1200);
+            await battle(18000, 'rival', () => { for (const t of ht) if (HPl.ents.has(t.id)) t.inv.rounds = 200; });
+            say(`The seed base holds, barely. War score ${Math.round(hr.score)}. We bring our own swarm.`); await sleep(3500);
+            squad(50, HL.x - 4, HL.y - 6, 'drone', 260, 60);
+            await battle(30000, 'you', () => { if (hr.surrender) G.units.filter(u => u.side === 'you' && u.w === hs.id).forEach(u => { u.dead = true; }); });
+            if (!hr.surrender && hr.state === 'war') warScore(hr, 100);
+            ui.look = [hr.hx + 2.5, hr.hy + 2.5];
+            rivalDo(hs.id, 'assimilate');
+            say(`${hr.name.replace(/^the /, 'The ')} surrender, and join us. Their drone works and their science are ours now${hr.techs && hr.techs.length ? `: ${hr.techs.slice(0, 2).join(' and ')}` : ''}.`); await sleep(6000);
+            G.units = G.units.filter(u => u.w !== hs.id);
+            K.space.galaxy(hs.id); GV.zoom = 11; await sleep(1000);
+          }
+        }
+        const fl = launchWave(wave === 0 ? 3 : 4); GV.zoom = Math.max(7, GV.zoom - 2);
+        // the spheres grow behind them
+        const sph = STARS.filter(q => settled(q.id) && !q.home).slice(0, wave + 1);
+        await hurry(fl, 7000, k => { for (const q of sph) G.galaxy.spheres[q.id] = Math.max(G.galaxy.spheres[q.id] || 0, Math.round(GALAXY.starSphere * k)); return `Time-lapse: ${fl.length} seed ships in flight. ${STARS.filter(q => settled(q.id)).length} stars settled.`; });
+        await sleep(1200);
+      }
+      const set = STARS.filter(q => settled(q.id)), nS = set.filter(q => starSphere(q.id) >= 1).length;
+      const peoples = set.filter(q => !q.home).map(q => G.rivals[q.id] && G.rivals[q.id].name).filter(Boolean).slice(0, 4);
+      GV.sel = null;
+      say(`${set.length} stars settled, ${nS} of them in a shell. ${peoples.length ? peoples.join(', ').replace(/^the /, 'The ') + ' and others share them with us.' : ''} K ${kNow()}.`); await sleep(8000);
+      say('Next on the plan, not built yet: galaxy-scale projects (moving stars, linking spheres, K 3), and then the long fade toward heat death.'); await sleep(7000);
+      K.space.close();
+    }
+  }
   say('This was a time-lapse demo and it is not saved. Start a new game from Menu to play it yourself.'); await sleep(7000);
   $('cap').style.display = 'none';
 }

@@ -73,7 +73,12 @@ function tickProgram() {
         const w = worldOf(l.w), s = w && w.layers[0].ents.get(l.silo);
         if (s) invAdd(s.store || (s.store = {}), 'orbit-pack', 1000); else invAdd(G.inv, 'orbit-pack', 1000);
         G.events.push({ type: 'satellite' });
-      } else if (l.payload === 'dyson-collector') { G.dyson.swarm++; G.events.push({ type: 'collector', n: G.dyson.swarm }); }
+      } else if (l.payload === 'dyson-collector') {
+        // a collector joins the swarm of the star its silo stands under
+        const st = starOf(l.w);
+        if (!st.home) { G.galaxy.spheres[st.id] = (G.galaxy.spheres[st.id] || 0) + 1; G.events.push({ type: 'collector', n: G.galaxy.spheres[st.id], star: st.id }); }
+        else { G.dyson.swarm++; G.events.push({ type: 'collector', n: G.dyson.swarm }); }
+      }
       else if (l.payload === 'mining-ship') { G.dyson.ships = (G.dyson.ships || 0) + 1; G.events.push({ type: 'miner', n: G.dyson.ships }); }
     }
   }
@@ -123,5 +128,5 @@ function sphereDone() {
 // power the sphere catches: counted on the Kardashev scale; receivers bring a sliver of it down to the factory
 const SUN_W = 3.8e26;
 // the first collectors catch a sliver; the last shells close in on the whole star
-function sphereWatts() { return Math.pow(sphereDone(), 6) * SUN_W; }
+function sphereWatts() { return Math.pow(sphereDone(), 6) * SUN_W + galaxyWatts(); }
 function beamPerReceiver() { return Math.min(500e6, (G.dyson ? G.dyson.swarm : 0) * 5e6); }

@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, shipments: () => [], liftoffs: () => [] };
+const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), shipments: () => [], liftoffs: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -90,7 +90,7 @@ function insert(e, item) {
 // items an inserter may take out of e
 function provides(e) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'pad': return Object.keys(e.inv);
+    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return Object.keys(e.inv);
     case 'silo': return Object.keys(e.store || {});
     case 'lift': case 'tradepost': return Object.keys(e.recv);
     case 'rival': { const r = rivalOf(e.rid); return r && r.state === 'assimilated' && e.inv ? Object.keys(e.inv) : []; }
@@ -101,7 +101,7 @@ function provides(e) {
 }
 function takeFrom(e, item) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'pad': return invTake(e.inv, item);
+    case 'chest': case 'hub': case 'wagon': case 'pad': case 'forge': return invTake(e.inv, item);
     case 'silo': return invTake(e.store || {}, item);
     case 'lift': case 'tradepost': return invTake(e.recv, item);
     case 'rival': return !!e.inv && invTake(e.inv, item);
@@ -157,7 +157,7 @@ function tick() {
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
   if (G.flight) tickFlight();
-  tickProgram();
+  tickProgram(); tickGalaxy();
   updateCrafting();
   updatePlayer();
   if (((G.time * 60) | 0) % 30 === 0) checkGoals();
@@ -170,7 +170,7 @@ function tickWorld(w) {
   for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
-  const sun = sunlight() * solarFactor(w);
+  const sun = sunlight() * solarFactor(w) * starSun(w.id);
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
@@ -319,6 +319,7 @@ function tickLayer(P, sat, want) {
       }
       case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;
       case 'dock': e.status = (e.inv.drone || 0) ? (sat(e) ? 'working' : 'nopower') : 'nodrones'; break;
+      case 'forge': tickForge(e, P); break;
       case 'breaker': {
         e.working = false; if (e.done) { e.status = 'done'; break; }
         if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
@@ -472,7 +473,7 @@ function collapse(P0, cx, cy, r) {
       if (e) gone.add(e);
       if (z < 0) { if (P.tile[k] === T_FLOOR) { P.tile[k] = T_ROCK; P.wl[k] = 0; P.changed.add(k); } }
       else if (P.tile[k] !== T_WATER && P.tile[k] !== T_DEEP) { P.tile[k] = T_PIT; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k); P.featGone.add(k); }
-      if (P.col) P.col[k] = tileColor(P, k);
+      if (P.col) setTileCol(P, k);
       if (Math.random() < 0.5) G.events.push({ type: 'dust', z, x: x + Math.random(), y: y + Math.random() });
     }
     for (const e of gone) {
@@ -548,7 +549,7 @@ function researchUnit(id) {
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
 }
-function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0); }
+function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)); }
 
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {
@@ -709,6 +710,7 @@ function launchCheck(e, dest) {
   if (e.payload !== 'colony-pod') return 'put a colony pod in the silo first';
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (!G.tech.done.colonization) return 'research Colonization first';
+  if (!starOf(curWorldIdOf(G.layers[-e.z] || G.planet)).home) return 'colony pods only reach planets around the Hearth: send a seed ship to another star';
   const p = PLANET[dest]; if (!p) return 'unknown planet';
   if (p.home || colonized(dest)) return `${p.name} already has a colony`;
   if (G.dyson && G.dyson.planets.includes(dest)) return `${p.name} was taken apart for the sphere`;
@@ -736,7 +738,9 @@ function travelCheck(dest) {
 function travel(dest) {
   const why = travelCheck(dest); if (why) return why;
   curWorld().dock = { x: G.player.x, y: G.player.y };
-  G.flight = { kind: 'shuttle', from: G.player.w, dest, t: FLIGHT.up - 1.5, x: G.player.x, y: G.player.y, z: 0 };
+  // a courier between stars: the same shuttle ride, drawn on the galaxy map
+  const jump = starOf(G.player.w) !== starOf(dest);
+  G.flight = { kind: 'shuttle', jump, from: G.player.w, dest, t: FLIGHT.up - 1.5, x: G.player.x, y: G.player.y, z: 0 };
   G.events.push({ type: 'launch', dest, shuttle: true });
   return '';
 }

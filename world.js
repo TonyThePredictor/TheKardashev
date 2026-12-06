@@ -49,7 +49,7 @@ class Planet {
   // underground: carve rock into floor, keeping any ore in it
   dig(x, y) {
     const k = this.idx(x, y); if (this.tile[k] !== T_ROCK) return false;
-    this.tile[k] = T_FLOOR; this.changed.add(k); if (this.col) this.col[k] = tileColor(this, k); this.dirty = true; return true;
+    this.tile[k] = T_FLOOR; this.changed.add(k); if (this.col) setTileCol(this, k); this.dirty = true; return true;
   }
   generateDeep() {
     const { W, H, seed, z } = this, d = -z, s = seed + d * 1000;
@@ -345,7 +345,7 @@ function initEntity(e) {
   if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
-  if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival') { e.inv = {}; e.prog = 0; }
+  if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival' || e.k === 'forge') { e.inv = {}; e.prog = 0; }
   if (e.k === 'barracks') { e.inv = {}; e.prog = 0; e.garrison = 0; }
   if (e.k === 'tradepost') { e.inv = {}; e.recv = {}; }
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }

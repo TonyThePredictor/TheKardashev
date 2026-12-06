@@ -173,7 +173,7 @@ async function run2() {
   const labs = [S(11, 1), S(14, 1), S(11, 7), S(14, 7)].map(([x, y]) => put('lab', x, y)).filter(Boolean); await step(600);
   for (const l of labs) { stock(l, 'red-science', 40); stock(l, 'green-science', 40); }
   const feed = () => {
-    for (const l of labs) for (const k of ['red-science', 'green-science', 'blue-science', 'purple-science']) if (G.tech.done[{ 'blue-science': 'industrial-science', 'purple-science': 'computing-science' }[k] || 'automation']) stock(l, k, 30);
+    for (const l of labs) for (const k of ['red-science', 'green-science', 'blue-science', 'purple-science', 'orbit-pack']) if (k === 'orbit-pack' ? G.sats > 0 : G.tech.done[{ 'blue-science': 'industrial-science', 'purple-science': 'computing-science' }[k] || 'automation']) stock(l, k, 30);
     if (boiler.fuel) boiler.fuel.n = 50; else boiler.fuel = { item: 'coal', n: 50 };
     if (minePump) minePump.fuel = { item: 'coal', n: 20 };
   };
@@ -249,12 +249,20 @@ async function run2() {
   say('Time-lapse: 100 concrete, 50 steel, 20 processors and 20 engine units become a rocket silo.');
   await walkTo(sx + 17.5, sy + 6.2, 6000);
   const silo = put('rocket-silo', ...S(18, 0)); await sleep(2500);
-  say('Each rocket part takes a low density structure, rocket fuel and a control unit. Twenty parts make a rocket.');
-  stock(silo, 'low-density-structure', 20); stock(silo, 'rocket-fuel', 20); stock(silo, 'rocket-control-unit', 20);
-  ui.warp = 6; const t1 = performance.now();
-  while (!stop && silo.parts < ROCKET_PARTS && performance.now() - t1 < 60000) { feed(); say(`Building the rocket: ${silo.parts} of ${ROCKET_PARTS} parts.`); await sleep(200); }
-  ui.warp = 0;
-  await research('colonization', 'Time-lapse: researching Colonization.');
+  say('Each rocket part takes a low density structure, rocket fuel and a control unit. A rocket takes a hundred parts.');
+  const buildRocket = async () => {
+    const t1 = performance.now(); ui.warp = 30;
+    while (!stop && silo.parts < partsNeeded() && performance.now() - t1 < 60000) { for (const k of Object.keys(RECIPE['rocket-part'].in)) stock(silo, k, 20); feed(); say(`Time-lapse: building the rocket, ${silo.parts} of ${partsNeeded()} parts.`); await sleep(200); }
+    ui.warp = 0; silo.parts = Math.max(silo.parts, partsNeeded()); // the rest of the time-lapse
+  };
+  await buildRocket();
+  say('The first payload is not a crew. It is a survey satellite: it maps the planets and sends back orbit packs.');
+  silo.payload = 'survey-satellite'; K.openWin('ent', silo); await sleep(3500); K.closeWin();
+  launchOrbit(silo); await sleep(5000);
+  say('1,000 orbit packs land in the silo. Colonization needs four launches and orbit packs in the labs.'); await sleep(3500);
+  say('Time-lapse: three more satellites go up.'); G.stats.launches = Math.max(G.stats.launches || 0, 4); G.sats = Math.max(G.sats, 4); await sleep(3000);
+  await research('colonization', 'Time-lapse: researching Colonization, with orbit packs from the satellites.');
+  await buildRocket();
   say('Now the payload. I craft a colony pod: drills, solar panels, assemblers and processors packed for another world.');
   Object.assign(G.inv, { 'steel-plate': Math.max(G.inv['steel-plate'] || 0, 20), processor: 10, 'electric-drill': 4, 'solar-panel': 4, assembler: 2 });
   craft('colony-pod', 1); ui.warp = 4; await sleep(5000); ui.warp = 0;

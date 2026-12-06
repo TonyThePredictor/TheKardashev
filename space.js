@@ -83,13 +83,15 @@ function render(dt) {
   for (const s of stars) { const p = dirProject(s); if (!p) continue; sx.fillStyle = `rgba(${200 + s[4] * 55},${210 + s[4] * 30},255,${s[3] * (0.6 + 0.4 * Math.sin(G.time * 2 + s[4] * 50))})`; sx.fillRect(p.x, p.y, s[3] * 1.6, s[3] * 1.6); }
   // orbits
   for (const p of PLANETS) {
+    if (G.dyson && G.dyson.planets.includes(p.id)) continue;
     sx.strokeStyle = colonized(p.id) ? 'rgba(232,194,114,.45)' : 'rgba(201,151,63,.2)'; sx.lineWidth = 1; sx.beginPath(); let first = true;
     for (let i = 0; i <= 96; i++) { const a = i / 96 * 6.283, q = project([Math.cos(a) * p.orbit * SCALE, 0, Math.sin(a) * p.orbit * SCALE]); if (!q) { first = true; continue; } if (first) sx.moveTo(q.x, q.y); else sx.lineTo(q.x, q.y); first = false; }
     sx.stroke();
   }
   const sun = project([0, 0, 0]) || { x: W / 2, y: H / 2, s: 1, z: 1 };
   // bodies, far to near
-  const bodies = PLANETS.map(p => ({ p, q: project(pos(p, T)) })).filter(b => b.q);
+  const gone = (G.dyson && G.dyson.planets) || [];
+  const bodies = PLANETS.filter(p => !gone.includes(p.id)).map(p => ({ p, q: project(pos(p, T)) })).filter(b => b.q);
   bodies.push({ sun: true, q: sun });
   if (rocket) { const q = project(rocket); if (q) bodies.push({ rocket: true, q }); }
   bodies.sort((a, b) => b.q.z - a.q.z);
@@ -100,6 +102,15 @@ function render(dt) {
       const R = SUN_R * q.s, g = sx.createRadialGradient(q.x, q.y, 0, q.x, q.y, R * 3.2);
       g.addColorStop(0, 'rgba(255,248,220,1)'); g.addColorStop(0.28, 'rgba(255,200,90,.95)'); g.addColorStop(0.35, 'rgba(240,140,50,.45)'); g.addColorStop(1, 'rgba(220,90,20,0)');
       sx.fillStyle = g; sx.beginPath(); sx.arc(q.x, q.y, R * 3.2, 0, 7); sx.fill();
+      // the Dyson swarm and sphere: glinting collectors, then a lattice that closes over the sun
+      const d = G.dyson; if (d && (d.swarm || d.planets.length || d.asteroids)) {
+        const done = sphereDone(), n = Math.min(400, d.swarm);
+        for (let i = 0; i < n; i++) { const a = i * 2.399 + G.time * (0.05 + (i % 7) * 0.01), e = Math.sin(i * 12.9898) * 1.2, rr2 = R * (1.9 + (i % 5) * 0.12); sx.fillStyle = `rgba(255,220,140,${0.5 + 0.5 * Math.sin(G.time * 3 + i)})`; sx.fillRect(q.x + Math.cos(a) * rr2 * Math.cos(e), q.y + Math.sin(e) * rr2 * 0.9 + Math.sin(a) * rr2 * 0.25, 2, 2); }
+        if (done > 0.3) { sx.strokeStyle = `rgba(232,194,114,${Math.min(0.85, (done - 0.3) * 1.3)})`; sx.lineWidth = 1.2; const RR = R * 2.1;
+          for (let k = 0; k < 8; k++) { sx.beginPath(); sx.ellipse(q.x, q.y, RR, RR * Math.abs(Math.cos(k / 8 * Math.PI + G.time * 0.05)), 0, 0, 7); sx.stroke(); }
+          sx.beginPath(); sx.arc(q.x, q.y, RR, 0, 7); sx.stroke();
+          if (done >= 1) { sx.fillStyle = 'rgba(40,30,10,.55)'; sx.beginPath(); sx.arc(q.x, q.y, RR, 0, 7); sx.fill(); } }
+      }
     } else if (b.rocket) {
       // trail behind the ship
       sx.strokeStyle = 'rgba(255,210,140,.75)'; sx.lineWidth = 2; sx.beginPath(); let first = true;

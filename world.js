@@ -5,7 +5,7 @@
 'use strict';
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
-const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz', 6: 'crude-oil' };
+const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz', 6: 'crude-oil', 7: 'tungsten-ore', 8: 'ice' };
 const OIL = 6; // oil seeps: only an oil well can use them
 const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz': 5 };
 const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
@@ -311,7 +311,7 @@ function rebuildWorld(layers) {
   const nets = new Map();
   poles.forEach((p, i) => { p.net = find(i); });
   for (const P of layers) for (const e of P.ents.values()) {
-    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu') || e.k === 'lift') continue;
+    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu' || e.k === 'receiver') || e.k === 'lift') continue;
     for (const p of poles) {
       if (p.z !== e.z) continue;
       const [ax, ay, bx, by] = poleArea(p);
@@ -335,8 +335,9 @@ function initEntity(e) {
   e.status = '';
   if (e.k === 'belt') e.items = [];        // {item,pos,lane}
   if (e.k === 'splitter') { e.items = []; e.tog = [0, 0]; }
-  if (e.k === 'chest' || e.k === 'hub') e.inv = {};
-  if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; }
+  if (e.k === 'chest' || e.k === 'hub' || e.k === 'booster' || e.k === 'dock' || e.k === 'pad') e.inv = {};
+  if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; e.cargo = {}; e.store = {}; }
+  if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
   if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
   if (e.k === 'lab') { e.inv = {}; e.prog = 0; }

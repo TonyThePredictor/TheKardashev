@@ -1,6 +1,6 @@
 # The Kardashev
 
-> A browser factory game: one engineer builds industry on the planet Ember, from the Steam Age through the Industrial and Computer Ages to the Space Age, then launches a colony rocket to another planet. 2D top-down, with three underground layers, flooding mines and cave-ins, and a 3D view of the home system.
+> A browser factory game: one engineer builds a sprawling industry on the planet Ember, from the Steam Age through the Industrial and Computer Ages to the Space Age, colonizes other planets, trades cargo between them, and builds a Dyson sphere around the sun. 2D top-down, with three underground layers, flooding mines and cave-ins, and a 3D view of the home system.
 
 ## Playing as an AI agent
 
@@ -11,7 +11,7 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 - `kardashev_inspect`: one tile in detail.
 - `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction.
 - `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
-- `kardashev_planets`, `kardashev_launch`, `kardashev_travel`: see the planets, launch a colony rocket from a silo, and fly the shuttle between colonies.
+- `kardashev_planets`, `kardashev_launch`, `kardashev_travel`: see the planets, launch counts, parts per rocket and Dyson progress; launch from a silo (`planet` = a planet id for a colony pod, `orbit` for a satellite, collector or mining ship, `cargo` for the silo's trade route); fly the shuttle between colonies.
 
 Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await KARDASHEV.api.look(12)`).
 
@@ -19,9 +19,17 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 
 - Hand-mine ore, trees and boulders; a burner drill pointed at a stone furnace smelts on its own. Both burn coal or wood.
 - Mine stairs lead underground. Rock is dug where it touches open floor. Keep halls 4 tiles wide or add timber props, and drain water with Newcomen pumps, or the roof caves in and opens a sinkhole on the surface.
-- Steam power: offshore pump at water, touching a boiler, touching steam engines, with a wooden pole beside them.
-- The ages: Industrial Revolution ends the Steam Age; Computing ends the Industrial Age (blue science); Rocketry ends the Computer Age (purple science). Quartz for silicon lies only underground on Ember.
-- Colonization: research Rocket silo and Colonization, build a rocket silo, fill it with 20 each of low density structure, rocket fuel and rocket control unit, add a colony pod, then `kardashev_launch` at a planet such as `velm`. The engineer rides along; the pod becomes a colony hub with machines inside.
+- Pockets hold 60 stacks; hand-mining stops when they are full, so automate early.
+- Belts have two lanes. Inserters and drills drop on the far lane; side-loading fills the near lane. Splitters (2x1) alternate items; belt tunnels pass under up to 4 tiles.
+- Fluids flow through pipes, pipe tunnels and tanks. Each network holds one fluid; Flush it from its panel. Steam power: offshore pump, pipe to boilers, pipe to steam engines, a pole beside them.
+- Oil: oil wells sit on dark oil seeps. Distillers split crude into fuel oil, light oil and gas; reactor vats make plastic, sulfur, acid and lubricant.
+- Research packs: Brass (red), Mechanism (green), Chemistry (blue), Logic (purple), Orbit (white, only from satellites). Later techs cost more per age.
+- Trains: lay rails, place stations, build a freight train (two locomotives, two wagons) on a station, fuel it, and set its route. Inserters load wagons while it waits. Trains reverse at dead ends.
+- Power: solar panels follow the day and night cycle; battery banks store 5 MJ each. Booster towers lend module chips (speed, efficiency, yield) to machines nearby. Drone docks fly items from provider chests to requester chests.
+- Space programme: a rocket needs 100 parts (low density structure, rocket fuel and control unit each), falling to 50, 25 and 10 with reusable-stage techs. Launch milestones are 1, 4, 16, 64, 256 and 1024 rockets; each unlocks the next tier of techs. The first satellite brings 1000 orbit packs.
+- Colonization: needs at least 4 launches and the Colonization tech. Put a colony pod in the silo and launch at a planet such as `velm`. The engineer rides along; the pod becomes a colony hub. Gorr has tungsten, Nix has ice.
+- Trade: set a silo's cargo route to another planet and fill its store; landing pads there receive the cargo. Turn on auto launch to keep the route running.
+- Dyson sphere: launch collectors (the swarm) and mining ships (asteroids), build planet breakers on spent worlds to dismantle them, and catch power with beam receivers. The sphere's output adds to your Kardashev rating; finishing it opens the Galactic Age.
 
 ## Source
 

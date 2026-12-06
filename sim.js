@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [] }), sats: () => 0 };
+const EXT = { trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], shipments: () => [], liftoffs: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -41,6 +41,7 @@ function bump(map, k, n = 1) { map[k] = (map[k] || 0) + n; }
 
 const isFuel = it => !!ITEMS[it].fuel;
 function recipeIcon(r) { return Object.keys(r.out)[0] || 'fl-' + Object.keys(r.fout || r.fin || { water: 1 })[0]; }
+function isPack(item) { return item.endsWith('-science') || item === 'orbit-pack'; }
 function recipeUnlocked(r) { return !r.tech || G.tech.done[r.tech]; }
 function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' && r.in[item] && recipeUnlocked(r)); }
 
@@ -49,15 +50,18 @@ function accepts(e, item) {
   const b = BUILD[e.type];
   switch (e.k) {
     case 'chest': case 'hub': case 'wagon': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
-    case 'silo': if (item === 'colony-pod') return !e.payload; return !!RECIPE['rocket-part'].in[item] && (e.inv[item] || 0) < 20;
+    case 'silo': if (payloadKind(item)) return !e.payload; if (RECIPE['rocket-part'].in[item]) return (e.inv[item] || 0) < 20; return !!e.route && stacks(e.cargo || {}) < 20 || (!!e.route && (e.cargo[item] || 0) % ITEMS[item].stack !== 0);
+    case 'pad': return stacks(e.inv) < b.slots || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
     case 'furnace':
-      if (isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50))) return true;
+      if (!b.elec && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50))) return true;
       if (furnaceRecipeFor(item)) { if (!e.inp) return !e.out || e.out.item === furnaceRecipeFor(item).id; return e.inp.item === item && e.inp.n < 50; }
       return false;
     case 'drill': case 'boiler': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
     case 'inserter': return false;
+    case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
+    case 'dock': return item === 'drone' && (e.inv.drone || 0) < 50;
     case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
-    case 'lab': return item.endsWith('-science') && (e.inv[item] || 0) < 20;
+    case 'lab': return isPack(item) && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
   }
   return false;
@@ -66,8 +70,9 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': invAdd(e.inv, item); return true;
-    case 'silo': if (item === 'colony-pod') e.payload = item; else invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': invAdd(e.inv, item); return true;
+    case 'silo': if (payloadKind(item)) e.payload = item; else if (RECIPE['rocket-part'].in[item]) invAdd(e.inv, item); else invAdd(e.cargo || (e.cargo = {}), item); return true;
+    case 'pad': invAdd(e.inv, item); return true;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
@@ -79,7 +84,8 @@ function insert(e, item) {
 // items an inserter may take out of e
 function provides(e) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': return Object.keys(e.inv);
+    case 'chest': case 'hub': case 'wagon': case 'pad': return Object.keys(e.inv);
+    case 'silo': return Object.keys(e.store || {});
     case 'lift': return Object.keys(e.recv);
     case 'furnace': case 'assembler': case 'chem': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
@@ -88,7 +94,8 @@ function provides(e) {
 }
 function takeFrom(e, item) {
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': return invTake(e.inv, item);
+    case 'chest': case 'hub': case 'wagon': case 'pad': return invTake(e.inv, item);
+    case 'silo': return invTake(e.store || {}, item);
     case 'lift': return invTake(e.recv, item);
     case 'furnace': case 'assembler': case 'chem': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
@@ -135,6 +142,7 @@ function tick() {
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
   if (G.flight) tickFlight();
+  tickProgram();
   updateCrafting();
   updatePlayer();
   if (((G.time * 60) | 0) % 30 === 0) checkGoals();
@@ -149,6 +157,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight();
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   const boilers = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
     e.cap = 0;
@@ -190,6 +199,8 @@ function tickWorld(w) {
 }
 
 function tickLayer(P, sat, want) {
+  if (((G.time * 60) | 0) % 30 === 0 || !P._boosted) { computeBoosts(P, sat); P._boosted = true; }
+  tickDrones(P, sat, want);
 
   // belts, downstream first
   for (const b of P.beltOrder) {
@@ -236,7 +247,7 @@ function tickLayer(P, sat, want) {
         let f = 1;
         if (b.burner) { f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; } }
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
-        e.prog += b.speed * TICK * f;
+        e.prog += b.speed * TICK * f * (1 + boostOf(e).speed);
         if (e.prog >= 1) {
           e.prog -= 1;
           const tiles = [];
@@ -256,13 +267,16 @@ function tickLayer(P, sat, want) {
         if (e.inp.n < need) { e.working = false; break; }
         const outItem = Object.keys(r.out)[0];
         if (e.out && (e.out.item !== outItem || e.out.n >= 100)) { e.status = 'blocked'; e.working = false; break; }
-        const f = burn(e, b.power * TICK); e.working = f > 0;
-        if (!f) { e.status = 'nofuel'; break; }
+        const bf = boostOf(e);
+        let f; if (b.elec) { want(e, b.power * (1 + bf.power)); f = sat(e); } else f = burn(e, b.power * (1 + bf.power) * TICK);
+        e.working = f > 0;
+        if (!f) { e.status = b.elec ? 'nopower' : 'nofuel'; break; }
         e.status = 'working'; e.recipe = r.id;
-        e.prog += TICK * f * b.speed / r.t;
+        e.prog += TICK * f * b.speed * (1 + bf.speed) / r.t;
         if (e.prog >= 1) {
           e.prog = 0; e.inp.n -= need; if (e.inp.n <= 0) e.inp = null;
-          e.out ? e.out.n++ : e.out = { item: outItem, n: 1 };
+          const nOut = 1 + yieldBonus(e);
+          e.out ? e.out.n += nOut : e.out = { item: outItem, n: nOut };
           bump(G.stats.smelted, outItem);
         }
         break;
@@ -274,11 +288,21 @@ function tickLayer(P, sat, want) {
         if (e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
         if (e.prog === 0 && Object.keys(r.in).some(k => (e.inv[k] || 0) < r.in[k])) { e.status = 'noinput'; break; }
         if (e.prog === 0) for (const k in r.in) invTake(e.inv, k, r.in[k]);
-        want(e, b.power); const f = sat(e);
+        const ba = boostOf(e); want(e, b.power * (1 + ba.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed / r.t;
-        if (e.prog >= 1) { e.prog = 0; e.out ? e.out.n += outN : e.out = { item: outItem, n: outN }; bump(G.stats.assembled, outItem, outN); }
+        e.prog += TICK * f * b.speed * (1 + ba.speed) / r.t;
+        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); }
+        break;
+      }
+      case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;
+      case 'dock': e.status = (e.inv.drone || 0) ? (sat(e) ? 'working' : 'nopower') : 'nodrones'; break;
+      case 'breaker': {
+        e.working = false; if (e.done) { e.status = 'done'; break; }
+        if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
+        want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
+        e.status = 'working'; e.working = true; e.prog += TICK * f / SPHERE.breakTime;
+        if (e.prog >= 1) { e.done = true; G.events.push({ type: 'breakerdone' }); }
         break;
       }
       case 'well': {
@@ -308,13 +332,13 @@ function tickLayer(P, sat, want) {
           for (const f in r.fin || {}) fb[f] = Math.max(0, fb[f] - r.fin[f]);
           e.prog = 1e-6;
         }
-        want(e, b.power); const f = sat(e);
+        const bc = boostOf(e); want(e, b.power * (1 + bc.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed / r.t;
+        e.prog += TICK * f * b.speed * (1 + bc.speed) / r.t;
         if (e.prog >= 1) {
           e.prog = 0;
-          if (outItem) { e.out ? e.out.n += outN : e.out = { item: outItem, n: outN }; bump(G.stats.assembled, outItem, outN); }
+          if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); }
           for (const fl in r.fout || {}) { fluidPut(e, fl, r.fout[fl]); bump(G.stats.fluids || (G.stats.fluids = {}), fl, r.fout[fl]); }
         }
         break;
@@ -328,10 +352,10 @@ function tickLayer(P, sat, want) {
           for (const k in tc.cost) invTake(e.inv, k, tc.cost[k]);
           e.prog = 1e-6;
         }
-        want(e, b.power); const f = sat(e);
+        const bl = boostOf(e); want(e, b.power * (1 + bl.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed / tc.t;
+        e.prog += TICK * f * b.speed * (1 + bl.speed) / tc.t;
         if (e.prog >= 1) { e.prog = 0; researchUnit(tc.id); }
         break;
       }
@@ -340,15 +364,19 @@ function tickLayer(P, sat, want) {
       case 'hub': e.status = 'working'; break;
       case 'silo': {
         e.working = false;
-        if (e.parts >= ROCKET_PARTS) { e.status = e.payload ? 'ready' : 'nopayload'; break; }
+        if (e.parts >= partsNeeded()) {
+          if (e.auto && e.route && e.cargo && Object.keys(e.cargo).length) { launchCargo(e); break; }
+          if (e.auto && payloadKind(e.payload) === 'orbit') { launchOrbit(e); break; }
+          e.status = e.payload || (e.route && e.cargo && Object.keys(e.cargo).length) ? 'ready' : 'nopayload'; break;
+        }
         const r = RECIPE['rocket-part'];
         if (e.prog === 0 && Object.keys(r.in).some(k => (e.inv[k] || 0) < r.in[k])) { e.status = 'noinput'; break; }
         if (e.prog === 0) { for (const k in r.in) invTake(e.inv, k, r.in[k]); e.prog = 1e-6; }
         want(e, b.power); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed / r.t;
-        if (e.prog >= 1) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= ROCKET_PARTS) G.events.push({ type: 'rocketready' }); }
+        e.prog += TICK * f * b.speed * siloSpeed() * (1 + boostOf(e).speed) / r.t;
+        if (e.prog >= 1) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= partsNeeded() && !e.auto) G.events.push({ type: 'rocketready' }); }
         break;
       }
       case 'pump': fluidPut(e, 'water', b.rate * TICK); e.status = 'working'; break;
@@ -490,7 +518,7 @@ function researchUnit(id) {
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
 }
-function techAvailable(t) { return !G.tech.done[t.id] && t.needs.every(n => G.tech.done[n]); }
+function techAvailable(t) { return !G.tech.done[t.id] && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0); }
 
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {
@@ -645,10 +673,12 @@ function colonized(pid) { return !!worldOf(pid); }
 function launchCheck(e, dest) {
   if (!e || e.k !== 'silo') return 'that is not a rocket silo';
   if (G.flight) return 'a rocket is already in flight';
-  if (e.parts < ROCKET_PARTS) return `the rocket is not built yet (${e.parts} of ${ROCKET_PARTS} parts)`;
-  if (!e.payload) return 'put a colony pod in the silo first';
+  if (e.parts < partsNeeded()) return `the rocket is not built yet (${e.parts} of ${partsNeeded()} parts)`;
+  if (e.payload !== 'colony-pod') return 'put a colony pod in the silo first';
+  if (!G.tech.done.colonization) return 'research Colonization first';
   const p = PLANET[dest]; if (!p) return 'unknown planet';
   if (p.home || colonized(dest)) return `${p.name} already has a colony`;
+  if (G.dyson && G.dyson.planets.includes(dest)) return `${p.name} was taken apart for the sphere`;
   return '';
 }
 function launchRocket(e, dest) {
@@ -726,7 +756,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

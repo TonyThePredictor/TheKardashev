@@ -48,13 +48,13 @@ const API = {
         if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
-        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQO'[P.ore[k] - 1] : 'ikcsqo'[P.ore[k] - 1];
+        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTW'[P.ore[k] - 1] : 'ikcsqotw'[P.ore[k] - 1];
         else row += ['.', ',', ':', '~', '~', 'O', '#', '_'][t];
       }
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o iron/copper(k)/coal/stone/quartz ore and oil seeps (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o/t/w iron/copper(k)/coal/stone/quartz ore, oil seeps, tungsten, ice (w) (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -141,11 +141,16 @@ const API = {
   },
   research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
   planets() {
-    return { ok: true, here: G.player.w, planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home })),
-      howToColonize: 'Reach the Space Age, research Rocket silo and Colonization, build a rocket silo, feed it 20 low density structures, rocket fuel and rocket control units, put in a colony pod, then launch at a planet.' };
+    return { ok: true, here: G.player.w, launches: launches(), partsPerRocket: partsNeeded(), dysonSphere: Math.round(sphereDone() * 1000) / 10 + '%',
+      planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id) })),
+      howToColonize: `Research Rocket silo, build a silo and feed it low density structures, rocket fuel and rocket control units (${partsNeeded()} parts a rocket). Launch survey satellites to orbit first: each brings 1,000 orbit packs. After 4 launches research Colonization, put a colony pod in the silo and launch at a planet.`,
+      laterSteps: LAUNCH_STEPS.map(s => `${s.n} launches: ${s.name} (${s.text})`) };
   },
   launch(x, y, planet) {
-    need(); const e = G.planet.entAt(x, y); const why = launchRocket(e, planet);
+    need(); const e = G.planet.entAt(x, y);
+    if (planet === 'orbit') { const why = e && e.k === 'silo' ? launchOrbit(e) : 'that is not a rocket silo'; return why ? fail(why) : { ok: true, launched: 'orbit', launches: launches() }; }
+    if (planet === 'cargo') { const why = e && e.k === 'silo' ? launchCargo(e) : 'that is not a rocket silo'; return why ? fail(why) : { ok: true, launched: 'cargo', to: e.route }; }
+    const why = launchRocket(e, planet);
     return why ? fail(why) : { ok: true, launched: planet, note: `The engineer rides along. The pod lands in about ${FLIGHT.land} seconds and becomes a colony hub.` };
   },
   travel(planet) { need(); const why = travel(planet); return why ? fail(why) : { ok: true, travelling: planet, arrivesInSeconds: FLIGHT.land - (FLIGHT.up - 1.5) }; },
@@ -171,7 +176,7 @@ const TOOLS = [
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, and how to colonize the others.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
-  { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it) toward a planet. The silo needs 20 rocket parts and a colony pod. The engineer rides along and a colony starts there.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: PLANETS.filter(p => !p.home).map(p => p.id) } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
+  { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector or mining ship, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface).', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: PLANETS.map(p => p.id) } }, required: ['planet'] }, run: a => API.travel(a.planet) },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];

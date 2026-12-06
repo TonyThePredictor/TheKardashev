@@ -238,6 +238,8 @@ $('wx').onclick = closeWin;
 $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin('tech');
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
+$('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
+for (const id of ['bTech', 'bSys', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
 const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
@@ -447,13 +449,14 @@ function worldTip() {
 // ---------- HUD ----------
 function renderHUD() {
   // on phones the milestone card sits under the age card
-  if (matchMedia('(max-width:700px)').matches && !matchMedia('(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
+  if (matchMedia('(max-width:700px),(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
   const k = kIndex(G.power.smooth);
+  document.querySelector('#tl .dep').classList.toggle('surf', G.player.z === 0 && G.worlds.length < 2);
   $('ageName').textContent = AGES[G.age].name;
   $('depth').textContent = (G.worlds.length > 1 ? PLANET[G.player.w].name + ' · ' : '') + (G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS);
   const cave = G.player.z < 0 && G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y));
   $('caveRow').hidden = !cave;
-  if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; }
+  if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; $('wlev').parentNode.classList.toggle('zero', cave.level < 0.005); $('strain').parentNode.classList.toggle('zero', st < 0.005); }
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
   $('pbar').style.width = (G.power.cap ? Math.min(100, G.power.demand / G.power.cap * 100) : 0) + '%';

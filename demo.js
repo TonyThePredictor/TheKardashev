@@ -887,7 +887,7 @@ async function run2() {
     say('Next, a factory that never touches the ground. A platform keel goes into the first silo: a deck, a helm and a rock snare, folded small.');
     ks.parts = partsNeeded(); ks.payload = 'platform-keel'; await sleep(4500);
     const why = launchOrbit(ks); if (why) console.warn('demo: keel', why);
-    await sleep(5500);
+    const n0 = G.plats.length; for (let t = 0; t < 120 && !stop && G.plats.length === n0; t++) await sleep(100); await sleep(1200);
     const pl = G.plats[G.plats.length - 1];
     if (pl && !travel(pl.id)) {
       say(`In orbit the keel unfolds over Ember: the platform ${PLANET[pl.id].name}. I take the shuttle up.`);
@@ -904,6 +904,7 @@ async function run2() {
       const asm = PP.entAt(c - 5, c + 2); if (asm) { asm.recipe = 'crush-metal'; asm.inv['metal-rock'] = 6; }
       rebuildAll(); await warp(6, 6);
       const caught = () => [...PP.ents.values()].filter(e => e.k === 'snare').reduce((s, e) => s + Object.values(e.inv || {}).reduce((a, b) => a + b, 0), 0);
+      for (let t = 0; t < 12 && !stop && caught() < 2; t++) await warp(0.5, 6);
       say(`${caught()} rocks caught already. An assembler crushes metal rock into iron ore: a mine with no ground under it.`); await sleep(5000);
       ui.look = [c + 8, c]; ui.zoomTo = 0.7;
       say('Now the engines. Two thrusters on rocket fuel, two rock deflectors, more panels, and a drop chute.');

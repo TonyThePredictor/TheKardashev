@@ -82,12 +82,26 @@ function fluidTake(e, f, want) {
   return got;
 }
 // outputs go into a network already holding that fluid, else an empty one this machine doesn't draw from
-function fluidRoom(e, f) { let s = 0; for (const n of e.fnets || []) if (n.fluid === f || (!n.fluid && n.amt <= 0)) s += n.cap - n.amt; return s; }
+function fluidRoom(e, f) { let s = 0; for (const n of e.fnets || []) if (n.fluid === f || (!n.fluid && netAccepts(n, f, e))) s += n.cap - n.amt; return s; }
+// fluids a machine draws: lets an empty pipe know what it is for
+function machineWants(m) {
+  if (m.k === 'boiler') return ['water'];
+  if (m.k === 'engine') return ['steam'];
+  if (m.k === 'chem' && m.recipe) return Object.keys(RECIPE[m.recipe].fin || {});
+  return [];
+}
+function netAccepts(n, f, from) {
+  if (n.fluid) return n.fluid === f;
+  if (n.amt > 0) return false;
+  let any = false;
+  for (const m of n.machines) { if (m === from) continue; const w = machineWants(m); if (w.length) { any = true; if (w.includes(f)) return true; } }
+  return !any;
+}
 function fluidPut(e, f, amt) {
   let left = amt;
   for (const pass of [0, 1]) for (const n of e.fnets || []) {
     if (left <= 0) break;
-    if (pass === 0 ? n.fluid !== f : (n.fluid || n.amt > 0)) continue;
+    if (pass === 0 ? n.fluid !== f : (n.fluid || !netAccepts(n, f, e))) continue;
     const g = Math.min(n.cap - n.amt, left); if (g <= 0) continue; n.fluid = f; n.amt += g; left -= g;
   }
   return amt - left;

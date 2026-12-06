@@ -169,7 +169,7 @@ async function run2() {
   for (const [x, y] of [S(2, 5), S(7, 5), S(12, 5), S(17, 5), S(22, 5), S(16, 11), S(23, 10)]) { put('pole', x, y); await step(150); }
 
   // ---- Industrial Age: engines and blue science on a real chain ----
-  say('Research needs labs. Four of them, fed with the red and green science I stockpiled.');
+  say('Research needs labs. Four of them, fed with the brass and mechanism packs I stockpiled.');
   const labs = [S(11, 1), S(14, 1), S(11, 7), S(14, 7)].map(([x, y]) => put('lab', x, y)).filter(Boolean); await step(600);
   for (const l of labs) { stock(l, 'red-science', 40); stock(l, 'green-science', 40); }
   const feed = () => {
@@ -187,19 +187,23 @@ async function run2() {
   }
   await research('industrial-revolution', 'Time-lapse: the labs research the Industrial Revolution, the last technology of the Steam Age.');
   await sleep(2500);
-  say('The Industrial Age. A chest feeds an assembler that makes engine units; those go straight into a second assembler for blue science, and on into a lab.');
+  say('The Industrial Age. A chest feeds an assembler that makes engine units; those go straight into a second assembler for chemistry packs, and on into a lab.');
   const chestA = put('iron-chest', ...S(1, 2)); put('inserter', ...S(2, 2), 1); await step();
   const a1 = put('assembler-2', ...S(3, 1)); put('inserter', ...S(6, 2), 1); await step();
   const a2 = put('assembler-2', ...S(7, 1)); put('inserter', ...S(10, 2), 1); await step();
   const chestB = put('iron-chest', ...S(8, 5)); put('inserter', ...S(8, 4), 0); await step();
   await research('engines', 'Time-lapse: researching Engines.');
   a1.recipe = 'engine-unit'; stock(chestA, 'steel-plate', 50); stock(chestA, 'iron-gear', 50); stock(chestA, 'iron-plate', 100);
-  await research('industrial-science', 'Time-lapse: researching Industrial science. Meanwhile the first assembler starts on engine units.');
-  a2.recipe = 'blue-science'; stock(chestB, 'steel-plate', 50); stock(chestB, 'circuit', 100);
-  say('Blue science runs: engine units in, packs out, into the lab. Watch the inserters.'); await warp(6, 8);
+  await research('oil-processing', 'Time-lapse: Oil processing. Oil wells on the black seeps, a distiller that splits crude into tar, naphtha and gas, and reactor vats.');
+  await research('sulfur-processing', 'Time-lapse: Sulfur processing. Gas and water become sulfur in a reactor vat.');
+  await research('advanced-electronics', 'Time-lapse: Advanced electronics. Gas becomes plastic, and plastic plus circuits make relay boards.');
+  say('Time-lapse: an oil field runs off to the side, piping gas to vats for plastic and sulfur. Its relay boards and sulfur fill the second chest.'); await sleep(3500);
+  await research('industrial-science', 'Time-lapse: researching Chemistry packs. Meanwhile the first assembler starts on engine units.');
+  a2.recipe = 'blue-science'; stock(chestB, 'relay-board', 150); stock(chestB, 'sulfur', 50);
+  say('Chemistry packs run: relay boards, engine units and sulfur in, packs out, into the lab. Watch the inserters.'); await warp(6, 8);
   await research('advanced-smelting', 'Time-lapse: Advanced smelting, for steel furnaces and concrete.');
   bump(G.stats.assembled, 'blue-science', 400);
-  await research('computing', 'Time-lapse: hours of blue science later, Computing ends the Industrial Age.');
+  await research('computing', 'Time-lapse: hours of chemistry packs later, Computing ends the Industrial Age.');
   await sleep(2500);
 
   // ---- Computer Age: quartz from the deep ----
@@ -228,15 +232,15 @@ async function run2() {
   await research('silicon', 'Time-lapse: researching Silicon.');
   say('A steel furnace turns quartz into silicon, and an assembler turns silicon into processors.');
   const sf = put('steel-furnace', ...S(1, 7)); sf.fuel = { item: 'coal', n: 50 }; sf.inp = { item: 'quartz', n: 50 }; invTake(G.inv, 'quartz', 50);
-  const a3 = put('assembler-2', ...S(4, 7)); a3.recipe = 'processor'; a3.inv = { silicon: 20, circuit: 20, 'copper-cable': 40 };
+  const a3 = put('assembler-2', ...S(4, 7)); a3.recipe = 'processor'; a3.inv = { silicon: 20, 'relay-board': 10, 'copper-cable': 40 };
   await warp(6, 10);
   bump(G.stats.assembled, 'processor', 120);
   await research('solar-energy', 'Time-lapse: Solar energy. Free power from the sun, no coal.');
   say('Solar panels beside the silo site. They take load off the boiler.');
   for (const [x, y] of [S(17, 7), S(20, 7), S(17, 10), S(20, 10)]) { put('solar-panel', x, y); await step(300); }
-  await research('computing-science', 'Time-lapse: Computing science, the purple packs.');
+  await research('computing-science', 'Time-lapse: Logic packs, made from processors.');
   const a4 = put('assembler-2', ...S(8, 7)); a4.recipe = 'purple-science'; a4.inv = { processor: 4, 'engine-unit': 4, 'steel-plate': 8 };
-  await research('rocketry', 'Time-lapse: Rocketry, with all four kinds of science. This ends the Computer Age.');
+  await research('rocketry', 'Time-lapse: Rocketry, with all four kinds of pack. This ends the Computer Age.');
   await sleep(2500);
 
   // ---- Space Age: the silo and the rocket ----

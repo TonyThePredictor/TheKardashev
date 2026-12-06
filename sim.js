@@ -36,6 +36,7 @@ function stacks(inv) { let s = 0; for (const k in inv) s += Math.ceil(inv[k] / I
 function bump(map, k, n = 1) { map[k] = (map[k] || 0) + n; }
 
 const isFuel = it => !!ITEMS[it].fuel;
+function recipeIcon(r) { return Object.keys(r.out)[0] || 'fl-' + Object.keys(r.fout || r.fin || { water: 1 })[0]; }
 function recipeUnlocked(r) { return !r.tech || G.tech.done[r.tech]; }
 function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' && r.in[item] && recipeUnlocked(r)); }
 
@@ -51,7 +52,7 @@ function accepts(e, item) {
       return false;
     case 'drill': case 'boiler': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
     case 'inserter': return false;
-    case 'assembler': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
+    case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return item.endsWith('-science') && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
   }
@@ -61,7 +62,7 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'assembler': case 'lab': case 'lift': invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'assembler': case 'chem': case 'lab': case 'lift': invAdd(e.inv, item); return true;
     case 'silo': if (item === 'colony-pod') e.payload = item; else invAdd(e.inv, item); return true;
     case 'furnace':
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
@@ -76,7 +77,7 @@ function provides(e) {
   switch (e.k) {
     case 'chest': case 'hub': return Object.keys(e.inv);
     case 'lift': return Object.keys(e.recv);
-    case 'furnace': case 'assembler': return e.out ? [e.out.item] : [];
+    case 'furnace': case 'assembler': case 'chem': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
   }
   return [];
@@ -85,7 +86,7 @@ function takeFrom(e, item) {
   switch (e.k) {
     case 'chest': case 'hub': return invTake(e.inv, item);
     case 'lift': return invTake(e.recv, item);
-    case 'furnace': case 'assembler': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
+    case 'furnace': case 'assembler': case 'chem': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
   }
   return false;
@@ -218,7 +219,7 @@ function tickLayer(P, sat, want) {
         if (e.prog >= 1) {
           e.prog -= 1;
           const tiles = [];
-          for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] && P.amt[k] > 0) tiles.push(k); }
+          for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] && P.ore[k] !== OIL && P.amt[k] > 0) tiles.push(k); }
           if (!tiles.length) { e.status = 'depleted'; e.prog = 0; break; }
           const k = tiles[(Math.random() * tiles.length) | 0], item = ORE[P.ore[k]];
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
@@ -257,6 +258,44 @@ function tickLayer(P, sat, want) {
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed / r.t;
         if (e.prog >= 1) { e.prog = 0; e.out ? e.out.n += outN : e.out = { item: outItem, n: outN }; bump(G.stats.assembled, outItem, outN); }
+        break;
+      }
+      case 'well': {
+        e.working = false;
+        let y = 0; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
+        if (!y) { e.status = 'depleted'; break; }
+        const rate = 2 + 8 * Math.min(1, y / 10000); // crude per second, falls as the seep tires
+        if (fluidRoom(e, 'crude') < rate * TICK) { e.status = 'blocked'; break; }
+        want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
+        e.status = 'working'; e.working = true; e.rate = rate;
+        fluidPut(e, 'crude', rate * TICK * f);
+        for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) P.amt[k] = Math.max(300, P.amt[k] - rate * TICK * f * 0.02); }
+        break;
+      }
+      case 'chem': {
+        e.working = false;
+        if (!e.recipe) { e.status = 'norecipe'; break; }
+        const r = RECIPE[e.recipe], outItem = Object.keys(r.out)[0], outN = outItem ? r.out[outItem] : 0;
+        if (outItem && e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
+        if (r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
+        // fluids trickle into a small tank inside the machine, enough for two batches
+        const fb = e.fbuf || (e.fbuf = {});
+        for (const f in r.fin || {}) { const need = r.fin[f] * 2 - (fb[f] || 0); if (need > 0) fb[f] = (fb[f] || 0) + fluidTake(e, f, need); }
+        if (e.prog === 0) {
+          if (Object.keys(r.in).some(k => (e.inv[k] || 0) < r.in[k]) || Object.keys(r.fin || {}).some(f => (fb[f] || 0) < r.fin[f] - 1e-6)) { e.status = 'noinput'; break; }
+          for (const k in r.in) invTake(e.inv, k, r.in[k]);
+          for (const f in r.fin || {}) fb[f] = Math.max(0, fb[f] - r.fin[f]);
+          e.prog = 1e-6;
+        }
+        want(e, b.power); const f = sat(e);
+        if (!f) { e.status = 'nopower'; break; }
+        e.status = 'working'; e.working = true;
+        e.prog += TICK * f * b.speed / r.t;
+        if (e.prog >= 1) {
+          e.prog = 0;
+          if (outItem) { e.out ? e.out.n += outN : e.out = { item: outItem, n: outN }; bump(G.stats.assembled, outItem, outN); }
+          for (const fl in r.fout || {}) { fluidPut(e, fl, r.fout[fl]); bump(G.stats.fluids || (G.stats.fluids = {}), fl, r.fout[fl]); }
+        }
         break;
       }
       case 'lab': {
@@ -501,7 +540,7 @@ function updatePlayer() {
     const d = Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y);
     if (d > REACH) { p.mining = null; return; }
     const k = P.idx(m.x, m.y), ent = P.entAt(m.x, m.y);
-    const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] ? 'ore' : null;
+    const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
     if (!target) { p.mining = null; return; }
     const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
     m.p += TICK / dur; m.kind = target;
@@ -666,7 +705,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

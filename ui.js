@@ -106,7 +106,7 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well'].includes(ent.k)) openEntity(ent);
   }
 }
 function primaryUp() { ui.mouse.l = false; ui.drag = null; }
@@ -302,7 +302,7 @@ function orbitSVG() {
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
 const STATUS = { ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
-  norecipe: ['Choose a recipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: place an offshore pump touching it', 'bad'], noengine: ['Place steam engines touching it', 'bad'],
+  norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
 function entityHTML(e) {
@@ -323,6 +323,15 @@ function entityHTML(e) {
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Fluid: <b style="color:var(--ink)">${n.fluid ? esc(FLUIDS[n.fluid].name) : 'none yet'}</b><span>${Math.round(n.amt).toLocaleString()} of ${n.cap.toLocaleString()} in this network (${n.members.length} pieces)</span><span>Machines attached: ${n.machines.length}</span></div><p style="color:var(--mute);font-size:13px;margin:6px 0">A network holds one fluid. Flush it to empty the whole network and use it for something else.</p><button class="btn" data-act="flush">Flush network</button>`; }
   if (e.k === 'splitter') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Shares items between the two belts in front, lane by lane. Holding ${e.items.length} item${e.items.length === 1 ? '' : 's'}.</p>`;
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
+  if (e.k === 'well') { let y = 0; const P = G.layers[-e.z]; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
+    h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}. Wells slow down as the seep tires, but never stop.</span><span>Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
+  if (e.k === 'chem') {
+    const r = e.recipe && RECIPE[e.recipe], fl = (o, sign) => Object.keys(o || {}).map(f => `<span>${sign} ${o[f]} ${esc(FLUIDS[f].name)} <span style="color:var(--mute)">(${Math.round((e.fbuf && e.fbuf[f]) || 0)} inside, ${Math.round(fluidAvail(e, f))} in pipes)</span></span>`).join('');
+    h += `<div class="mach">${r ? Object.keys(r.in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${r.in[it]}`)).join('') + (Object.keys(r.out).length ? slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : '') : ''}${r && (r.fin || r.fout) ? `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">${fl(r.fin, 'In:')}${fl(r.fout, 'Out:')}</div>` : ''}</div>${prog}
+      ${r ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(r, b.speed, 'This machine')}</div>` : ''}
+      <p style="color:var(--mute);font-size:13px;margin:8px 0 0">Fluids come and go through pipes touching any side. Give each fluid its own pipe; an empty pipe takes the fluid of the machine it leads to.</p>
+      <h4 style="margin-top:12px">Recipe</h4><div class="grid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="slot${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q))}</div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
+  }
   if (e.k === 'assembler') {
     h += `<div class="mach">${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
       ${e.recipe ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
@@ -360,14 +369,14 @@ function entityHTML(e) {
   if (e.k === 'solar') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Makes ${fmtW(BUILD['solar-panel'].out)} whenever it is connected. Solar is used before steam, so boilers burn less coal.</p>`;
   if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps 1,200 water a second into the pipes it touches, or straight into a boiler that touches it.</p>`;
   // insertable items from the player
-  const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' || e.k === 'hub' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || (e.k === 'assembler' && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && it.endsWith('science'))));
+  const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' || e.k === 'hub' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || ((e.k === 'assembler' || e.k === 'chem') && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && it.endsWith('science'))));
   if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
 function putInto(e, it) {
   let n = Math.min(G.inv[it], e.k === 'chest' || e.k === 'hub' ? G.inv[it] : ITEMS[it].stack), moved = 0;
   if (e.k === 'inserter') { if (!e.fuel || e.fuel.item === it) { const m = Math.min(n, 10); e.fuel ? e.fuel.n += m : e.fuel = { item: it, n: m }; moved = m; } }
-  else if (e.k === 'assembler' || e.k === 'lab') { for (; moved < n; moved++) invAdd(e.inv, it); }
+  else if (e.k === 'assembler' || e.k === 'chem' || e.k === 'lab') { for (; moved < n; moved++) invAdd(e.inv, it); }
   else while (moved < n && insert(e, it)) moved++;
   if (e.k !== 'inserter') invTake(G.inv, it, moved); else invTake(G.inv, it, moved);
   if (moved) sfx('pick'); else sfx('deny');
@@ -390,7 +399,7 @@ function winAction(t0, ev) {
   else if (d.take && e) takeOut(e, d.take);
   else if (d.put && e) putInto(e, d.put);
   else if (d.recipe && e) {
-    if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.recipe = d.recipe; sfx('place'); }
+    if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'flush' && e && e.fnet) { flushNet(e.fnet); sfx('pick'); }
@@ -431,6 +440,8 @@ function ratioHTML(r, speed, label) {
 }
 function tipHTML(kind, id) {
   if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
+    const flu = (o, w) => Object.keys(o || {}).map(f => `<div style="display:flex;gap:6px;align-items:center">${img('fl-' + f, 20)} ${w} ${o[f]} ${esc(FLUIDS[f].name)}</div>`).join('');
+    if (r.fin || r.fout || !out) return `<b>${esc(r.name || name(out))}${out && r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${out ? descHTML(out) : ''}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))}</div>`).join('')}${flu(r.fin, 'takes')}${flu(r.fout, 'makes')}<div style="color:var(--mute)">${r.t}s in ${r.by === 'distiller' ? 'an oil distiller' : 'a reactor vat'}${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${out ? ratioHTML(r, 1, 'One machine') : ''}`;
     return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }

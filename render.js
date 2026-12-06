@@ -16,7 +16,7 @@ function resize() {
   cv.width = CW * DPR; cv.height = CH * DPR;
 }
 
-const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'] };
+const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'], 6: ['#0d0b09', '#2a2320', '#6a5a80'] };
 const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35]];
 function tileColor(P, i) {
   const t = P.tile[i], pl = PLANET[P.id], b = t <= T_SAND && pl && pl.ground ? pl.ground[t] : TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
@@ -47,6 +47,24 @@ function drawItem(g, item, x, y, s) {
       g.fillStyle = m; g.beginPath(); g.ellipse(ox - 1, oy, r * 0.88, r * 0.7, 0, 0, 7); g.fill();
       g.fillStyle = l; g.beginPath(); g.ellipse(ox - r * 0.3, oy - r * 0.3, r * 0.3, r * 0.2, -0.5, 0, 7); g.fill();
     }
+  } else if (item.startsWith('fl-')) {
+    const col = (FLUIDS[item.slice(3)] || { col: '#888' }).col;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.moveTo(0, -26); g.bezierCurveTo(14, -6, 22, 4, 22, 12); g.arc(0, 12, 22, 0, Math.PI); g.bezierCurveTo(-22, 4, -14, -6, 0, -26); g.fill();
+    g.fillStyle = col; g.beginPath(); g.moveTo(0, -28); g.bezierCurveTo(13, -8, 20, 2, 20, 10); g.arc(0, 10, 20, 0, Math.PI); g.bezierCurveTo(-20, 2, -13, -8, 0, -28); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.ellipse(-7, 6, 4, 8, 0.3, 0, 7); g.fill();
+  } else if (item === 'plastic') {
+    for (const o of [8, -4]) { g.fillStyle = '#b9b2a6'; rr(g, -22, -14 + o, 44, 20, 6); g.fill(); g.fillStyle = lg(g, 0, -14 + o, 0, 4 + o, '#f4f1ea', '#c9c3b8'); rr(g, -22, -16 + o, 44, 18, 6); g.fill(); }
+  } else if (item === 'sulfur') {
+    for (const [ox, oy, r] of [[-10, 8, 13], [10, 8, 12], [0, -9, 13]]) { g.fillStyle = '#a89a1e'; g.beginPath(); g.arc(ox, oy + 2, r, 0, 7); g.fill(); g.fillStyle = '#ece04a'; g.beginPath(); g.arc(ox - 1, oy, r * 0.88, 0, 7); g.fill(); }
+  } else if (item === 'battery') {
+    g.fillStyle = '#2b2f36'; rr(g, -14, -22, 28, 46, 5); g.fill(); g.fillStyle = lg(g, -14, 0, 14, 0, '#c9973f', '#7a5a24'); rr(g, -12, -20, 24, 42, 4); g.fill();
+    g.fillStyle = '#d9d9d9'; g.fillRect(-5, -28, 10, 7); g.fillStyle = '#2b2f36'; g.fillRect(-12, -2, 24, 6);
+  } else if (item === 'relay-board') {
+    g.fillStyle = '#6b1f1a'; rr(g, -24, -20, 48, 40, 5); g.fill(); g.fillStyle = '#a8352b'; rr(g, -22, -20, 44, 36, 4); g.fill();
+    g.strokeStyle = '#d7b84a'; g.lineWidth = 3; g.beginPath(); g.moveTo(-16, -10); g.lineTo(16, -10); g.moveTo(-16, 8); g.lineTo(16, 8); g.stroke();
+    g.fillStyle = '#222'; for (const x of [-12, 4]) { rr(g, x, -6, 10, 10, 2); g.fill(); }
+  } else if (item === 'solid-fuel') {
+    for (const [ox, oy] of [[-10, 6], [10, 6], [0, -10]]) { g.fillStyle = '#3e3328'; rr(g, ox - 12, oy - 9, 24, 20, 4); g.fill(); g.fillStyle = '#6d5a44'; rr(g, ox - 12, oy - 11, 24, 18, 4); g.fill(); g.fillStyle = '#d9a62e'; g.fillRect(ox - 8, oy - 6, 16, 3); }
   } else if (item === 'landfill') {
     g.fillStyle = '#4e3b28'; g.beginPath(); g.ellipse(0, 10, 26, 13, 0, 0, 7); g.fill();
     g.fillStyle = '#7a5d3c'; g.beginPath(); g.moveTo(-24, 10); g.quadraticCurveTo(0, -30, 24, 10); g.closePath(); g.fill();
@@ -269,6 +287,33 @@ function drawEntity(c, e, px, py, S, time) {
       break;
     }
     case 'pipe': drawPipe(c, e, px, py, S); break;
+    case 'well': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = '#3b3631'; rr(c, px + S * 0.2, py + S * 0.2, w - S * 0.4, h - S * 0.4, S * 0.15); c.fill();
+      const a = e.working ? Math.sin(t * 3) * 0.35 : 0;
+      c.save(); c.translate(cx, cy); c.fillStyle = '#6d7882'; c.fillRect(-S * 0.12, -S * 0.2, S * 0.24, S * 0.9);
+      c.rotate(a); c.fillStyle = '#c9973f'; rr(c, -S * 1.2, -S * 0.32, S * 2.4, S * 0.26, S * 0.08); c.fill();
+      c.fillStyle = '#2a2320'; c.beginPath(); c.arc(-S * 1.15, -S * 0.19, S * 0.22, 0, 7); c.fill(); c.restore();
+      c.fillStyle = '#2a2320'; c.beginPath(); c.arc(px + S * 0.6, py + h - S * 0.6, S * 0.22, 0, 7); c.fill();
+      break;
+    }
+    case 'chem': {
+      shadow(c, px, py, w, h, S);
+      const dist = e.type === 'distiller';
+      c.fillStyle = lg(c, px, py, px, py + h, dist ? '#8a8f96' : '#7b8f88', dist ? '#454b52' : '#3e504a'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
+      if (dist) {
+        for (const [ox2, oy2, r] of [[0.32, 0.32, 0.22], [0.7, 0.4, 0.16], [0.4, 0.72, 0.16]]) { c.fillStyle = '#c9cdd2'; c.beginPath(); c.arc(px + w * ox2, py + h * oy2, w * r, 0, 7); c.fill(); c.fillStyle = '#6d737a'; c.beginPath(); c.arc(px + w * ox2, py + h * oy2, w * r * 0.55, 0, 7); c.fill(); }
+        c.fillStyle = '#3b3631'; c.fillRect(px + w * 0.72, py + h * 0.62, S * 0.5, S * 1.1);
+        if (e.working) glow(c, px + w * 0.72 + S * 0.25, py + h * 0.62, S * 0.5, 0.8);
+      } else {
+        c.fillStyle = '#d8e0dc'; c.beginPath(); c.arc(cx, cy - S * 0.1, w * 0.3, 0, 7); c.fill();
+        const r = e.recipe && RECIPE[e.recipe], fl = r && (Object.keys(r.fout || {})[0] || Object.keys(r.fin || {})[0]);
+        c.fillStyle = fl ? FLUIDS[fl].col : '#5a6a66'; c.beginPath(); c.arc(cx, cy - S * 0.1, w * 0.22, 0, 7); c.fill();
+        if (e.working) { c.fillStyle = 'rgba(255,255,255,.5)'; for (let k = 0; k < 3; k++) { const ph = (t * 1.5 + k / 3) % 1; c.beginPath(); c.arc(cx + Math.sin(k * 2.1) * w * 0.1, cy - S * 0.1 + w * 0.15 - ph * w * 0.3, S * 0.06, 0, 7); c.fill(); } }
+      }
+      if (e.recipe && !e.icon) { const ic = icon(recipeIcon(RECIPE[e.recipe])), s2 = S * 0.8; c.drawImage(ic, px + w - s2 - S * 0.1, py + h - s2 - S * 0.1, s2, s2); }
+      break;
+    }
     case 'tank': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = lg(c, px, py, px + w, py + h, '#9aa4ad', '#4f575e'); c.beginPath(); c.arc(cx, cy, w * 0.46, 0, 7); c.fill();
@@ -503,6 +548,12 @@ function draw(time, ui) {
   // ore
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x, o = P.ore[i]; if (!o) continue;
+    if (o === OIL) { // a black seep with a sheen
+      const cxs = ox + (x + 0.5) * S, cys = oy + (y + 0.5) * S;
+      ctx.fillStyle = 'rgba(10,8,6,.85)'; ctx.beginPath(); ctx.ellipse(cxs, cys, S * 0.42, S * 0.3, hash2(x, y, 7) * 3, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(120,90,160,.35)'; ctx.beginPath(); ctx.ellipse(cxs - S * 0.1, cys - S * 0.06, S * 0.16, S * 0.07, -0.4, 0, 7); ctx.fill();
+      continue;
+    }
     const col = ORE_COL[o], n = P.amt[i] > 600 ? 4 : P.amt[i] > 200 ? 3 : P.amt[i] > 40 ? 2 : 1;
     if (P.tile[i] === T_ROCK) ctx.globalAlpha = 0.55;
     for (let k = 0; k < n; k++) {

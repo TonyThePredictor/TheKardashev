@@ -5,7 +5,8 @@
 'use strict';
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
-const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz' };
+const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz', 6: 'crude-oil' };
+const OIL = 6; // oil seeps: only an oil well can use them
 const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz': 5 };
 const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
 const SOLID = [0, 0, 0, 1, 1, 1, 1, 0]; // tiles nothing can stand or be built on
@@ -105,6 +106,15 @@ class Planet {
         if (d < 1) { this.ore[i] = o; this.amt[i] = Math.round(rich * (1.25 - d) * (0.8 + 0.4 * hash2(x, y, seed + 5))); }
       }
     }
+    // oil seeps: a few clusters, out past the starting ores
+    for (let k = 0; k < 5; k++) {
+      const a = R() * Math.PI * 2, d = 26 + R() * 50, ox = cx + Math.round(Math.cos(a) * d), oy = cy + Math.round(Math.sin(a) * d);
+      for (let n = 0; n < 4 + Math.floor(R() * 4); n++) {
+        const x = ox + Math.round((R() - 0.5) * 10), y = oy + Math.round((R() - 0.5) * 10);
+        if (!this.inb(x, y)) continue; const i = this.idx(x, y); if (this.tile[i] >= T_WATER) continue;
+        this.ore[i] = OIL; this.amt[i] = Math.round(6000 + R() * 9000); this.feat[i] = 0;
+      }
+    }
     // trees and rocks
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = this.idx(x, y);
@@ -140,7 +150,8 @@ class Planet {
     }
     if (BUILD[type].kind === 'pump') { const [dx, dy] = DIRS[dir]; if (!this.isWater(x + dx, y + dy)) return false; }
     if (BUILD[type].surface && this.z !== 0) return false; // sunlight, sky
-    if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)]) any = true; if (!any) return false; }
+    if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = this.ore[this.idx(x + i, y + j)]; if (o && o !== OIL) any = true; } if (!any) return false; }
+    if (BUILD[type].kind === 'well') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)] === OIL) any = true; if (!any) return false; }
     return true;
   }
   place(type, x, y, dir) {
@@ -327,7 +338,7 @@ function initEntity(e) {
   if (e.k === 'chest' || e.k === 'hub') e.inv = {};
   if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }
-  if (e.k === 'assembler') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
+  if (e.k === 'assembler' || e.k === 'chem') { e.recipe = null; e.inv = {}; e.out = null; e.prog = 0; }
   if (e.k === 'lab') { e.inv = {}; e.prog = 0; }
   if (e.k === 'drill') { e.prog = 0; e.hold = null; }
   if (e.k === 'inserter') { e.hand = null; e.t = 0; e.phase = 0; } // phase 0 idle at pickup, 1 going to drop, 2 returning

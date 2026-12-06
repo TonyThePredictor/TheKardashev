@@ -48,13 +48,13 @@ const API = {
         if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
-        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQ'[P.ore[k] - 1] : 'ikcsq'[P.ore[k] - 1];
+        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQO'[P.ore[k] - 1] : 'ikcsqo'[P.ore[k] - 1];
         else row += ['.', ',', ':', '~', '~', 'O', '#', '_'][t];
       }
       rows.push(row);
     }
     return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q iron/copper(k)/coal/stone/quartz ore (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
+      legend: '@ you, . grass, , dry, : sand, ~ water, O sinkhole, # rock, _ dug floor, T tree, o boulder, i/k/c/s/q/o iron/copper(k)/coal/stone/quartz ore and oil seeps (capitals: ore in rock), = belt, i inserter, | pole, > stairs, c chest, + prop, B other building',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {

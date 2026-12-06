@@ -44,6 +44,7 @@ function updateHover() {
   if (!G.planet) return;
   const t = tileAt(ui.mouse.x, ui.mouse.y);
   ui.hover = { ...t, inReach: inReach(t.x, t.y) };
+  if (ui.cursor && ITEMS[ui.cursor].wire) { ui.ghost = null; ui.showPower = false; return; }
   if (ui.cursor && ITEMS[ui.cursor].tile) {
     const P = G.planet, k = P.inb(t.x, t.y) ? P.tile[P.idx(t.x, t.y)] : -1;
     ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: P.z === 0 && (k === T_PIT || k === T_WATER || k === T_DEEP) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
@@ -105,13 +106,14 @@ function primaryDown(x, y) {
     else { const bp = G.blueprints.find(b => b.id === ui.bp.id); if (bp) { const o = bpOrigin(bp, ui), r = bpStamp(G.planet, bp, o.x, o.y, ui.bp.rot || 0); sfx(r.planned ? 'place' : 'deny'); toast(r.planned ? `<b>${r.planned} building${r.planned > 1 ? 's' : ''} planned</b>${r.blocked ? ` ${r.blocked} could not go there.` : ''} ${docksOf(G.planet).some(d => ghostsOn(G.planet).some(g => inDock(d, g))) ? 'Drones will build them as chests in range supply the parts.' : 'Put a drone dock in range so drones can build them.'}` : 'Nothing fits there.', 3200); } }
     return;
   }
+  if (ui.cursor && ITEMS[ui.cursor].wire) { wireClick(t); return; }
   if (ui.cursor) {
     const placed = tryPlace();
     if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'reclaimer'].includes(ent.k)) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'reclaimer', 'sema', 'lamp', 'dial', 'combi'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
     else if (ent && ent.k === 'rival') { const r = rivalOf(ent.rid); if (r && r.state === 'assimilated') openEntity(ent); else if (r && r.contact) openWin('rivals'); else toast('Strangers live here. You have not made contact yet: get closer.', 2500); }
   }
 }
@@ -126,10 +128,27 @@ function finishCapture(t) {
   ui.bp = { mode: 'place', id: bp.id, rot: 0 }; sfx('craft');
   toast(`<b>${esc(bp.name)} saved</b> ${bp.items.length} buildings, ${bp.w}×${bp.h}. Click to stamp it, R to turn it, right click or Esc to stop.`, 4500);
 }
+// the signal wire tool: click one end, then the other; clicking a joined pair cuts the wire
+function wireClick(t) {
+  const P = G.planet, e = P.entAt(t.x, t.y);
+  if (!e || !WIREABLE.has(e.k)) {
+    if (ui.wireA) { ui.wireA = null; toast('Wire dropped.', 1200); } else toast('Signal wires join chests, belts, inserters, stations, lamps, dial boxes, comparators, reckoners and poles.', 2600);
+    sfx('deny'); return;
+  }
+  if (!t.inReach) { toast('Out of reach.', 1200); sfx('deny'); return; }
+  const port = portAt(e, t.x, t.y), end = e.k === 'combi' ? (port ? ' (front end: out)' : ' (back end: in)') : '';
+  const a = ui.wireA && P.ents.get(ui.wireA.id);
+  if (!a) { ui.wireA = { id: e.id, port }; sfx('pick'); toast(`Wire from the ${esc(name(e.type).toLowerCase())}${end}. Now click what to join it to.`, 2400); return; }
+  const r = wireToggle(P, a, ui.wireA.port, e, port);
+  if (!r.ok) { toast(esc(r.error), 2600); sfx('deny'); return; }
+  sfx('place'); ui.wireA = r.cut ? null : { id: e.id, port };
+  toast(r.cut ? 'Wire cut.' : `Joined${end}. Click another to carry on, right click to stop.`, 2000);
+}
 function bpMode(m) { ui.bp = m; if (m) setCursor(null); }
 function secondaryDown(x, y) {
   if (!ui.started || G.flight) return; aimAt(x, y);
   if (ui.bp) { ui.bp = null; return; }
+  if (ui.wireA) { ui.wireA = null; toast('Wire dropped.', 1200); return; }
   const gh = !G.planet.entAt(ui.hover.x, ui.hover.y) && ghostAt(G.planet, ui.hover.x, ui.hover.y);
   if (gh) { cancelGhost(gh); sfx('pick'); return; }
   ui.mouse.r = true; if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
@@ -215,7 +234,7 @@ window.addEventListener('keydown', e => {
   if (k === 'e') toggleWin('inv');
   else if (k === 't') toggleWin('tech');
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
-  else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else setCursor(null); }
+  else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else if (ui.wireA) ui.wireA = null; else setCursor(null); }
   else if (k === 'b') toggleWin('bp');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
@@ -226,7 +245,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
 
-function setCursor(it) { if (it) ui.bp = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
+function setCursor(it) { if (it) ui.bp = null; if (it !== ui.cursor) ui.wireA = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
 
 // ---------- hotbar ----------
 function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
@@ -258,8 +277,8 @@ longPress($('hotbar'), '[data-hb]', s => hotbarPick(s.dataset.hb), s => tipHTML(
 
 // ---------- windows ----------
 function toggleWin(w) { if (ui.win === w) closeWin(); else openWin(w); }
-function openWin(w, ent) { $('tip').style.display = 'none'; ui.win = w; ui.winEnt = ent || null; $('win').classList.add('open'); renderWin(true); }
-function closeWin() { ui.win = null; ui.winEnt = null; $('win').classList.remove('open'); $('tip').style.display = 'none'; }
+function openWin(w, ent) { $('tip').style.display = 'none'; ui.pick = null; ui.win = w; ui.winEnt = ent || null; $('win').classList.add('open'); renderWin(true); }
+function closeWin() { ui.win = null; ui.winEnt = null; ui.pick = null; $('win').classList.remove('open'); $('tip').style.display = 'none'; }
 function openEntity(e) { openWin('ent', e); }
 $('wx').onclick = closeWin;
 $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin('tech');
@@ -278,6 +297,7 @@ const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'spli
   ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'assembler', 'assembler-2', 'lab']],
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']],
   ['Industrial and Computer Ages', ['engine-unit', 'concrete', 'steel-furnace', 'blue-science', 'processor', 'solar-panel', 'purple-science']],
+  ['Rails and signals', ['rail', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp']],
   ['Climate', ['water-wheel', 'tree-nursery', 'lightning-rod', 'reclaimer', 'scrubber', 'force-field']],
   ['Space Age', ['low-density-structure', 'rocket-fuel', 'rocket-control-unit', 'rocket-silo', 'colony-pod']]];
 let lastWin = '';
@@ -365,10 +385,80 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nopole: ['Not connected: put a power pole next to it', 'bad'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { off: ['Off: its wire condition does not hold', ''], lit: ['Lit', 'ok'], dark: ['Dark', ''], on: ['Sending', 'ok'], sending: ['Sending', 'ok'], quiet: ['Nothing to send', ''], weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nopole: ['Not connected: put a power pole next to it', 'bad'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
+// ---- signal wire logic in windows: conditions, dials, comparators, reckoners ----
+const NUM_STEPS = [-100, -10, -1, 1, 10, 100];
+function sigSlot(k, path, hint) { return `<div class="slot${ui.pick && ui.pick.path === path ? ' on' : ''}" data-act="pick:${path}" data-tip="${k ? 'item:' + k : ''}" title="${esc(hint || 'Choose a signal')}">${k ? img(k) : '<span style="font:700 22px Barlow;color:var(--mute)">?</span>'}</div>`; }
+function numRow(v, path) { return `<b style="min-width:52px;text-align:center;font:700 20px 'Barlow Condensed'">${(v || 0).toLocaleString()}</b>${NUM_STEPS.map(d => `<button class="btn sm" data-act="num:${path}:${d}">${d > 0 ? '+' : '−'}${Math.abs(d)}</button>`).join('')}`; }
+// "A op B": B is a number or another signal
+function exprHTML(c, field, ops) {
+  return `<div class="logic">${sigSlot(c.a, field + '.a')}<button class="btn" data-act="op:${field}" title="Change the comparison">${esc(c.op || ops[0])}</button>${c.bs ? sigSlot(c.bs, field + '.bs') : numRow(c.b, field + '.b')}<button class="btn sm" data-act="bs:${field}">${c.bs ? 'use a number' : 'use a signal'}</button></div>`;
+}
+function wireLine(P, e, port, label) {
+  if (!isWired(P, e, port)) return `<p class="lg">${label}: <span style="color:var(--mute)">no wire. Join it with a signal wire.</span></p>`;
+  const s = netSignals(P, e, port), ks = sigList(s);
+  return `<p class="lg">${label}: ${ks.length ? ks.slice(0, 12).map(k => `<span class="sg">${img(k, 20)} ${s[k].toLocaleString()}</span>`).join(' ') : '<span style="color:var(--mute)">nothing on the wire</span>'}</p>`;
+}
+function pickerHTML(e) {
+  if (!ui.pick || ui.pick.id !== e.id) return '';
+  const P = G.layers[-e.z], seen = new Set(LETTERS);
+  for (const port of [0, 1]) for (const k of sigList(netSignals(P, e, port))) seen.add(k);
+  for (const k of Object.keys(ITEMS)) if (!ITEMS[k].virtual && !ITEMS[k].fluidOnly && !ITEMS[k].wire && (G.inv[k] || G.stats.crafted[k] || G.stats.assembled[k] || G.stats.smelted[k] || G.stats.mined[k] || G.stats.hand[k])) seen.add(k);
+  return `<div class="pick"><h4 style="margin:0 0 6px">Choose a signal</h4><div class="grid">${[...seen].map(k => `<div class="slot" data-act="pset:${k}" data-tip="item:${k}">${img(k)}</div>`).join('')}</div><button class="btn sm" data-act="pset:" style="margin-top:6px">None</button></div>`;
+}
+function logicHTML(e) {
+  const P = G.layers[-e.z], b = BUILD[e.type];
+  let h = pickerHTML(e);
+  if (e.k === 'combi') {
+    h += wireLine(P, e, 0, 'Reads (back end)') + wireLine(P, e, 1, 'Sends (front end)');
+    if (b.mode === 'cmp') {
+      const c = e.cond || {};
+      h += `<h4>If</h4>${exprHTML(c, 'cond', COND_OPS)}<h4>then send</h4><div class="logic">${sigSlot(e.sigOut, 'sigOut', 'The signal to send')}<button class="btn${e.outCount ? '' : ' primary'}" data-act="ocnt:0">1</button><button class="btn${e.outCount ? ' primary' : ''}" data-act="ocnt:1">the count it read</button></div>`;
+    } else {
+      const c = e.calc || {};
+      h += `<h4>Work out</h4>${exprHTML(c, 'calc', CALC_OPS)}<h4>and send it as</h4><div class="logic">${sigSlot(c.out, 'calc.out', 'The signal to send')}</div>`;
+    }
+    h += `<p class="lg" style="color:var(--mute)">Wire the back end (the dull end) to what it should read, and the front end (the lit end) to what it should drive. Results come out a moment later.</p>`;
+    return h;
+  }
+  if (e.k === 'dial') {
+    const d = e.dial || [];
+    h += `<div class="logic"><button class="btn${e.dialOn === false ? '' : ' primary'}" data-act="dialon">${e.dialOn === false ? 'Off: sends nothing' : 'On: sending'}</button></div>`;
+    for (let i = 0; i < 3; i++) h += `<div class="logic">${sigSlot(d[i] && d[i].s, `dial.${i}.s`)}${numRow(d[i] && d[i].n, `dial.${i}.n`)}</div>`;
+    return h + wireLine(P, e, 0, 'On its wire');
+  }
+  // inserters, belts, stations and lamps switch on a condition
+  const c = e.cond || {};
+  const lead = e.k === 'stop' ? `<div class="logic"><button class="btn${e.condMode === 'leave' ? '' : ' primary'}" data-act="smode:open">Open only while</button><button class="btn${e.condMode === 'leave' ? ' primary' : ''}" data-act="smode:leave">Trains leave when</button></div>` : '';
+  const what = e.k === 'lamp' ? 'Lights up when' : e.k === 'stop' ? '' : e.k === 'belt' ? 'Runs only while' : 'Works only while';
+  h += `<h4 style="margin-top:12px">Wire condition</h4>${lead}${what ? `<p class="lg" style="margin:0 0 4px">${what}</p>` : ''}${exprHTML(c, 'cond', COND_OPS)}${c.a ? `<button class="btn sm" data-act="clr:cond">No condition</button>` : ''}`;
+  h += `<p class="lg" style="color:var(--mute)">${e.k === 'lamp' ? (c.a ? '' : 'With no condition it lights while anything on its wire is above zero. ') : e.k === 'stop' ? 'A closed station is skipped. "Trains leave when" holds each train until the condition holds (sig T is 1 while a train stands here, and its cargo counts too). ' : 'With no condition it always works. '}${e.k !== 'lamp' && !isWired(P, e) ? 'Not wired: the condition reads zero for everything.' : ''}</p>`;
+  return h + wireLine(P, e, 0, 'On its wire');
+}
+function setPath(e, path, v) {
+  const ks = path.split('.'); let o = e;
+  for (let i = 0; i < ks.length - 1; i++) { const k = ks[i]; if (o[k] == null) o[k] = /^\d+$/.test(ks[i + 1]) ? [] : {}; o = o[k]; }
+  const last = ks[ks.length - 1];
+  if (v === undefined) delete o[last]; else o[last] = v;
+}
+function getPath(e, path) { let o = e; for (const k of path.split('.')) { if (o == null) return undefined; o = o[k]; } return o; }
+function logicAction(e, act) {
+  const [cmd, a, b] = act.split(':');
+  if (cmd === 'pick') ui.pick = ui.pick && ui.pick.path === a ? null : { id: e.id, path: a };
+  else if (cmd === 'pset' && ui.pick) { setPath(e, ui.pick.path, a || undefined); if (ui.pick.path.endsWith('.a') && a) { const f = ui.pick.path.slice(0, -2); if (!e[f].op) e[f].op = f === 'calc' ? CALC_OPS[0] : COND_OPS[0]; } ui.pick = null; }
+  else if (cmd === 'num') setPath(e, a, (getPath(e, a) || 0) + +b);
+  else if (cmd === 'op') { const ops = a === 'calc' ? CALC_OPS : COND_OPS; if (!e[a]) e[a] = {}; e[a].op = ops[(ops.indexOf(e[a].op || ops[0]) + 1) % ops.length]; }
+  else if (cmd === 'bs') { if (!e[a]) e[a] = {}; if (e[a].bs) delete e[a].bs; else { e[a].bs = 'sig-a'; ui.pick = { id: e.id, path: a + '.bs' }; } }
+  else if (cmd === 'clr') { delete e[a]; e.on = undefined; e.halt = false; e.closed = false; e.holdTrain = undefined; }
+  else if (cmd === 'ocnt') e.outCount = a === '1';
+  else if (cmd === 'dialon') e.dialOn = e.dialOn === false;
+  else if (cmd === 'smode') e.condMode = a;
+  else return false;
+  sfx('pick'); return true;
+}
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
   let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="stat ${stCls}">${esc(stTxt)}</div>`;
@@ -398,8 +488,8 @@ function entityHTML(e) {
   if (e.k === 'well') { let y = 0; const P = G.layers[-e.z]; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}. Wells slow down as the seep tires, but never stop.</span><span>Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
   if (e.k === 'stop') {
-    const P = G.layers[-e.z], ts = trainsOn(P), st = { moving: 'on the way', stopped: 'at a station, loading', blocked: 'waiting for the track to clear', nofuel: 'out of fuel', nopath: 'no track to the next station', nostop: 'no stations', wait: 'starting', go: 'leaving' };
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 8px">Station ${stopNum(e)} of ${stopsOf(P).length}. ${stopRail(P, e) ? 'Trains stop on the rail beside it.' : '<b style="color:var(--bad)">Place it right beside a rail.</b>'} Every train visits each station in turn and waits while inserters work, then moves on.</p>`;
+    const P = G.layers[-e.z], ts = trainsOn(P), st = { moving: 'on the way', stopped: 'at a station, loading', blocked: 'waiting for the track to clear', nofuel: 'out of fuel', nopath: 'no track to the next station', nostop: 'no stations', wait: 'starting', go: 'leaving', signal: 'waiting at a red semaphore', closed: 'every station is closed' };
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 8px">Station ${stopNum(e)} of ${stopsOf(P).length}.${e.closed ? ' <b style="color:var(--bad)">Closed by its wire condition: trains skip it.</b>' : e.holdTrain === 'hold' ? ' <b style="color:var(--copper)">Holding trains until its wire condition holds.</b>' : ''} ${stopRail(P, e) ? 'Trains stop on the rail beside it.' : '<b style="color:var(--bad)">Place it right beside a rail.</b>'} Every train visits each station in turn and waits while inserters work, then moves on.</p>`;
     h += ts.length ? ts.map(t => `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa;margin-bottom:6px">Train ${t.id}: <b style="color:var(--ink)">${st[t.state] || t.state}</b><span>Heading for station ${t.stop + 1} · fuel ${t.fuel ? t.fuel.n + ' ' + esc(name(t.fuel.item)) : 'none'} · cargo ${t.invs.map(i => stacks(i)).join(' + ')} of ${t.invs.length * BUILD['cargo-wagon'].slots} stacks</span><span><button class="btn" data-act="fuel:${t.id}">Add fuel</button> <button class="btn" data-act="pickt:${t.id}">Pick up train</button></span></div>`).join('') : '<p style="color:var(--mute);font-size:13px">No trains yet. Craft a freight train and place it on a rail.</p>';
   }
   if (e.k === 'accu') { const B = BUILD['battery-bank'];
@@ -437,6 +527,9 @@ function entityHTML(e) {
     if (e.k === 'scrubber') h += `<p style="font-size:13px;margin:4px 0 0">Climate damage on ${esc(PLANET[G.player.w].name)}: ${Math.round(climateOf(curWorld()))}%. ${e.working ? 'Cleaning.' : 'Needs 2 MW.'}</p>`;
     if (e.k === 'engine') h += `<p style="color:var(--mute);font-size:13px;margin:4px 0 0">One steam engine makes up to 900 kW. One boiler feeds ${shortcutOn('forced-draught') ? 'three engines (forced draught)' : 'two engines'}. Chain: offshore pump → boiler → engines, all touching.</p>`;
   }
+  if (e.k === 'sema') { const P = G.layers[-e.z], st = semaState(P, e);
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'} Press R over it to turn it toward another rail.</p>`; }
+  if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += logicHTML(e);
   if (e.k === 'wheel') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.net >= 0 ? `Turning: ${fmtW(BUILD[e.type].out)} of clean power, for ever.` : 'Not connected: put a power pole within reach.'} No fuel, no smoke.</p>`;
   if (e.k === 'nursery') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'woodsfull' ? 'Every open tile within 8 tiles holds a tree. Move it to bare ground.' : 'Plants a sapling within 8 tiles every few seconds.'} Forest on ${esc(PLANET[G.player.w].name)}: ${Math.round(forestShare(curWorld()) * 100)}% of what it was. Climate damage ${Math.round(climateOf(curWorld()))}%.</p><button class="btn" data-act="climate" style="margin-top:8px">Climate and shortcuts</button>`;
   if (e.k === 'reclaimer') { const sc = ecoState().scar[G.player.w]; h += `<p style="font-size:13px;margin:4px 0 0">Barren ground on ${esc(PLANET[G.player.w].name)}: ${sc ? Object.keys(sc).length : 0} tiles. Heals one within 10 tiles every ${ECO.reclaimEvery} s and plants trees on it.</p>`; }
@@ -501,6 +594,7 @@ function winAction(t0, ev) {
   else if (d.recipe && e) {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
+  else if (d.act && e && logicAction(e, d.act)) { /* wire logic */ }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'climate') openWin('climate');
   else if (d.act && d.act.startsWith('eco:')) { const id = d.act.slice(4), why = setShortcut(id, !shortcutOn(id)); if (why) { toast(esc(why), 3000); sfx('deny'); } else sfx('craft'); }
@@ -830,6 +924,6 @@ if (hasSave) $('bCont').hidden = false;
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
-window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, setCursor, toast, sfx };
+window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx };
 requestAnimationFrame(frame);
 }

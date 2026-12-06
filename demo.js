@@ -322,6 +322,44 @@ async function run2() {
   say('A freight train, a locomotive at each end. It shuttles coal from the field to the works.');
   ui.look = [...R(-34, 62)]; ui.zoomTo = 0.7; await warp(6, 12);
   ui.look = null; await warp(4, 20);
+  // ---- semaphores: a passing loop so two trains share the line ----
+  await research('rail-semaphores', 'Time-lapse: Rail semaphores. One train can\'t carry enough coal, and a second one on the same track would collide.');
+  ui.zoomTo = 0.6;
+  say('A passing loop halfway along: a second track beside the main line, joined at both ends.');
+  await lay('rail', ...R(-20, 62), ...R(-20, 63), 0, 60); await lay('rail', ...R(-19, 63), ...R(-5, 63), 0, 40); await lay('rail', ...R(-4, 63), ...R(-4, 62), 0, 60);
+  say('Semaphores at each end of both tracks cut the line into blocks. A train only rolls into a block that no other train holds.');
+  await many([['semaphore', ...R(-17, 60), 2], ['semaphore', ...R(-7, 60), 2], ['semaphore', ...R(-17, 64), 0], ['semaphore', ...R(-7, 64), 0]], 450);
+  rebuildAll();
+  { // the second train starts on a free stretch of main line, away from the first
+    // a stretch whose whole block is empty, so the semaphores keep the two apart from the start
+    const RB = railBlocks(P), occ = blockOcc(P, RB);
+    // send it the opposite way to the first, so they meet on the single track
+    const t1 = trains[0]; if (t1 && t1.state === 'stopped') t1.waitT = TRAIN.maxWait + 1; // the first train sets off now
+    const goWest = !t1 || (t1.state === 'stopped' ? (t1.stop + 1) % 2 : t1.stop) === 1;
+    const spots = (goWest ? [[2, 61, 3, 0], [-30, 61, 1, 1]] : [[-30, 61, 1, 1], [2, 61, 3, 0]]).map(([x, y, d, st]) => [...R(x, y), d, st]);
+    const free = spots.find(([x, y]) => !occ.has(RB.block.get(x + ',' + y)));
+    const t2 = free && placeTrain(P, free[0], free[1], free[2], 3); if (t2) { trains.push(t2); t2.fuel = { item: 'coal', n: 50 }; t2.stop = free[3]; } else fails++;
+  }
+  say('A second coal train on the same line. Watch them meet: one waits in the loop while the other goes by.');
+  // follow the trains until they pass each other in the loop (or time runs out)
+  { const t0 = performance.now(); let saidLoop = false; ui.warp = 2; ui.zoomTo = 0.8; ui.look = [...R(-12, 62)];
+    while (!stop && performance.now() - t0 < 16000) { const lp = trains.find(t => t.trail[0][1] === R(0, 63)[1]); const mid = trains.length > 1 ? [Math.max(R(-24, 0)[0], Math.min(R(0, 0)[0], (trains[0].trail[0][0] + trains[1].trail[0][0]) / 2 + 0.5)), R(0, 62)[1]] : [...R(-12, 62)]; ui.look = lp ? [Math.max(R(-24, 0)[0], Math.min(R(0, 0)[0], lp.trail[0][0] + 0.5)), lp.trail[0][1] - 1] : mid; if (lp && !saidLoop && performance.now() - t0 > 2200) { saidLoop = true; say('One train takes the loop and waits at the far semaphore; the other passes on the main line.'); } await sleep(120); }
+    ui.warp = 0; }
+  // ---- signal wires at the works station ----
+  await research('signal-wiring', 'Time-lapse: Signal wiring. Stations, chests and inserters can talk.');
+  ui.zoomTo = 0.9; ui.look = [...R(9, 61)];
+  say('A signal lamp by the works station, wired to it. The station sends T = 1 while a train stands there, so the lamp lights.');
+  const lampS = put('signal-lamp', ...R(12, 62)); await step(500);
+  const stW = P.entAt(...R(10, 62)), chestW = P.entAt(...R(9, 59)), insW = P.entAt(...R(9, 60));
+  if (lampS && stW) { wireToggle(P, stW, 0, lampS, 0, true); lampS.cond = { a: 'sig-t', op: '>', b: 0 }; K.sfx('place'); }
+  await step(800);
+  say('The unloading inserter is wired to its chest: it only works while the chest holds under 1,500 coal, so the chest never jams.');
+  if (chestW && insW) { wireToggle(P, chestW, 0, insW, 0, true); insW.cond = { a: 'coal', op: '<', b: 1500 }; K.sfx('place'); }
+  await step(800);
+  say('A comparator reads the chest: when coal drops under 200 it sends A, and a second lamp warns that the works is running short.');
+  const cmpW = put('comparator', ...R(12, 58), 0), lampL = put('signal-lamp', ...R(12, 56));
+  if (cmpW && chestW && lampL) { wireToggle(P, chestW, 0, cmpW, 0, true); wireToggle(P, cmpW, 1, lampL, 0, true); cmpW.cond = { a: 'coal', op: '<', b: 200 }; cmpW.sigOut = 'sig-a'; K.sfx('place'); }
+  ui.look = [...R(10, 60)]; await warp(8, 8);
   // ---- first contact: the Vey ----
   if (vey) {
     ui.zoomTo = 0.55; ui.look = [vey.hx + 2.5, vey.hy + 4];

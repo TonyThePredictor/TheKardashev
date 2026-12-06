@@ -100,6 +100,18 @@ const ITEMS = {
   'road':            { name: 'Paved road',         stack: 100, place: 'road' },
   'train-stop':      { name: 'Train station',      stack: 10,  place: 'train-stop' },
   'freight-train':   { name: 'Freight train',      stack: 5,   place: 'freight-train', train: true },
+  'semaphore':       { name: 'Rail semaphore',     stack: 50,  place: 'semaphore' },
+  'junction-semaphore': { name: 'Junction semaphore', stack: 50, place: 'junction-semaphore' },
+  'signal-wire':     { name: 'Signal wire',        stack: 200, wire: true },
+  'dial-box':        { name: 'Dial box',           stack: 50,  place: 'dial-box' },
+  'comparator':      { name: 'Comparator',         stack: 50,  place: 'comparator' },
+  'reckoner':        { name: 'Reckoner',           stack: 50,  place: 'reckoner' },
+  'signal-lamp':     { name: 'Signal lamp',        stack: 50,  place: 'signal-lamp' },
+  // virtual signals on the wire network (never items in a pocket)
+  'sig-a':           { name: 'Signal A', stack: 1, virtual: true },
+  'sig-b':           { name: 'Signal B', stack: 1, virtual: true },
+  'sig-c':           { name: 'Signal C', stack: 1, virtual: true },
+  'sig-t':           { name: 'Signal T (train)', stack: 1, virtual: true },
   'battery-bank':    { name: 'Battery bank',       stack: 50,  place: 'battery-bank' },
   'oil-well':        { name: 'Oil well',           stack: 20, place: 'oil-well' },
   'distiller':       { name: 'Oil distiller',      stack: 10, place: 'distiller' },
@@ -192,6 +204,14 @@ const BUILD = {
   'train-stop':      { kind: 'stop',     w: 1, h: 1 },
   'freight-train':   { kind: 'trainitem', w: 1, h: 1, rot: true },
   'cargo-wagon':     { kind: 'wagon',    w: 1, h: 1, slots: 40 },
+  // semaphores stand beside a rail and split the track into blocks: one train per block
+  'semaphore':       { kind: 'sema',     w: 1, h: 1, rot: true },
+  'junction-semaphore': { kind: 'sema',  w: 1, h: 1, rot: true, chain: true },
+  // the signal wire network: dial boxes send fixed numbers, comparators and reckoners work on them, lamps show them
+  'dial-box':        { kind: 'dial',     w: 1, h: 1 },
+  'comparator':      { kind: 'combi',    w: 1, h: 2, rot: true, mode: 'cmp' },
+  'reckoner':        { kind: 'combi',    w: 1, h: 2, rot: true, mode: 'calc' },
+  'signal-lamp':     { kind: 'lamp',     w: 1, h: 1 },
   // stores surplus power and gives it back when demand outruns supply (at night, mostly)
   'battery-bank':    { kind: 'accu',     w: 2, h: 2, store: 5e6, rate: 300e3, surface: false },
   // oil: wells on oil seeps, a distiller splits crude, reactor vats do the chemistry
@@ -274,6 +294,13 @@ const RECIPES = [
   { id: 'rail',           out: { 'rail': 4 },           in: { 'stone': 1, 'iron-plate': 1, 'steel-plate': 1 }, t: 0.5, tech: 'railways' },
   { id: 'train-stop',     out: { 'train-stop': 1 },     in: { 'circuit': 5, 'iron-plate': 6, 'steel-plate': 3 }, t: 0.5, tech: 'railways' },
   { id: 'freight-train',  out: { 'freight-train': 1 },  in: { 'engine-unit': 20, 'circuit': 10, 'steel-plate': 50, 'iron-gear': 20 }, t: 8, tech: 'railways' },
+  { id: 'semaphore',      out: { 'semaphore': 1 },      in: { 'circuit': 1, 'iron-plate': 5 }, t: 0.5, tech: 'rail-semaphores' },
+  { id: 'junction-semaphore', out: { 'junction-semaphore': 1 }, in: { 'circuit': 1, 'iron-plate': 5 }, t: 0.5, tech: 'rail-semaphores' },
+  { id: 'signal-wire',    out: { 'signal-wire': 4 },    in: { 'circuit': 1, 'copper-cable': 2 }, t: 0.5, tech: 'signal-wiring' },
+  { id: 'dial-box',       out: { 'dial-box': 1 },       in: { 'circuit': 5, 'copper-cable': 5 }, t: 0.5, tech: 'signal-wiring' },
+  { id: 'comparator',     out: { 'comparator': 1 },     in: { 'circuit': 5, 'copper-cable': 5 }, t: 0.5, tech: 'signal-wiring' },
+  { id: 'reckoner',       out: { 'reckoner': 1 },       in: { 'circuit': 5, 'copper-cable': 5 }, t: 0.5, tech: 'signal-wiring' },
+  { id: 'signal-lamp',    out: { 'signal-lamp': 1 },    in: { 'circuit': 1, 'copper-cable': 3, 'iron-plate': 1 }, t: 0.5, tech: 'signal-wiring' },
   { id: 'battery-bank',   out: { 'battery-bank': 1 },   in: { 'battery': 5, 'iron-plate': 2 }, t: 10, tech: 'battery-banks' },
   { id: 'fabricator',     out: { 'fabricator': 1 },     in: { 'assembler-2': 1, 'processor': 4, 'speed-chip': 2 }, t: 5, tech: 'automation-3' },
   { id: 'electric-furnace', out: { 'electric-furnace': 1 }, in: { 'steel-plate': 10, 'relay-board': 5, 'stone-brick': 10 }, t: 5, tech: 'electric-smelting' },
@@ -407,6 +434,8 @@ const TECHS = [
   { id: 'sulfur-processing',  name: 'Sulfur processing',  cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['oil-processing'], text: 'Sulfur, acid, batteries and lubricant.' },
   { id: 'advanced-electronics', name: 'Advanced electronics', cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['oil-processing'], text: 'Relay boards: circuits on plastic.' },
   { id: 'railways',           name: 'Railways',           cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['engines'], text: 'Rails, stations and freight trains: ore from far-off fields.' },
+  { id: 'rail-semaphores',    name: 'Rail semaphores',    cost: { 'red-science': 1, 'green-science': 1 }, units: 50, t: 10, needs: ['railways'], text: 'Semaphores cut the track into blocks so many trains can share it. Junction semaphores hold a train until the way through is clear.' },
+  { id: 'signal-wiring',      name: 'Signal wiring',      cost: { 'red-science': 1, 'green-science': 1 }, units: 50, t: 10, needs: ['industrial-revolution'], text: 'Signal wires carry chest, belt and station counts. Inserters, belts, stations and lamps can switch on conditions; dial boxes, comparators and reckoners do the logic.' },
   { id: 'industrial-science', name: 'Chemistry packs',    cost: { 'red-science': 1, 'green-science': 1 }, units: 75, t: 10, needs: ['engines', 'sulfur-processing', 'advanced-electronics'], text: 'Chemistry packs: relay boards, engines and sulfur.' },
   { id: 'computing',          name: 'Computing',          cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, units: 100, t: 10,
     needs: ['industrial-science', 'advanced-smelting', 'railways'], age: 'computer', text: 'Ends the Industrial Age. Opens the Computer Age.' },
@@ -552,7 +581,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -641,7 +670,16 @@ const DESC = {
   'planet-breaker': 'Place on a colonized planet other than Ember. With 40 MW for 10 minutes it takes the world apart for the Dyson sphere. Everything on that planet is lost.',
   'road': 'Paved stone. You walk half again as fast on it, and roads tie distant sites together.',
   'rail': 'Lay track by dragging. Rails join the rails beside them; trains take the shortest way and turn back at dead ends.',
-  'train-stop': 'Place beside a rail. Trains visit every station in turn, wait while inserters load or unload them, then move on.',
+  'train-stop': 'Place beside a rail. Trains visit every station in turn, wait while inserters load or unload them, then move on. With a signal wire it sends the waiting train\'s cargo, and a wire condition can close it or hold trains until the condition holds.',
+  'semaphore': 'Stands beside a rail (it guards the rail it faces) and cuts the track into blocks. A train only goes past it when the block beyond holds no other train. Put a pair round a passing loop so two trains can share one line.',
+  'junction-semaphore': 'Like a rail semaphore, but it also looks past the next block: a train waits here until its whole way through, up to and past the next plain semaphore, is clear. Use it in front of junctions and crossings so trains never stop across them.',
+  'signal-wire': 'Hold it and click two things to join them with a wire (up to 12 tiles); click the pair again to cut it. Chests, belts and stations send what they hold; inserters, belts, stations and lamps can switch on a condition. Poles pass signals along.',
+  'dial-box': 'Sends fixed numbers onto its wires: up to three signals of your choice. Switch it off and it sends nothing.',
+  'comparator': 'Two ends: wires on the back end are read, wires on the front end get the result. If the condition holds, it sends a signal (1, or the count it read).',
+  'reckoner': 'Two ends: reads the back end, does sums (add, take away, times, divide, remainder) and sends the answer out of the front end.',
+  'signal-lamp': 'Lights up when its condition holds. Join it to a network with a signal wire.',
+  'sig-a': 'A free signal for your own logic.', 'sig-b': 'A free signal for your own logic.', 'sig-c': 'A free signal for your own logic.',
+  'sig-t': 'A station sends 1 on T while a train stands at it.',
   'freight-train': 'Two cargo wagons with a locomotive at each end, so it runs both ways. Place it on a run of at least 4 rails. Fuel it with coal or solid fuel from any station panel.',
   'battery-bank': 'Stores 5 MJ. Charges from spare power and gives up to 300 kW back when the network runs short, such as solar at night.',
   'processor': 'Silicon, relay boards and cable. The brains of the Computer Age and of rockets.',

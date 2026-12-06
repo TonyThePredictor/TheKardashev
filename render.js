@@ -180,6 +180,15 @@ function drawItem(g, item, x, y, s) {
     g.fillStyle = '#222'; rr(g, -6, -16, 12, 10, 2); g.fill();
   } else if (item === 'wood') {
     for (const o of [6, -8]) { g.fillStyle = '#6e4423'; rr(g, -24, o - 7, 46, 14, 7); g.fill(); g.fillStyle = '#c8955b'; g.beginPath(); g.ellipse(20, o, 6, 7, 0, 0, 7); g.fill(); g.strokeStyle = '#8a5a2d'; g.lineWidth = 1.5; g.beginPath(); g.arc(20, o, 3, 0, 7); g.stroke(); }
+  } else if (ITEMS[item] && ITEMS[item].virtual) { // a letter signal: a brass token
+    g.fillStyle = '#2a2018'; g.beginPath(); g.arc(0, 2, 26, 0, 7); g.fill();
+    g.fillStyle = lg(g, 0, -24, 0, 24, '#e6c56a', '#8a6420'); g.beginPath(); g.arc(0, 0, 24, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(60,40,15,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, 19, 0, 7); g.stroke();
+    g.fillStyle = '#2a1d0e'; g.font = 'bold 30px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(item.slice(4).toUpperCase(), 0, 2);
+  } else if (item === 'signal-wire') { // a coil of green-sheathed wire
+    g.strokeStyle = '#1d3a2a'; g.lineWidth = 9; for (const r of [20, 13]) { g.beginPath(); g.ellipse(0, 4, r + 2, r * 0.75, 0, 0, 7); g.stroke(); }
+    g.strokeStyle = '#5fbf86'; g.lineWidth = 5; for (const r of [20, 13]) { g.beginPath(); g.ellipse(0, 2, r + 2, r * 0.75, 0, 0, 7); g.stroke(); }
+    g.strokeStyle = '#d98a3a'; g.lineWidth = 3; g.beginPath(); g.moveTo(18, -6); g.lineTo(26, -20); g.stroke();
   } else if (ITEMS[item] && ITEMS[item].chip) {
     const col = { 'speed-chip': '#3f7fc4', 'efficiency-chip': '#2f9e4f', 'yield-chip': '#c2473a' }[item];
     g.fillStyle = '#c9a54a'; for (let i = -16; i <= 16; i += 8) { g.fillRect(i - 1.5, -26, 3, 52); }
@@ -223,7 +232,7 @@ function drawItem(g, item, x, y, s) {
     g.fillStyle = lg(g, 0, 0, 0, 26, liq[1], liq[0]); g.beginPath(); g.moveTo(-13, 4); g.lineTo(13, 4); g.lineTo(21, 20); g.quadraticCurveTo(23, 25, 16, 25); g.lineTo(-16, 25); g.quadraticCurveTo(-23, 25, -21, 20); g.closePath(); g.fill();
     g.stroke(); g.fillStyle = '#8a6a3a'; g.fillRect(-9, -30, 18, 7);
   } else if (BUILD[item]) {
-    const b = BUILD[item], dir = b.rot ? (b.kind === 'engine' ? 1 : (b.kind === 'inserter' || b.kind === 'pump' ? 0 : 1)) : 0;
+    const b = BUILD[item], dir = b.rot ? (b.kind === 'engine' ? 1 : (b.kind === 'inserter' || b.kind === 'pump' || b.kind === 'combi' || b.kind === 'sema' ? 0 : 1)) : 0;
     const w = (dir & 1) ? b.h : b.w, h = (dir & 1) ? b.w : b.h, S = Math.min(56 / w, 56 / h);
     const e = { type: item, k: b.kind, w, h, dir, x: 0, y: 0, anim: 0.3, items: [], hand: null, phase: 0, t: 0, inFrom: -1, load: 0, icon: true };
     drawEntity(g, e, -w * S / 2, -h * S / 2, S, 0);
@@ -241,6 +250,7 @@ function beltPath(e, px, py, S) {
 }
 function bez(p, t) { const a = 1 - t; return [a * a * p[0] + 2 * a * t * p[2] + t * t * p[4], a * a * p[1] + 2 * a * t * p[3] + t * t * p[5]]; }
 function drawBelt(c, e, px, py, S, time) {
+  if (e.halt) time = (e.haltT ??= time); else e.haltT = undefined; // a belt switched off by its wire stands still
   const p = beltPath(e, px, py, S);
   c.lineCap = 'butt';
   c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]);
@@ -411,6 +421,83 @@ function machineLamp(c, e, px, py, S, time) {
 }
 function glow0(c, x, y, r, a) { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,190,80,${a})`); g.addColorStop(0.5, `rgba(255,110,30,${a * 0.5})`); g.addColorStop(1, 'rgba(255,80,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
+// a rail semaphore: a post with an arm and a lamp facing the rail it guards (arm up and green: clear; level and red: held)
+function semaLook(P) { // block states, worked out once a frame
+  if (P._semaT === G.time && P._semaL) return P._semaL;
+  const m = new Map(); for (const e of P.ents.values()) if (e.k === 'sema') m.set(e.id, semaState(P, e));
+  P._semaT = G.time; return (P._semaL = m);
+}
+function drawSema(c, e, px, py, S, time) {
+  const cx = px + S / 2, cy = py + S / 2, chain = BUILD[e.type].chain;
+  const st = e.icon ? 'clear' : (semaLook(G.layers[-e.z]).get(e.id) || 'norail'), clear = st === 'clear';
+  const [dx, dy] = DIRS[e.dir || 0];
+  c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(cx + S * 0.12, cy + S * 0.2, S * 0.26, S * 0.14, 0, 0, 7); c.fill();
+  c.fillStyle = '#6d665c'; rr(c, cx - S * 0.2, cy + S * 0.08, S * 0.4, S * 0.22, S * 0.05); c.fill(); // concrete foot
+  c.fillStyle = lg(c, cx - S * 0.06, 0, cx + S * 0.06, 0, '#4a443e', '#25211d'); c.fillRect(cx - S * 0.05, cy - S * 0.36, S * 0.1, S * 0.5); // post
+  // the head, turned toward the guarded rail
+  c.save(); c.translate(cx, cy - S * 0.22); c.rotate(Math.atan2(dy, dx));
+  c.fillStyle = chain ? lg(c, 0, -S * 0.16, 0, S * 0.16, '#5c7a96', '#2c3c4c') : lg(c, 0, -S * 0.16, 0, S * 0.16, '#c9973f', '#6a4a1c');
+  rr(c, -S * 0.1, -S * 0.15, S * 0.24, S * 0.3, S * 0.06); c.fill();
+  const lamps = chain ? [-0.07, 0.07] : [0], col = clear ? '125,255,150' : st === 'norail' ? '150,150,150' : '255,80,60';
+  for (const o of lamps) { c.fillStyle = '#141110'; c.beginPath(); c.arc(S * 0.06, S * o, S * 0.065, 0, 7); c.fill(); c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(S * 0.06, S * o, S * 0.045, 0, 7); c.fill(); }
+  c.restore();
+  // the arm: a striped blade, raised when clear
+  const ang = clear ? -0.8 : 0, side = dx !== 0 ? -1 : 1;
+  c.save(); c.translate(cx, cy - S * 0.34); c.rotate(ang * side);
+  c.fillStyle = '#e9dcc2'; c.fillRect(side > 0 ? 0 : -S * 0.36, -S * 0.04, S * 0.36, S * 0.08);
+  c.fillStyle = '#b8382c'; for (const f of [0.08, 0.22]) c.fillRect((side > 0 ? 1 : -1) * S * f - (side > 0 ? 0 : S * 0.06), -S * 0.04, S * 0.06, S * 0.08);
+  c.restore();
+  if (!e.icon && st !== 'norail') glow(c, cx + dx * S * 0.06, cy - S * 0.22 + dy * S * 0.06, S * 0.4, 0.35 + (1 - sunlight()) * 0.4, col);
+}
+// comparators and reckoners: a two-tile cabinet; the back end reads (dull terminal), the front end sends (brass terminal, lit while sending)
+function drawCombi(c, e, px, py, S, time) {
+  const w = e.w * S, h = e.h * S, calc = BUILD[e.type].mode === 'calc';
+  shadow(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S);
+  c.fillStyle = calc ? lg(c, 0, py, 0, py + h, '#6f8a74', '#33473a') : lg(c, 0, py, 0, py + h, '#7a6f8e', '#3a3348'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.1); c.fill();
+  c.strokeStyle = 'rgba(0,0,0,.4)'; c.lineWidth = Math.max(1, S * 0.03); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.1); c.stroke();
+  const { back, front } = e.icon ? { back: { x: 0, y: e.h - 1 }, front: { x: 0, y: 0 } } : combiEnds(e);
+  const bx = px + (back.x - e.x + 0.5) * S, by = py + (back.y - e.y + 0.5) * S, fx = px + (front.x - e.x + 0.5) * S, fy = py + (front.y - e.y + 0.5) * S;
+  const sending = !e.icon && e.cout && Object.keys(e.cout).length;
+  c.fillStyle = '#2b2724'; c.beginPath(); c.arc(bx, by, S * 0.16, 0, 7); c.fill(); c.fillStyle = '#8b8f92'; c.beginPath(); c.arc(bx, by, S * 0.09, 0, 7); c.fill();
+  c.fillStyle = '#2b2724'; c.beginPath(); c.arc(fx, fy, S * 0.16, 0, 7); c.fill(); c.fillStyle = sending ? '#ffe08a' : '#c9973f'; c.beginPath(); c.arc(fx, fy, S * 0.09, 0, 7); c.fill();
+  if (sending) glow(c, fx, fy, S * 0.45, 0.5, '255,214,120');
+  // the face: its symbol between the two ends
+  c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.34)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(calc ? '±' : '≷', (bx + fx) / 2, (by + fy) / 2);
+}
+// signal wires: a gentle sag between the ends
+function drawCircuitWires(ctx, P, ox, oy, S, time, ui) {
+  const ws = wiresOn(P);
+  if (ws.length && S > 8) {
+    ctx.lineCap = 'round';
+    for (const pass of [0, 1]) {
+      ctx.strokeStyle = pass ? 'rgba(110,210,150,.9)' : 'rgba(10,30,20,.55)'; ctx.lineWidth = Math.max(1, S * (pass ? 0.045 : 0.09));
+      ctx.beginPath();
+      for (const wv of ws) {
+        const a = P.ents.get(wv.a), b = P.ents.get(wv.b); if (!a || !b) continue;
+        const p = wirePoint(a, wv.ap), q = wirePoint(b, wv.bp), x1 = ox + p.x * S, y1 = oy + (p.y - 0.25) * S, x2 = ox + q.x * S, y2 = oy + (q.y - 0.25) * S;
+        if (Math.max(x1, x2) < -S || Math.min(x1, x2) > CW + S || Math.max(y1, y2) < -S || Math.min(y1, y2) > CH + S) continue;
+        const sag = Math.min(S * 0.9, Math.hypot(x2 - x1, y2 - y1) * 0.12);
+        ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + sag, x2, y2);
+      }
+      ctx.stroke();
+    }
+    for (const wv of ws) for (const [id, port] of [[wv.a, wv.ap], [wv.b, wv.bp]]) { const e = P.ents.get(id); if (!e) continue; const p = wirePoint(e, port); ctx.fillStyle = '#d98a3a'; ctx.beginPath(); ctx.arc(ox + p.x * S, oy + (p.y - 0.25) * S, Math.max(1.5, S * 0.06), 0, 7); ctx.fill(); }
+  }
+  // the wire tool: outline what can take a wire, and run a loose wire to the pointer
+  if (ui.cursor && ITEMS[ui.cursor] && ITEMS[ui.cursor].wire) {
+    ctx.strokeStyle = 'rgba(110,210,150,.55)'; ctx.lineWidth = Math.max(1, S * 0.04); ctx.setLineDash([S * 0.12, S * 0.1]);
+    for (const e of P.ents.values()) if (WIREABLE.has(e.k) && e.k !== 'belt' && Math.abs(e.x - cam.x) < CW / S && Math.abs(e.y - cam.y) < CH / S) ctx.strokeRect(ox + e.x * S + 2, oy + e.y * S + 2, e.w * S - 4, e.h * S - 4);
+    ctx.setLineDash([]);
+    const a = ui.wireA && P.ents.get(ui.wireA.id);
+    if (a && ui.hover) {
+      const p = wirePoint(a, ui.wireA.port), x1 = ox + p.x * S, y1 = oy + (p.y - 0.25) * S, x2 = ox + (ui.hover.x + 0.5) * S, y2 = oy + (ui.hover.y + 0.25) * S;
+      const far = Math.hypot(ui.hover.x + 0.5 - p.x, ui.hover.y + 0.5 - p.y) > WIRE_REACH;
+      ctx.strokeStyle = far ? 'rgba(255,110,90,.9)' : 'rgba(150,240,180,.95)'; ctx.lineWidth = Math.max(1.5, S * 0.06);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + S * 0.4, x2, y2); ctx.stroke();
+    }
+  }
+}
 function drawEntity(c, e, px, py, S, time) {
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, t = e.anim || 0;
   switch (e.k) {
@@ -658,6 +745,30 @@ function drawEntity(c, e, px, py, S, time) {
       c.fillStyle = '#3b3631'; c.fillRect(cx - S * 0.08, py + S * 0.2, S * 0.16, S * 0.75);
       c.fillStyle = '#c2473a'; rr(c, cx - S * 0.34, py + S * 0.06, S * 0.68, S * 0.36, S * 0.06); c.fill();
       c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.26)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e.icon ? 'S' : String(stopNum(e)), cx, py + S * 0.25);
+      break;
+    }
+    case 'sema': drawSema(c, e, px, py, S, time); break;
+    case 'dial': {
+      shadow(c, px + S * 0.12, py + S * 0.12, w - S * 0.24, h - S * 0.24, S);
+      c.fillStyle = lg(c, 0, py, 0, py + h, '#7c6a52', '#3e3326'); rr(c, px + S * 0.12, py + S * 0.12, w - S * 0.24, h - S * 0.24, S * 0.08); c.fill();
+      c.fillStyle = '#1c1712'; rr(c, px + S * 0.2, py + S * 0.22, w - S * 0.4, h - S * 0.46, S * 0.05); c.fill();
+      for (let i = 0; i < 3; i++) { const dx = px + S * (0.32 + i * 0.18), dy = py + S * 0.42, ang = -2.4 + ((e.dial && e.dial[i] && e.dial[i].n) ? Math.min(1, Math.abs(e.dial[i].n) / 100) * 1.6 + 0.4 : 0.2);
+        c.strokeStyle = '#c9973f'; c.lineWidth = Math.max(1, S * 0.03); c.beginPath(); c.arc(dx, dy, S * 0.07, 0, 7); c.stroke();
+        c.strokeStyle = '#f3e6c8'; c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + Math.cos(ang) * S * 0.06, dy + Math.sin(ang) * S * 0.06); c.stroke(); }
+      const on = e.icon || e.dialOn !== false; c.fillStyle = on ? '#7dff96' : '#3a2a22'; c.beginPath(); c.arc(px + w / 2, py + h - S * 0.24, S * 0.05, 0, 7); c.fill();
+      if (on && !e.icon) glow(c, px + w / 2, py + h - S * 0.24, S * 0.25, 0.4, '125,255,150');
+      break;
+    }
+    case 'combi': drawCombi(c, e, px, py, S, time); break;
+    case 'lamp': {
+      const lit = !e.icon && e.lit;
+      c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(cx + S * 0.1, cy + S * 0.22, S * 0.3, S * 0.16, 0, 0, 7); c.fill();
+      c.fillStyle = '#3a3532'; rr(c, cx - S * 0.2, cy + S * 0.05, S * 0.4, S * 0.3, S * 0.06); c.fill();
+      c.fillStyle = '#5a524a'; c.fillRect(cx - S * 0.05, cy - S * 0.1, S * 0.1, S * 0.2);
+      c.fillStyle = lit ? lg(c, 0, cy - S * 0.42, 0, cy, '#fff6d0', '#f0b44a') : lg(c, 0, cy - S * 0.42, 0, cy, '#8d958f', '#4b524d'); c.beginPath(); c.arc(cx, cy - S * 0.18, S * 0.22, 0, 7); c.fill();
+      c.strokeStyle = '#2a2420'; c.lineWidth = Math.max(1, S * 0.035); c.beginPath(); c.arc(cx, cy - S * 0.18, S * 0.22, 0, 7); c.stroke();
+      c.fillStyle = 'rgba(255,255,255,.45)'; c.beginPath(); c.ellipse(cx - S * 0.07, cy - S * 0.26, S * 0.06, S * 0.04, -0.5, 0, 7); c.fill();
+      if (lit) glow(c, cx, cy - S * 0.18, S * (1.2 + (1 - sunlight()) * 1.6), 0.55 + (1 - sunlight()) * 0.3, '255,214,130');
       break;
     }
     case 'trainitem': drawLoco(c, cx, cy, S, -Math.PI / 2 + e.dir * Math.PI / 2, true); break;
@@ -1002,6 +1113,7 @@ function draw(time, ui) {
     const hh = hash2(x, y, 7); if (hh < 0.3) { ctx.fillStyle = `rgba(200,230,255,${0.12 * lv * (Math.sin(time * 2 + hh * 30) * 0.5 + 0.5)})`; ctx.fillRect(ox + (x + hh * 2) * S, oy + (y + 0.4) * S, S * 0.4, S * 0.05); }
   }
   for (const e of vis) if (e.k === 'inserter') drawInserterArm(ctx, e, ox + e.x * S, oy + e.y * S, S);
+  drawCircuitWires(ctx, P, ox, oy, S, time, ui);
   // trees and rocks over everything flat
   for (let y = y0; y <= y1 + 1 && y < P.H; y++) for (let x = x0; x <= x1; x++) {
     const f = P.feat[y * P.W + x]; if (!f) continue;

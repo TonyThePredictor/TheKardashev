@@ -27,7 +27,8 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 | `data.js` | Ages, planets, items, buildings, recipes, research, milestones. New ages add rows here. |
 | `world.js` | `Planet` (one layer: the surface or an underground level), digging, stairs/lift pairs, belt links, and power networks across layers. |
 | `fluids.js` | Pipe, pipe-tunnel and tank networks (one fluid per network) and how machines take and give fluid. |
-| `trains.js` | Rails, stations, freight trains, routes and wagon loading. |
+| `trains.js` | Rails, stations, freight trains, routes and wagon loading; rail semaphores and junction semaphores (blocks, claims, routing round held blocks). |
+| `circuits.js` | The signal wire network: wires and networks, what chests, belts, stations, dial boxes, comparators and reckoners send, and conditions on inserters, belts, stations and lamps. |
 | `logistics.js` | Booster towers (chip effects in range), drone docks with provider and requester chests, and blueprints: capture, stamp, and builder drones that build the planned buildings. |
 | `program.js` | The space programme: parts per rocket, launch milestones, satellites and orbit packs, cargo routes, the Dyson swarm, mining ships and planet breakers. |
 | `weather.js` | Climate damage per planet, storms, force fields, lightning rods, scrubbers, and fission and fusion reactors. Shortcut switches per planet and the clean paths: water wheels, tree nurseries, land reclaimers, barren ground and sinkholes, grounded launches, the climate panel. |
@@ -47,7 +48,8 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 - Belts have two lanes; inserters and drills drop on the far lane.
 - Pockets hold 60 stacks.
 - Saves live in the browser's localStorage.
-- Trains have no signals: each freight train is double-headed and reverses at dead ends, so one train per line works best.
+- Trains are double-headed and reverse at dead ends. Rail semaphores sit beside the track and work both ways (no one-way signals): a gate tile splits blocks, and a train claims the block past a gate before rolling onto it. Junction semaphores also need the next gate on the train's way. Routes avoid blocks other trains hold; two trains that hold each other up turn round after 6 to 9 seconds.
+- Signal wires: one wire colour, 12 tiles a wire, poles relay. Comparator and reckoner results arrive a tick later. Wire logic needs no power. A lamp with no condition lights while anything on its wire is above zero.
 - Rockets need 100 parts (down to 10 with reusable-stage techs). Launch milestones 1, 4, 16, 64, 256 and 1024 gate techs. Colonization needs 4 launches. The engineer rides along with the colony pod, which lands as a colony hub. Once a colony exists, a free shuttle flies between colonies. Every colonized planet keeps running.
 - Trade: a silo's cargo route launches its store to landing pads on another planet. Gorr has tungsten, Nix has ice.
 - Climate damage per planet drives storms that destroy buildings on the surface (no peaceful mode, per Nuno); force fields cost 4 MW idle and 16 MW in a storm. Fission reactors melt down without cooling water.

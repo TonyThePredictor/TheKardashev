@@ -179,11 +179,12 @@ class Planet {
   remove(e) {
     for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) this.grid[this.idx(e.x + i, e.y + j)] = 0;
     this.ents.delete(e.id); this.dirty = true; World.dirty = true;
+    if (typeof wiresDropEnt === 'function') wiresDropEnt(e);
   }
 
   // Rebuild derived links: belt chains, power networks, boiler/engine groups.
   rebuild() {
-    this.dirty = false;
+    this.dirty = false; this.railBlocks = null; this.cnet = null;
     if (this.z < 0) this.rebuildCaves();
     const belts = [], ents = [...this.ents.values()];
     for (const e of ents) if (e.k === 'belt') { belts.push(e); for (const it of e.items) if (it.lane === undefined) it.lane = 1; }

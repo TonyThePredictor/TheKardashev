@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), shipments: () => [], liftoffs: () => [] };
+const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), shipments: () => [], liftoffs: () => [], cwires: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -167,7 +167,7 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
   const sun = sunlight() * solarFactor(w) * starSun(w.id);
@@ -225,6 +225,7 @@ function tickLayer(P, sat, want) {
 
   // belts, downstream first
   for (const b of P.beltOrder) {
+    if (b.halt) continue; // switched off by its wire condition
     const sp = BUILD[b.type].speed * TICK, its = b.items, len = beltLen(b), lead = [null, null];
     for (let i = 0; i < its.length; i++) {
       const it = its[i], L = it.lane;
@@ -516,6 +517,7 @@ function updateInserter(P, e, b, sat, want) {
   const active = e.phase !== 0 || e.hand;
   if (b.elec) { want(e, active ? b.power : b.power * 0.05); f = sat(e); if (!f) { e.status = 'nopower'; return; } }
   if (e.phase === 0) {
+    if (e.on === false) { e.status = 'off'; return; } // its wire condition says no
     e.status = 'waiting';
     if (!src || !dst) return;
     if (b.burner && e.energy <= 0 && !e.fuel) {
@@ -694,6 +696,7 @@ function pickUp(e, partner) {
   if (e.hold) give(e.hold, 1);
   if (e.payload) give(e.payload, 1);
   if (e.k === 'assembler' && e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) give(k, RECIPE[e.recipe].in[k]);
+  give('signal-wire', wireCount(e));
   P.remove(e);
   if (e.pair && !partner) { e.pair.pair = null; pickUp(e.pair, true); }
   // anyone standing on the other end of removed stairs is left where they are
@@ -797,7 +800,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];
@@ -825,7 +828,7 @@ function saveGame() {
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
-    for (const w of G.worlds) for (const P of w.layers) for (const e of P.ents.values()) { const o = { w: w.id }; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
+    for (const w of G.worlds) for (const P of w.layers) for (const e of P.ents.values()) { const o = { w: w.id, oid: e.id }; for (const k of SAVE_KEYS) if (e[k] !== undefined) o[k] = e[k]; ents.push(o); }
     const goalId = GOALS[G.goal] ? GOALS[G.goal].id : 'done';
     // a save made mid-flight lands you at the destination
     const flight = G.flight && !G.flight.arrived ? { ...G.flight, t: FLIGHT.arrive - TICK } : G.flight;
@@ -846,7 +849,10 @@ function loadGame() {
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
   for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
-  for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; }
+  const idMap = new Map();
+  for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
+  // signal wires name buildings by id, and ids are handed out afresh on load
+  G.cwires = (G.cwires || []).filter(c => idMap.has(c.a) && idMap.has(c.b)).map(c => ({ ...c, a: idMap.get(c.a), b: idMap.get(c.b) }));
   for (const w of G.worlds) linkPairs(w.layers);
   G.layers = curWorld().layers;
   rebuildAll();

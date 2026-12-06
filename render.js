@@ -16,7 +16,7 @@ function resize() {
   cv.width = CW * DPR; cv.height = CH * DPR;
 }
 
-const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'], 6: ['#0d0b09', '#2a2320', '#6a5a80'], 7: ['#3a3f4a', '#6f7a8c', '#c9d2e0'], 8: ['#8fb8d0', '#d8eef8', '#ffffff'] };
+const ORE_COL = { 1: ['#55687c', '#9fb2c6', '#c9d6e3'], 2: ['#9a4f2b', '#d98650', '#f2b98c'], 3: ['#161616', '#3c3b39', '#6b6965'], 4: ['#8d7b5e', '#c2ae8b', '#e0d1b3'], 5: ['#7d6a8e', '#d6c4ea', '#fbf4ff'], 6: ['#0d0b09', '#2a2320', '#6a5a80'], 7: ['#3a3f4a', '#6f7a8c', '#c9d2e0'], 8: ['#8fb8d0', '#d8eef8', '#ffffff'], 9: ['#24401a', '#6fc23a', '#d4ff8a'], 10: ['#6a6072', '#cdbfd8', '#fbf4ff'] };
 const TILE_BASE = [[78, 104, 52], [112, 108, 62], [194, 172, 120], [46, 102, 130], [30, 72, 104], [24, 19, 15], [96, 84, 72], [52, 43, 35]];
 function tileColor(P, i) {
   const t = P.tile[i], pl = PLANET[P.id], b = t <= T_SAND && pl && pl.ground ? pl.ground[t] : TILE_BASE[t], s = P.shade[i] * (t === T_WATER || t === T_DEEP ? 8 : t >= T_ROCK ? 22 : 16);
@@ -386,6 +386,47 @@ function drawEntity(c, e, px, py, S, time) {
       break;
     }
     case 'rail': drawRail(c, e, px, py, S); break;
+    case 'rod': {
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.ellipse(cx + S * 0.08, py + S * 0.85, S * 0.28, S * 0.1, 0, 0, 7); c.fill();
+      c.fillStyle = '#5b5f66'; c.fillRect(cx - S * 0.2, py + S * 0.72, S * 0.4, S * 0.14);
+      c.fillStyle = lg(c, cx - S * 0.05, 0, cx + S * 0.05, 0, '#d9a640', '#8a6420'); c.fillRect(cx - S * 0.05, py - S * 0.5, S * 0.1, S * 1.25);
+      c.fillStyle = '#f3d27a'; c.beginPath(); c.moveTo(cx, py - S * 0.75); c.lineTo(cx + S * 0.1, py - S * 0.45); c.lineTo(cx - S * 0.1, py - S * 0.45); c.closePath(); c.fill();
+      break;
+    }
+    case 'field': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#4b5a6e', '#232b36'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.3); c.fill();
+      c.strokeStyle = '#8fa3bb'; c.lineWidth = S * 0.06; for (const r of [0.95, 0.7]) { c.beginPath(); c.arc(cx, cy, S * r, 0, 7); c.stroke(); }
+      const on = e.icon || e.on, pulse = on ? 0.6 + 0.4 * Math.sin(time * 4) : 0.15;
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, S * 0.6); g.addColorStop(0, `rgba(200,240,255,${pulse})`); g.addColorStop(1, `rgba(60,150,255,${pulse * 0.3})`);
+      c.fillStyle = g; c.beginPath(); c.arc(cx, cy, S * 0.55, 0, 7); c.fill();
+      break;
+    }
+    case 'scrubber': {
+      shadow(c, px, py, w, h, S);
+      c.fillStyle = lg(c, px, py, px, py + h, '#7f9a86', '#3d5546'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
+      for (const [fx, fy] of [[0.9, 0.9], [2.1, 0.9], [0.9, 2.1], [2.1, 2.1]]) {
+        const x = px + fx * S, y = py + fy * S; c.fillStyle = '#26342b'; c.beginPath(); c.arc(x, y, S * 0.42, 0, 7); c.fill();
+        c.save(); c.translate(x, y); c.rotate(e.working ? time * 8 : 0); c.fillStyle = '#b8cfc0'; for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.fillRect(-S * 0.05, 0, S * 0.1, S * 0.36); } c.restore();
+      }
+      break;
+    }
+    case 'reactor': {
+      shadow(c, px, py, w, h, S);
+      const fus = e.type === 'fusion-reactor';
+      c.fillStyle = lg(c, px, py, px, py + h, fus ? '#6c6a86' : '#a9a59b', fus ? '#2d2b40' : '#5e5a52'); rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.35); c.fill();
+      const hot = Math.min(1, (e.heat || 0) / 100), run = e.icon ? 0.8 : (e.load || 0);
+      if (fus) {
+        c.strokeStyle = `rgba(190,120,255,${0.4 + 0.5 * run})`; c.lineWidth = S * 0.35; c.beginPath(); c.ellipse(cx, cy, w * 0.32, h * 0.22, 0, 0, 7); c.stroke();
+        c.save(); c.globalCompositeOperation = 'lighter'; c.fillStyle = `rgba(220,170,255,${0.2 + 0.5 * run * (0.7 + 0.3 * Math.sin(time * 9))})`; c.beginPath(); c.arc(cx, cy, S * 0.45, 0, 7); c.fill(); c.restore();
+      } else {
+        c.fillStyle = '#3d3a35'; c.beginPath(); c.arc(cx, cy, w * 0.3, 0, 7); c.fill();
+        c.fillStyle = `rgb(${60 + 190 * hot},${190 - 120 * hot},${255 - 200 * hot})`; c.globalAlpha = 0.3 + 0.6 * run; c.beginPath(); c.arc(cx, cy, w * 0.2, 0, 7); c.fill(); c.globalAlpha = 1;
+        c.fillStyle = '#6f6b62'; for (const [qx, qy] of [[0.2, 0.2], [0.8, 0.2], [0.2, 0.8], [0.8, 0.8]]) { c.beginPath(); c.arc(px + w * qx, py + h * qy, S * 0.3, 0, 7); c.fill(); }
+        if (hot > 0.2 && (time * 4 | 0) % 2) { c.strokeStyle = '#ff4a2a'; c.lineWidth = S * 0.12; rr(c, px + S * 0.1, py + S * 0.1, w - S * 0.2, h - S * 0.2, S * 0.35); c.stroke(); }
+      }
+      break;
+    }
     case 'road': {
       c.fillStyle = '#7b7469'; c.fillRect(px, py, S, S);
       c.fillStyle = 'rgba(0,0,0,.16)'; for (let k = 0; k < 4; k++) { const a = ((((e.x | 0) * 7 + (e.y | 0) * 13 + k * 5) % 9) + 9) % 9 / 9; c.fillRect(px + S * (0.08 + (k % 2) * 0.5), py + S * (0.08 + (k >> 1) * 0.5), S * (0.3 + a * 0.1), S * 0.34); }
@@ -741,6 +782,7 @@ function draw(time, ui) {
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke();
     }
   }
+  drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
   else { const nt = (1 - sunlight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); }
   // status alerts

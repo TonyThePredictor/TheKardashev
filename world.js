@@ -5,9 +5,9 @@
 'use strict';
 
 const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // N E S W
-const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz', 6: 'crude-oil', 7: 'tungsten-ore', 8: 'ice' };
+const ORE = { 1: 'iron-ore', 2: 'copper-ore', 3: 'coal', 4: 'stone', 5: 'quartz', 6: 'crude-oil', 7: 'tungsten-ore', 8: 'ice', 9: 'uranium-ore', 10: 'lithium-ore' };
 const OIL = 6; // oil seeps: only an oil well can use them
-const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz': 5 };
+const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz': 5, 'tungsten-ore': 7, 'ice': 8, 'uranium-ore': 9, 'lithium-ore': 10 };
 const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
 const SOLID = [0, 0, 0, 1, 1, 1, 1, 0]; // tiles nothing can stand or be built on
 const DEPTHS = 3;                       // underground layers below the surface
@@ -66,6 +66,11 @@ class Planet {
         const bias = o === 3 ? 0.06 : o === 4 ? -0.08 : o === 5 ? (d - 1) * 0.04 : d >= 2 && o === 2 ? 0.05 : 0;
         const v = fbm(x / 14 + o * 31, y / 9 - o * 17, s + o * 13, 3) + bias;
         if (v > 0.34 && v > bv) { bv = v; best = o; }
+      }
+      // uranium seams from depth 1 on Ember, lithium only at the deepest layer; they fill rock no other ore claimed
+      if (!best && this.id === 'home') {
+        if (fbm(x / 12 + 400, y / 12 - 90, s + 97, 3) > 0.66 - (d - 1) * 0.03) { best = 9; bv = 0.5; }
+        else if (d >= 3 && fbm(x / 10 - 300, y / 10 + 70, s + 131, 3) > 0.7) { best = 10; bv = 0.5; }
       }
       if (best) { this.ore[i] = best; this.amt[i] = Math.round((1200 + 1600 * d) * (0.6 + (bv - 0.34) * 4) * (0.8 + 0.4 * hash2(x, y, s + 5))); }
     }
@@ -311,7 +316,7 @@ function rebuildWorld(layers) {
   const nets = new Map();
   poles.forEach((p, i) => { p.net = find(i); });
   for (const P of layers) for (const e of P.ents.values()) {
-    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu' || e.k === 'receiver') || e.k === 'lift') continue;
+    if (!(BUILD[e.type].elec || e.k === 'engine' || e.k === 'solar' || e.k === 'accu' || e.k === 'receiver' || e.k === 'reactor') || e.k === 'lift') continue;
     for (const p of poles) {
       if (p.z !== e.z) continue;
       const [ax, ay, bx, by] = poleArea(p);

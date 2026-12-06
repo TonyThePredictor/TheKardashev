@@ -57,6 +57,7 @@ function launchCargo(e) {
 function liftoff(e, payload) {
   const P = G.layers[-e.z];
   G.liftoffs.push({ w: curWorldIdOf(P), x: e.x + e.w / 2, y: e.y + e.h / 2, t: 0, payload, silo: e.id });
+  climateAdd(worldOf(curWorldIdOf(P)), CLIMATE.launch);
   bump(G.stats, 'launches');
   G.events.push({ type: 'liftoff', payload, n: launches() });
   const step = LAUNCH_STEPS.find(s => s.n === launches()); if (step) G.events.push({ type: 'milestone-launch', step });

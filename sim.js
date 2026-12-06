@@ -58,6 +58,7 @@ function accepts(e, item) {
       return false;
     case 'drill': case 'boiler': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
     case 'inserter': return false;
+    case 'reactor': return item === b.fuelItem && (!e.fuel || e.fuel.n < 10);
     case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
     case 'dock': return item === 'drone' && (e.inv.drone || 0) < 50;
     case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
@@ -78,6 +79,7 @@ function insert(e, item) {
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
       return false;
     case 'drill': case 'boiler': e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
+    case 'reactor': if (!accepts(e, item)) return false; e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
   }
   return false;
 }
@@ -87,7 +89,7 @@ function provides(e) {
     case 'chest': case 'hub': case 'wagon': case 'pad': return Object.keys(e.inv);
     case 'silo': return Object.keys(e.store || {});
     case 'lift': return Object.keys(e.recv);
-    case 'furnace': case 'assembler': case 'chem': return e.out ? [e.out.item] : [];
+    case 'furnace': case 'assembler': case 'chem': case 'reactor': return e.out ? [e.out.item] : [];
     case 'belt': return [...new Set(e.items.map(i => i.item))];
   }
   return [];
@@ -97,7 +99,7 @@ function takeFrom(e, item) {
     case 'chest': case 'hub': case 'wagon': case 'pad': return invTake(e.inv, item);
     case 'silo': return invTake(e.store || {}, item);
     case 'lift': return invTake(e.recv, item);
-    case 'furnace': case 'assembler': case 'chem': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
+    case 'furnace': case 'assembler': case 'chem': case 'reactor': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
     case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
   }
   return false;
@@ -115,10 +117,13 @@ function insertFacing(t, item, d) { return t.k === 'belt' || t.k === 'splitter' 
 function beltLen(b) { return b.len || 1; }
 
 // burn fuel for `joules`; returns fraction actually available (0..1)
+const OC = () => G.tech.done.overclocking ? 1.3 : 1;
 function burn(e, joules) {
   if (e.energy < joules && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; if (--e.fuel.n <= 0) e.fuel = null; }
   if (e.energy <= 0) return 0;
-  const f = Math.min(1, e.energy / joules); e.energy -= joules * f; return f;
+  const f = Math.min(1, e.energy / joules); e.energy -= joules * f;
+  if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn); // smoke
+  return f;
 }
 
 // ---------- tick ----------
@@ -138,6 +143,7 @@ function tick() {
     const r = tickWorld(w); total += r.total; cap += r.cap; dem += r.dem;
   }
   G.layers = here; World.nets = curWorld().nets;
+  for (const w of G.worlds) tickWeather(w);
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
@@ -148,16 +154,19 @@ function tick() {
   if (((G.time * 60) | 0) % 30 === 0) checkGoals();
 }
 function tickWorld(w) {
-  const NETS = w.nets;
+  const NETS = w.nets; CLIMATE_W = w;
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickLayer(P, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) n.cap = 0;
-  const sun = sunlight();
+  const sun = sunlight() * solarFactor(w);
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub') && e.net >= 0) NETS.get(e.net).cap += BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
+  // reactors: fission and fusion
+  const reactors = [];
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'reactor') { e.cap = 0; if (e.net < 0) { e.status = 'nopole'; continue; } e.cap = reactorCap(e); NETS.get(e.net).cap += e.cap; reactors.push(e); }
   const boilers = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
     e.cap = 0;
@@ -195,6 +204,9 @@ function tickWorld(w) {
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
+  for (const r of reactors) reactorBurn(r, r.cap ? NETS.get(r.net).load : 0, w);
+  if (G.tech.done.overclocking) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
+  CLIMATE_W = null;
   return { total, cap, dem };
 }
 
@@ -247,7 +259,8 @@ function tickLayer(P, sat, want) {
         let f = 1;
         if (b.burner) { f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; } }
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
-        e.prog += b.speed * TICK * f * (1 + boostOf(e).speed);
+        const strip = G.tech.done['strip-mining'] && !b.burner;
+        e.prog += b.speed * TICK * f * (1 + boostOf(e).speed) * (strip ? 2 : 1) * OC();
         if (e.prog >= 1) {
           e.prog -= 1;
           const tiles = [];
@@ -255,7 +268,7 @@ function tickLayer(P, sat, want) {
           if (!tiles.length) { e.status = 'depleted'; e.prog = 0; break; }
           const k = tiles[(Math.random() * tiles.length) | 0], item = ORE[P.ore[k]];
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
-          e.hold = item; bump(G.stats.mined, item);
+          e.hold = item; bump(G.stats.mined, item); if (strip && P.z === 0) climateAdd(CLIMATE_W, CLIMATE.strip);
           const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null;
         }
         break;
@@ -272,7 +285,7 @@ function tickLayer(P, sat, want) {
         e.working = f > 0;
         if (!f) { e.status = b.elec ? 'nopower' : 'nofuel'; break; }
         e.status = 'working'; e.recipe = r.id;
-        e.prog += TICK * f * b.speed * (1 + bf.speed) / r.t;
+        e.prog += TICK * f * b.speed * (1 + bf.speed) * OC() / r.t;
         if (e.prog >= 1) {
           e.prog = 0; e.inp.n -= need; if (e.inp.n <= 0) e.inp = null;
           const nOut = 1 + yieldBonus(e);
@@ -291,7 +304,7 @@ function tickLayer(P, sat, want) {
         const ba = boostOf(e); want(e, b.power * (1 + ba.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed * (1 + ba.speed) / r.t;
+        e.prog += TICK * f * b.speed * (1 + ba.speed) * OC() / r.t;
         if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); }
         break;
       }
@@ -302,6 +315,7 @@ function tickLayer(P, sat, want) {
         if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
         want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true; e.prog += TICK * f / SPHERE.breakTime;
+        for (const ow of G.worlds) climateAdd(ow, CLIMATE.breaker * TICK); // debris storms everywhere
         if (e.prog >= 1) { e.done = true; G.events.push({ type: 'breakerdone' }); }
         break;
       }
@@ -322,7 +336,8 @@ function tickLayer(P, sat, want) {
         if (!e.recipe) { e.status = 'norecipe'; break; }
         const r = RECIPE[e.recipe], outItem = Object.keys(r.out)[0], outN = outItem ? r.out[outItem] : 0;
         if (outItem && e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
-        if (r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
+        const vent = !!G.tech.done['gas-venting'];
+        if (!vent && r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
         // fluids trickle into a small tank inside the machine, enough for two batches
         const fb = e.fbuf || (e.fbuf = {});
         for (const f in r.fin || {}) { const need = r.fin[f] * 2 - (fb[f] || 0); if (need > 0) fb[f] = (fb[f] || 0) + fluidTake(e, f, need); }
@@ -335,11 +350,15 @@ function tickLayer(P, sat, want) {
         const bc = boostOf(e); want(e, b.power * (1 + bc.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed * (1 + bc.speed) / r.t;
+        e.prog += TICK * f * b.speed * (1 + bc.speed) * OC() / r.t;
         if (e.prog >= 1) {
           e.prog = 0;
           if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); }
-          for (const fl in r.fout || {}) { fluidPut(e, fl, r.fout[fl]); bump(G.stats.fluids || (G.stats.fluids = {}), fl, r.fout[fl]); }
+          for (const fl in r.fout || {}) {
+            const fit = vent ? Math.min(r.fout[fl], fluidRoom(e, fl)) : r.fout[fl];
+            if (fit > 0) fluidPut(e, fl, fit); bump(G.stats.fluids || (G.stats.fluids = {}), fl, fit);
+            if (r.fout[fl] - fit > 0) climateAdd(CLIMATE_W, (r.fout[fl] - fit) * CLIMATE.vent); // vented into the sky
+          }
         }
         break;
       }
@@ -691,6 +710,7 @@ function launchRocket(e, dest) {
   const from = G.player.w; curWorld().dock = { x: G.player.x, y: G.player.y };
   // the engineer rides along in the capsule
   G.flight = { kind: 'colony', from, dest, t: 0, x: e.x + e.w / 2, y: e.y + e.h / 2, z: e.z };
+  climateAdd(curWorld(), CLIMATE.launch);
   bump(G.stats, 'launches'); G.events.push({ type: 'launch', dest });
   return '';
 }
@@ -760,7 +780,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];
@@ -784,7 +804,7 @@ function saveGame() {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -808,7 +828,7 @@ function loadGame() {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; applyDiffs(w.layers, W.layers); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; }
   for (const w of G.worlds) linkPairs(w.layers);
   G.layers = curWorld().layers;

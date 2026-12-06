@@ -24,9 +24,9 @@ const PLANETS = [
   { id: 'ashen',  name: 'Ashen',   color: '#c46a3c', r: 6,  orbit: 40,  about: 'A scorched inner world. Copper everywhere, little wood.',
     ground: [[150, 92, 58], [170, 110, 66], [204, 160, 110]], trees: ['#5a3020', '#7a4128', '#a3562e'], ores: [2, 2, 1, 4, 3, 5] },
   { id: 'velm',   name: 'Velm',    color: '#7fb5c9', r: 7,  orbit: 100, about: 'A cold blue world of crystal forests and quartz plains.',
-    ground: [[128, 158, 160], [146, 166, 168], [204, 216, 218]], trees: ['#1d4a5a', '#2d7088', '#7fd0e0'], ores: [1, 2, 5, 5, 4, 3] },
+    ground: [[128, 158, 160], [146, 166, 168], [204, 216, 218]], trees: ['#1d4a5a', '#2d7088', '#7fd0e0'], ores: [1, 2, 5, 5, 4, 3, 10, 10] },
   { id: 'gorr',   name: 'Gorr',    color: '#c9a86b', r: 13, orbit: 140, about: 'A heavy dusty giant. Huge iron and stone fields.',
-    ground: [[150, 128, 86], [166, 142, 96], [196, 176, 130]], trees: ['#4d4a2a', '#6b6636', '#8f8648'], ores: [1, 7, 4, 4, 3, 2, 7] },
+    ground: [[150, 128, 86], [166, 142, 96], [196, 176, 130]], trees: ['#4d4a2a', '#6b6636', '#8f8648'], ores: [1, 7, 4, 4, 3, 2, 7, 9] },
   { id: 'nix',    name: 'Nix',     color: '#9aa3c9', r: 5,  orbit: 172, about: 'A small frozen moon-world at the edge of the system.',
     ground: [[150, 156, 180], [170, 174, 196], [214, 218, 232]], trees: ['#4a4f70', '#6a72a0', '#b8c0e8'], ores: [8, 1, 2, 3, 4, 8] },
 ];
@@ -298,6 +298,46 @@ const RECIPES = [
   { id: 'steel-plate',    out: { 'steel-plate': 1 },    in: { 'iron-plate': 5 }, t: 16, by: 'furnace', tech: 'steel' },
   { id: 'silicon',        out: { 'silicon': 1 },        in: { 'quartz': 1 }, t: 3.2, by: 'furnace', tech: 'silicon' },
 ];
+// ---- climate, storms and their defences; nuclear and fusion power ----
+Object.assign(ITEMS, {
+  'uranium-ore':      { name: 'Uranium ore',        stack: 50 },
+  'yellowcake':       { name: 'Yellowcake',         stack: 100 },
+  'enriched-uranium': { name: 'Enriched uranium',   stack: 100 },
+  'fuel-rod':         { name: 'Fuel rod',           stack: 20, nfuel: 8e9 },
+  'spent-rod':        { name: 'Spent fuel rod',     stack: 20 },
+  'lithium-ore':      { name: 'Lithium ore',        stack: 50 },
+  'lithium':          { name: 'Lithium',            stack: 100 },
+  'fusion-cell':      { name: 'Fusion cell',        stack: 20, nfuel: 6e10 },
+  'lightning-rod':    { name: 'Lightning rod',      stack: 50, place: 'lightning-rod' },
+  'scrubber':         { name: 'Atmosphere scrubber', stack: 10, place: 'scrubber' },
+  'force-field':      { name: 'Force field generator', stack: 10, place: 'force-field' },
+  'centrifuge':       { name: 'Centrifuge',         stack: 10, place: 'centrifuge' },
+  'fission-reactor':  { name: 'Fission reactor',    stack: 5,  place: 'fission-reactor' },
+  'fusion-reactor':   { name: 'Fusion reactor',     stack: 5,  place: 'fusion-reactor' },
+});
+Object.assign(BUILD, {
+  'lightning-rod':   { kind: 'rod',      w: 1, h: 1, range: 7, surface: true },
+  'scrubber':        { kind: 'scrubber', w: 3, h: 3, elec: true, power: 2e6, clean: 0.01, surface: true },
+  'force-field':     { kind: 'field',    w: 3, h: 3, elec: true, power: 4e6, stormPower: 16e6, range: 12, surface: true },
+  'centrifuge':      { kind: 'chem',     w: 3, h: 3, elec: true, power: 350e3, speed: 1, makes: 'centrifuge' },
+  'fission-reactor': { kind: 'reactor',  w: 5, h: 5, out: 40e6, fuelItem: 'fuel-rod', spent: 'spent-rod', cool: 60, fluid: true, meltdown: true },
+  'fusion-reactor':  { kind: 'reactor',  w: 4, h: 4, out: 250e6, fuelItem: 'fusion-cell' },
+});
+RECIPES.push(
+  { id: 'yellowcake',     out: { 'yellowcake': 1 },       in: { 'uranium-ore': 10 }, t: 10, by: 'centrifuge', tech: 'nuclear-power' },
+  { id: 'enrichment',     name: 'Enrich uranium', out: { 'enriched-uranium': 1 }, in: { 'yellowcake': 20 }, t: 40, by: 'centrifuge', tech: 'nuclear-power' },
+  { id: 'reprocessing',   name: 'Reprocess spent rods', out: { 'yellowcake': 3 }, in: { 'spent-rod': 5 }, t: 30, by: 'centrifuge', tech: 'nuclear-reprocessing' },
+  { id: 'fuel-rod',       out: { 'fuel-rod': 10 },        in: { 'enriched-uranium': 1, 'yellowcake': 9, 'steel-plate': 10 }, t: 10, tech: 'nuclear-power' },
+  { id: 'lithium',        out: { 'lithium': 1 },          in: { 'lithium-ore': 1 }, t: 3.2, by: 'furnace', tech: 'cold-fusion' },
+  { id: 'heavy-water',    name: 'Separate deuterium', out: {}, in: {}, fin: { water: 200 }, fout: { deuterium: 10 }, t: 4, by: 'vat', tech: 'cold-fusion' },
+  { id: 'fusion-cell',    out: { 'fusion-cell': 1 },      in: { 'lithium': 4, 'processor': 1 }, fin: { deuterium: 20 }, t: 10, by: 'vat', tech: 'cold-fusion' },
+  { id: 'lightning-rod',  out: { 'lightning-rod': 1 },    in: { 'steel-plate': 2, 'copper-cable': 4 }, t: 1, tech: 'meteorology' },
+  { id: 'scrubber',       out: { 'scrubber': 1 },         in: { 'steel-plate': 20, 'engine-unit': 5, 'circuit': 10, 'pipe': 10 }, t: 10, tech: 'scrubbers' },
+  { id: 'force-field',    out: { 'force-field': 1 },      in: { 'processor': 20, 'battery': 20, 'steel-plate': 50, 'relay-board': 20 }, t: 20, tech: 'force-fields' },
+  { id: 'centrifuge',     out: { 'centrifuge': 1 },       in: { 'concrete': 50, 'steel-plate': 50, 'relay-board': 20, 'iron-gear': 50 }, t: 10, tech: 'nuclear-power' },
+  { id: 'fission-reactor', out: { 'fission-reactor': 1 }, in: { 'concrete': 300, 'steel-plate': 200, 'processor': 100 }, t: 30, tech: 'nuclear-power' },
+  { id: 'fusion-reactor', out: { 'fusion-reactor': 1 },   in: { 'processor': 300, 'steel-plate': 500, 'battery': 100, 'low-density-structure': 50 }, t: 60, tech: 'cold-fusion' },
+);
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 
 // Research. cost = packs per unit, units = how many units, t = seconds per unit (per lab).
@@ -339,6 +379,23 @@ const TECHS = [
   { id: 'colonization',       name: 'Colonization',       cost: { 'red-science': 1, 'green-science': 1, 'blue-science': 1, 'purple-science': 1, 'orbit-pack': 1 }, units: 150, t: 10, needs: ['rocket-silo'], launches: 4, text: 'Colony pods: a rocket payload that starts industry on another planet.' },
 ];
 // research gets steeper with every age: a working science factory, not a few hand-made packs
+// climate, storms and big power: spliced into the ages they belong to, before the age multiplier
+{
+  const at = (id, ...ts) => TECHS.splice(TECHS.findIndex(t => t.id === id), 0, ...ts);
+  const RGB = { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, RGBP = { ...RGB, 'purple-science': 1 };
+  at('computing',
+    { id: 'meteorology',  name: 'Meteorology',  cost: RGB, units: 100, t: 10, needs: ['sulfur-processing'], text: 'Storm warnings a minute before a storm, and lightning rods.' },
+    { id: 'strip-mining', name: 'Strip mining', cost: RGB, units: 70, t: 10, needs: ['advanced-smelting'], shortcut: true, text: 'Shortcut: drills dig twice as fast, but every ore dug scars the planet and raises climate damage.' },
+    { id: 'gas-venting',  name: 'Gas venting',  cost: RGB, units: 50, t: 10, needs: ['oil-processing'], shortcut: true, text: 'Shortcut: distillers and vats vent surplus fluid into the air instead of stopping. No more balancing, but every vent raises climate damage.' },
+    { id: 'scrubbers',    name: 'Atmosphere scrubbers', cost: RGB, units: 150, t: 10, needs: ['meteorology'], text: 'Scrubbers pull climate damage back down. Each draws 2 MW.' });
+  at('rocketry',
+    { id: 'overclocking',  name: 'Overclocking',  cost: RGBP, units: 100, t: 10, needs: ['upgrade-chips'], shortcut: true, text: 'Shortcut: every machine runs 30% faster, but the waste heat of all that power raises climate damage.' },
+    { id: 'force-fields',  name: 'Force fields',  cost: RGBP, units: 200, t: 10, needs: ['meteorology', 'battery-banks'], text: 'Force field generators shield everything within 12 tiles from storms. 4 MW always, 16 MW during a storm.' },
+    { id: 'nuclear-power', name: 'Nuclear power', cost: RGBP, units: 250, t: 10, needs: ['computing-science'], text: 'Uranium from deep underground: centrifuges, fuel rods and a 40 MW fission reactor. It needs cooling water, or it melts down.' },
+    { id: 'nuclear-reprocessing', name: 'Reprocessing', cost: RGBP, units: 150, t: 10, needs: ['nuclear-power'], text: 'Centrifuges turn spent fuel rods back into yellowcake.' });
+  at('interplanetary-trade',
+    { id: 'cold-fusion', name: 'Cold fusion', cost: { ...RGBP, 'orbit-pack': 1 }, units: 600, t: 10, needs: ['nuclear-power', 'colonization'], launches: 16, text: 'Fusion reactors: 250 MW each from fusion cells of lithium and deuterium. Clean, no cooling, no meltdown. Lithium lies on Velm and at the deepest layer of Ember.' });
+}
 const AGE_COST = { steam: 2, industrial: 3, computer: 4, space: 5 };
 { let a = 'steam'; for (const t of TECHS) { t.units = Math.round(t.units * AGE_COST[a]); if (t.age) a = t.age; } }
 TECHS.push(
@@ -419,7 +476,7 @@ const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, '
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
   'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
-  'steel-furnace', 'solar-panel', 'rocket-silo'];
+  'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
 const DESC = {
@@ -520,3 +577,17 @@ const DESC = {
 // What a colony pod unpacks into when it lands (the recipe's machines plus a starter kit).
 const COLONY_KIT = { 'electric-drill': 4, 'solar-panel': 4, 'assembler': 2, 'stone-furnace': 6, 'burner-inserter': 10, 'inserter': 10,
   'belt': 100, 'pole': 20, 'chest': 4, 'iron-plate': 100, 'copper-plate': 50, 'steel-plate': 20, 'coal': 50, 'processor': 10 };
+
+Object.assign(DESC, {
+  'uranium-ore': 'Glows faintly. Deep underground on Ember, and on the surface of Gorr. A centrifuge makes it into yellowcake.',
+  'fuel-rod': 'Fuel for a fission reactor: 8 GJ each. Leaves a spent rod behind.',
+  'spent-rod': 'Spent nuclear fuel. Store it, or reprocess it into yellowcake.',
+  'lithium-ore': 'On Velm, and at the deepest layer of Ember. Smelt it into lithium for fusion cells.',
+  'fusion-cell': 'Fuel for a fusion reactor: 60 GJ each, made from lithium and deuterium.',
+  'lightning-rod': 'Draws lightning within 7 tiles. Does nothing against acid rain or super-storms.',
+  'scrubber': 'Pulls climate damage down while it has power (2 MW).',
+  'force-field': 'Shields everything within 12 tiles from storms while it has full power: 4 MW always, 16 MW during a storm. If the power dips, the shield drops.',
+  'centrifuge': 'Spins uranium ore into yellowcake, enriches it, and reprocesses spent rods.',
+  'fission-reactor': '40 MW from fuel rods. Pipe water to it for cooling: without water it heats up and melts down, wrecking everything nearby.',
+  'fusion-reactor': '250 MW from fusion cells. Clean: no cooling, no meltdown, no climate damage.',
+});

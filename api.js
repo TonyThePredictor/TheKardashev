@@ -48,7 +48,7 @@ const API = {
         if (e) { ents.set(e.id, e); row += { belt: '=', inserter: 'i', pole: '|', stairs: '>', chest: 'c', prop: '+' }[e.k] || 'B'; continue; }
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? 'T' : 'o';
-        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTW'[P.ore[k] - 1] : 'ikcsqotw'[P.ore[k] - 1];
+        else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTWUL'[P.ore[k] - 1] : 'ikcsqotwul'[P.ore[k] - 1];
         else row += ['.', ',', ':', '~', '~', 'O', '#', '_'][t];
       }
       rows.push(row);

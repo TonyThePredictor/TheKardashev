@@ -303,7 +303,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -361,6 +361,9 @@ function entityHTML(e) {
   if (e.k === 'engine' || e.k === 'pole' || BUILD[e.type].elec) {
     const n = e.net >= 0 && World.nets.get(e.net);
     h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Network: demand ${fmtW(n.demand)}, capacity ${fmtW(n.cap)}, satisfaction ${Math.round(n.sat * 100)}%.` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
+    if (e.k === 'reactor') { const b = BUILD[e.type]; h += `<p style="font-size:13px;margin:4px 0 0">Output ${fmtW(e.cap ? b.out * (e.load || 0) : 0)} of ${fmtW(b.out)} · fuel ${e.fuel ? e.fuel.n : 0} ${esc(name(b.fuelItem))}${b.spent ? ` · spent rods ${e.out ? e.out.n : 0}` : ''}${b.cool ? ` · heat ${Math.round(e.heat || 0)}%` : ''}</p><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${esc(DESC[e.type])}</p>`; }
+    if (e.k === 'field') h += `<p style="font-size:13px;margin:4px 0 0">${e.on ? 'Shield up' : 'Shield down'} · radius ${BUILD[e.type].range} tiles · draws ${fmtW(stormActive(curWorld()) ? BUILD[e.type].stormPower : BUILD[e.type].power)}</p>`;
+    if (e.k === 'scrubber') h += `<p style="font-size:13px;margin:4px 0 0">Climate damage on ${esc(PLANET[G.player.w].name)}: ${Math.round(climateOf(curWorld()))}%. ${e.working ? 'Cleaning.' : 'Needs 2 MW.'}</p>`;
     if (e.k === 'engine') h += `<p style="color:var(--mute);font-size:13px;margin:4px 0 0">One steam engine makes up to 900 kW. One boiler feeds two engines. Chain: offshore pump → boiler → engines, all touching.</p>`;
   }
   if (e.k === 'inserter') h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Moves items from the tile behind it (dashed) to the tile in front (green). Press R over it to turn it.</p>`;
@@ -508,6 +511,7 @@ function worldTip() {
 }
 
 // ---------- HUD ----------
+const stormLost = {};
 function renderHUD() {
   // on phones the milestone card sits under the age card
   if (matchMedia('(max-width:700px),(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
@@ -520,6 +524,10 @@ function renderHUD() {
   if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; $('wlev').parentNode.classList.toggle('zero', cave.level < 0.005); $('strain').parentNode.classList.toggle('zero', st < 0.005); }
   $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
+  { const w = curWorld(), c = climateOf(w), s = weatherOf(w), el = $('clim');
+    el.textContent = Math.round(c) + '%' + (s ? ' · ' + STORMS[s.kind].name : '');
+    el.style.color = s || c >= 50 ? 'var(--bad)' : c >= 25 ? 'var(--copper)' : '';
+    el.parentNode.classList.toggle('dep', c >= 25 || !!s); }
   $('pbar').style.width = (G.power.cap ? Math.min(100, G.power.demand / G.power.cap * 100) : 0) + '%';
   $('pbar').style.background = G.power.demand > G.power.cap && G.power.cap ? 'var(--bad)' : '';
   const steam = TECHS.length, done = TECHS.filter(t => G.tech.done[t.id]).length;
@@ -555,7 +563,14 @@ function drainEvents() {
     else if (ev.type === 'creak') { if (G.time - (warnAt['c' + ev.z] || -1e9) < 60) continue; warnAt['c' + ev.z] = G.time; toast(`<b>The mine groans</b> at depth ${-ev.z}. Pump out the water and add timber props, or it will cave in.`, 6000); sfx('creak'); shake = Math.max(shake, 3); }
     else if (ev.type === 'cavein') { toast(`<b>Cave-in!</b> The roof fell at depth ${-ev.z}${ev.lost ? ` and ${ev.lost} building${ev.lost > 1 ? 's' : ''} fell into the sinkhole` : ''}. The ground above has given way.`, 7000); sfx('cavein'); shake = 14; }
     else if (ev.type === 'dust') { if (ev.z === G.player.z) for (let i = 0; i < 2; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .2, life: 1.6, max: 1.6, col: 'rgba(120,100,80,A)', alpha: .7 }); }
-    else if (ev.type === 'fall') { if (ev.z === G.player.z) falls.push({ e: ev.e, t: 0 }); }
+    else if (ev.type === 'fall') { if (ev.z === G.player.z && (!ev.w || ev.w === G.player.w)) falls.push({ e: ev.e, t: 0 }); }
+    else if (ev.type === 'storm') { const d = STORMS[ev.kind]; toast(`<b>${esc(d.name)}</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) + '. ' : ' '}${esc(d.text)}`, 7000); sfx('cavein'); if (ev.w === G.player.w) shake = 6; }
+    else if (ev.type === 'stormwarn') toast(`<b>Storm warning</b> ${esc(STORMS[ev.kind].name)} on ${esc(PLANET[ev.w].name)} in about a minute.`, 6000);
+    else if (ev.type === 'stormend') { const n = stormLost[ev.w] || 0; stormLost[ev.w] = 0; toast(`<b>The storm has passed</b>${n ? ` ${n} building${n > 1 ? 's' : ''} lost.` : ' Nothing lost.'}`, 5000); }
+    else if (ev.type === 'stormhit') { stormLost[ev.w] = (stormLost[ev.w] || 0) + 1; if (ev.w === G.player.w) for (let i = 0; i < 8; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, r: .15, life: 1, max: 1, col: 'rgba(90,80,70,A)', alpha: .8 }); }
+    else if (ev.type === 'strike') { if (ev.w === G.player.w && G.player.z === 0) { addBolt(G.layers[0], ev.x, ev.y, ev.field); sfx('cavein'); shake = Math.max(shake, 4); } }
+    else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
+    else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
     else if (ev.type === 'closewin') closeWin();
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); if (!ui.demo) openWin('ages'); }
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }
@@ -634,7 +649,7 @@ const AGE_TEXT = { industrial: 'You have outgrown steam. Engines, steel furnaces
 const warnAt = {};
 ui_winEnt = () => ui.winEnt;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; tickBolts(dt);
   pollPad(dt);
   if (ui.started) {
     acc += dt; let n = 0;

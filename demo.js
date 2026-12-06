@@ -175,6 +175,7 @@ async function run2() {
   G.player.x = OX + 8.5; G.player.y = OY + 4.5; cam.x = G.player.x; cam.y = G.player.y; cam.zoom = 0.8;
   for (const t of TECHS) if (!t.age && TECHS.indexOf(t) < TECHS.findIndex(x => x.id === 'industrial-revolution')) G.tech.done[t.id] = true;
   G.goal = GOALS.findIndex(g => g.id === 'indus'); G.stats.deepest = 1;
+  for (const w of G.worlds) w.wx = { next: 1e12, cur: null, warned: false };
   G.inv = { coal: 200, 'iron-plate': 400, 'steel-plate': 200, circuit: 200, 'iron-gear': 200 };
   say('Time-lapse. The first hours of the Steam Age are behind me. Now the factory grows.'); await sleep(4000);
 
@@ -345,6 +346,72 @@ async function run2() {
   await research('rocketry', 'Time-lapse: Rocketry, with all four kinds of pack. This ends the Computer Age.');
   await sleep(1500);
 
+  // ---- the cost of all that smoke: a storm, force fields, and the power to hold them ----
+  const W0 = G.worlds[0];
+  const snapshot = () => [...P.ents.values()].map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, dir: e.dir, recipe: e.recipe }));
+  const restore = async (before, label) => {
+    const lost = before.filter(o => !P.ents.has(o.id) && BUILD[o.type]);
+    if (!lost.length) return 0;
+    say(label.replace('N', lost.length)); ui.zoomTo = 0.5;
+    for (const o of lost) {
+      at(o.x, o.y); const e = put(o.type, o.x, o.y, o.dir); if (!e) continue;
+      if (o.recipe) e.recipe = o.recipe;
+      if (e.k === 'boiler') { e.fuel = { item: 'coal', n: 50 }; boilers.push(e); }
+      if (e.k === 'lab') labs.push(e);
+      await step(50);
+    }
+    rebuildAll(); return lost.length;
+  };
+  ui.look = [...R(40, 30)]; ui.zoomTo = 0.45;
+  W0.climate = 58;
+  say('All those hours of coal smoke have a cost. Climate damage on Ember is at 58%, and the weather is turning.'); await sleep(4500);
+  let before = snapshot();
+  startStorm(W0, 'lightning');
+  ui.warp = 6; await sleep(4500); ui.warp = 0;
+  endStorm(W0); W0.wx.next = 1e12;
+  const hit = before.filter(o => !P.ents.has(o.id)).length;
+  say(`A lightning storm. ${hit} building${hit === 1 ? '' : 's'} struck and gone.`); await sleep(3500);
+  await restore(before, 'Time-lapse: I rebuild the N lost buildings.');
+  await research('meteorology', 'Time-lapse: Meteorology, for storm warnings and lightning rods.');
+  G.tech.done['battery-banks'] = true;
+  await research('force-fields', 'Time-lapse: Force fields.');
+  ui.zoomTo = 0.45; ui.look = [...R(40, 32)];
+  say('Four force field generators over the works. Each one shields everything within 12 tiles, and each draws 4 MW standing by, 16 MW in a storm.');
+  const fields = [];
+  for (const [fx, fy, px, py] of [[49, 25, 52, 27], [12, 30, 15, 31], [55, 40, 58, 41], [30, 56, 33, 57]]) {
+    const spot = ring(...R(fx, fy), 6, (x, y) => P.canPlace('force-field', x, y, 0) && P.canPlace('pole', x + 3, y + 1, 0));
+    if (!spot) { fails++; continue; }
+    at(...spot); const f = put('force-field', ...spot); if (f) fields.push(f); await step(250); put('pole', spot[0] + 3, spot[1] + 1); await step(100);
+  }
+  rebuildAll(); await warp(2, 4);
+  say(`That is ${fields.length * 4} MW just to stand by, and the steam plant can't carry it. The shields flicker.`); await sleep(4000);
+  await research('nuclear-power', 'Time-lapse: Nuclear power. Uranium lies in seams deep under Ember.');
+  ui.zoomTo = 0.65; ui.look = [...R(36, 8)];
+  say('Two fission reactors by the lake, cooled by the water main, and a centrifuge for the fuel. Without cooling water a reactor melts down.');
+  await lay('pipe', ...R(27, 5), ...R(41, 5), 0, 60);
+  await many([['fission-reactor', ...R(30, 6)], ['fission-reactor', ...R(36, 6)], ['centrifuge', ...R(42, 6)], ['pole', ...R(29, 11)], ['pole', ...R(35, 8)], ['pole', ...R(41, 9)]], 250);
+  const reactors = [P.entAt(...R(30, 6)), P.entAt(...R(36, 6))].filter(e => e && e.k === 'reactor');
+  const cfg = P.entAt(...R(42, 6)); if (cfg && cfg.k === 'chem') { cfg.recipe = 'yellowcake'; cfg.inv = { 'uranium-ore': 200 }; }
+  const fuelUp = () => { for (const r of reactors) r.fuel = { item: 'fuel-rod', n: 10 }; };
+  fuelUp(); rebuildAll(); await warp(3, 6);
+  say(`${reactors.length * 40} MW of fission power. The shields hold steady.`); await sleep(3000);
+  // the super-storm: shields hold what they cover; outside them the storm takes everything in its path
+  ui.zoomTo = 0.38;
+  W0.climate = 80; before = snapshot();
+  const cell = startStorm(W0, 'super'); cell.x = OX - 15; cell.y = OY + 34; cell.vx = 125 / STORMS.super.dur; cell.vy = 0; cell.r = 6;
+  say('Climate damage passes 75%: a super-storm. It crosses the works from west to east.');
+  { const t0 = performance.now(); ui.warp = 6; while (!stop && W0.wx.cur && performance.now() - t0 < 20000) { feed(); fuelUp(); ui.look = [W0.wx.cur.x, W0.wx.cur.y]; await sleep(100); } ui.warp = 0; }
+  W0.wx.cur = null; W0.wx.next = 1e12;
+  const lost2 = before.filter(o => !P.ents.has(o.id)).length;
+  say(`Inside the fields, nothing was touched. Outside them the storm took ${lost2} building${lost2 === 1 ? '' : 's'}. That is the price of the shortcut.`); await sleep(5000);
+  await restore(before, 'Time-lapse: I rebuild the N lost buildings.');
+  await research('scrubbers', 'Time-lapse: Atmosphere scrubbers.');
+  ui.zoomTo = 0.6;
+  say('Scrubbers pull the damage back down, at 2 MW each.');
+  for (const [sx2, sy2] of [[6, 40], [6, 46]]) { const spot = ring(...R(sx2, sy2), 6, (x, y) => P.canPlace('scrubber', x, y, 0) && P.canPlace('pole', x + 3, y + 1, 0)); if (!spot) { fails++; continue; } at(...spot); put('scrubber', ...spot); put('pole', spot[0] + 3, spot[1] + 1); await step(250); }
+  rebuildAll();
+  say('Time-lapse: climate damage falls back under 25%. The skies clear.'); await warp(3, 20); W0.climate = 20; W0.wx.next = 1e12;
+  ui.look = null;
   // ---- a look at the whole thing ----
   say('The works so far, from above.'); ui.look = [...R(40, 34)]; ui.zoomTo = 0.3; await warp(6, 6);
   await research('rocket-silo', 'The Space Age. Time-lapse: researching the Rocket silo.');

@@ -11,6 +11,7 @@ const FLUIDS = {
   gas:     { name: 'Fuel gas',  col: '#8e6fb0' },
   acid:    { name: 'Acid',      col: '#b8d443' },
   lube:    { name: 'Lubricant', col: '#4fa66a' },
+  deuterium: { name: 'Deuterium', col: '#7fd6e8' },
 };
 const PIPE_CAP = 100;
 

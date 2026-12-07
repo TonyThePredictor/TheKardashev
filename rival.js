@@ -131,8 +131,8 @@ function tickRivals() {
     if (typeof aiPath === 'function' && aiPath() === 'rsi') why.push(['Your self-improving AI', -0.03]);
     if (r.treaty) why.push([r.treaty === 'alliance' ? 'Alliance' : 'Pact', 0.02]);
     let d = why.reduce((s, x) => s + x[1], 0);
-    r.why = why; r.settle = Math.max(-100, Math.min(100, d / 0.002)); // where relations drift to, left alone
-    d += (0 - r.rel) * 0.002; // tempers cool slowly
+    r.why = why; r.settle = Math.max(-100, Math.min(100, d / LINK.cool)); // where relations drift to, left alone
+    d += (0 - r.rel) * LINK.cool; // tempers cool slowly
     if (r.state !== 'war') r.rel = Math.max(-100, Math.min(100, r.rel + d));
     r.border = border;
     // war: declared by them when furious (a pact holds unless relations hit the floor)

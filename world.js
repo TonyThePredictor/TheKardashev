@@ -346,7 +346,7 @@ function initEntity(e) {
   e.status = '';
   if (e.k === 'belt') e.items = [];        // {item,pos,lane}
   if (e.k === 'splitter') { e.items = []; e.tog = [0, 0]; }
-  if (e.k === 'chest' || e.k === 'hub' || e.k === 'booster' || e.k === 'dock' || e.k === 'pad') e.inv = {};
+  if (e.k === 'chest' || e.k === 'hub' || e.k === 'booster' || e.k === 'dock' || e.k === 'pad' || e.k === 'house' || e.k === 'market' || e.k === 'farm') e.inv = {};
   if (e.k === 'silo') { e.inv = {}; e.prog = 0; e.parts = 0; e.payload = null; e.cargo = {}; e.store = {}; }
   if (e.k === 'breaker') { e.prog = 0; e.done = false; }
   if (e.k === 'furnace') { e.inp = null; e.out = null; e.prog = 0; e.recipe = null; }

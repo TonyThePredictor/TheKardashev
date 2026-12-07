@@ -40,6 +40,7 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (isHome(e)) { o.people = Math.floor(e.pop || 0); o.room = homeCap(e); o.morale = Math.round(e.mor ?? 50); o.moraleWhy = Object.fromEntries(e.why || []); o.workerBoost = +(homeWork(e) * Math.min(1, (e.pop || 0) / Math.max(1, homeCap(e))) * moraleFactor(e.mor ?? 50)).toFixed(3); o.reach = homeReach(e); if (e.hungry) o.hungry = true; }
   if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
   if (e.cond && e.cond.a) o.condition = { text: condText(e.cond), ...e.cond, holds: e.k === 'lamp' ? !!e.lit : e.k === 'stop' ? !e.closed && e.holdTrain !== 'hold' : e.on !== false };
   if (e.k === 'stop') { o.condMode = e.condMode || 'open'; if (e.closed) o.closed = true; }
@@ -198,7 +199,7 @@ const API = {
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
     const got = {}, give = (it, n) => { if (it && n > 0) { invAdd(G.inv, it, n); got[it] = (got[it] || 0) + n; } };
     if (e.out) { give(e.out.item, e.out.n); e.out = null; }
-    if (e.k === 'chest' || e.k === 'hub') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
+    if (e.k === 'chest' || e.k === 'hub' || e.k === 'farm') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
     if (e.recv) { for (const k in e.recv) give(k, e.recv[k]); e.recv = {}; }
     return { ok: true, took: got };
   },
@@ -302,6 +303,13 @@ const API = {
       how: 'Damage is per planet. Shortcuts are switched per planet. Storms destroy surface buildings for good; force fields (4 MW, 16 MW in a storm) shield 12 tiles at full power; lightning rods draw lightning within 7. Water wheels, tree nurseries, land reclaimers, scrubbers, clean engines and shielded breaking are the clean paths.' };
   },
   shortcut(tech, on, planet) { need(); const why = setShortcut(tech, !!on, planet || G.player.w); return why ? fail(why) : API.climate(); },
+  people() {
+    need();
+    return { ok: true, here: G.player.w, total: Math.floor(popTotal()), colonistsPerPod: PEOPLE.colonists,
+      planets: G.worlds.filter(w => homesOf(w).length).map(w => { const m = moraleOf(w), hs = homesOf(w); return { planet: w.id, people: Math.floor(m.pop), room: hs.reduce((s, e) => s + homeCap(e), 0), morale: Math.round(m.morale), why: Object.fromEntries(m.why.map(([k, v]) => [k, Math.round(v)])), homes: hs.length, hungryHomes: hs.filter(e => e.hungry && e.pop > 1).map(e => ({ x: e.x, y: e.y, z: e.z })) }; }),
+      foodPoints: PEOPLE.food, eatsPerPersonPerMinute: 60 / PEOPLE.eatEvery,
+      how: `Research Housing. Homes (cottage 6, row houses 24, tower block 120, arcology 1000) fill with people while they are fed and morale is 40 or more. Each person eats 1 food point a minute: grain 1, bread 4 (2 grain in a furnace), meal pack 6. Feed homes by inserter, or put food in a market hall: it supplies every home within 12 tiles (a colony hub feeds homes within 10). Farms grow grain (slower on harsh worlds and with climate damage); greenhouses grow anywhere with power. Morale starts at 50: fed +10, varied food +5 a kind, taverns (+12, 9 tiles) and broadcast towers (+15, 20 tiles), trees nearby; hunger -35, smoke from burner drills, stone furnaces and boilers within ${PEOPLE.smokeR} tiles -4 each, no power, climate damage, storms, war and mourning hurt. Workers speed up assemblers, furnaces, drills, labs and silos within a home's reach, up to +${PEOPLE.maxBoost * 100}% a machine; below morale 25 they strike and slow them down. A colony pod takes ${PEOPLE.colonists} people from the planet it launches from. Assimilated rivals keep their town and join your workforce.` };
+  },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
 };
 K.api = API;
@@ -344,6 +352,7 @@ const TOOLS = [
   { name: 'kardashev_logic', description: 'Set the wire logic of the building at x,y. condition {signal, op (> < = ≥ ≤ ≠), value or signal2} switches an inserter, belt or lamp, opens a station (mode "open": closed stations are skipped) or holds trains until it holds (mode "leave"); signal null clears it. Dial box: dial [{signal, count}] up to 3, on true/false. Comparator: condition plus output signal and outputCount (send the count read instead of 1). Reckoner: calc {signal, op (+ − × ÷ %), value or signal2} and output signal. Signals are item ids or sig-a, sig-b, sig-c, sig-t.', inputSchema: { type: 'object', properties: { ...xy, condition: { type: ['object', 'null'] }, mode: { type: 'string', enum: ['open', 'leave'] }, dial: { type: 'array' }, on: { type: 'boolean' }, output: { type: 'string' }, outputCount: { type: 'boolean' }, calc: { type: 'object' } }, required: ['x', 'y'] }, run: a => API.logic(a.x, a.y, a) },
   { name: 'kardashev_climate', description: 'Climate damage, current storm, forest cover and barren ground on every colonized planet; which shortcut techs are on here, what each buys and costs, and the clean path around it.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.climate() },
   { name: 'kardashev_shortcut', description: 'Switch a researched shortcut tech on or off on a planet (default: where the engineer is). Off is slower and cleaner. Planet breaking can only be shielded after Shielded breaking.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: SHORTCUTS.map(s => s.id) }, on: { type: 'boolean' }, planet: { type: 'string' } }, required: ['tech', 'on'] }, run: a => API.shortcut(a.tech, a.on, a.planet) },
+  { name: 'kardashev_people', description: 'People on every planet: how many live there, room in homes, morale and what moves it, hungry homes, and how housing, food and workers work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.people() },
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 // Several actions in one call: cheaper for an agent (one round trip, one reply to

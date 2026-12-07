@@ -113,7 +113,7 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'reclaimer', 'sema', 'lamp', 'dial', 'combi'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
     else if (ent && ent.k === 'rival') { const r = rivalOf(ent.rid); if (r && r.state === 'assimilated') openEntity(ent); else if (r && r.contact) openWin('rivals'); else toast('Strangers live here. You have not made contact yet: get closer.', 2500); }
   }
 }
@@ -236,6 +236,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
   else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else if (ui.wireA) ui.wireA = null; else setCursor(null); }
   else if (k === 'b') toggleWin('bp');
+  else if (k === 'p') toggleWin('people');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
@@ -288,6 +289,7 @@ $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('ope
 for (const id of ['bTech', 'bBp', 'bRiv', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
 $('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
+$('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
 $('bBp').onclick = () => toggleWin('bp'); $('bRiv').onclick = () => toggleWin('rivals');
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
@@ -298,6 +300,7 @@ const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'spli
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']],
   ['Industrial and Computer Ages', ['engine-unit', 'concrete', 'steel-furnace', 'blue-science', 'processor', 'solar-panel', 'purple-science']],
   ['Rails and signals', ['rail', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp']],
+  ['People', ['cottage', 'farm', 'market-hall', 'tavern', 'row-houses', 'tower-block', 'broadcast-tower', 'greenhouse', 'meal-pack', 'arcology']],
   ['Climate', ['water-wheel', 'tree-nursery', 'lightning-rod', 'reclaimer', 'scrubber', 'force-field']],
   ['Space Age', ['low-density-structure', 'rocket-fuel', 'rocket-control-unit', 'rocket-silo', 'colony-pod']],
   ['Strange worlds', ['magma-tap', 'heat-coil', 'sky-deck', 'lift-cell', 'gas-skimmer']]];
@@ -333,6 +336,9 @@ function renderWin(force) {
   } else if (w === 'climate') {
     title = 'Climate and shortcuts';
     html = climateWinHTML(esc);
+  } else if (w === 'people') {
+    title = 'People';
+    html = peopleWinHTML(esc);
   } else if (w === 'ages') {
     title = 'Ages of the Kardashev';
     const k = kIndex(Math.max(G.power.peak, G.power.smooth + sphereWatts()));
@@ -370,8 +376,8 @@ function renderWin(force) {
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · wheel zoom.</p>`;
+    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
+      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · P people · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e);
@@ -386,7 +392,7 @@ function orbitSVG() {
     <circle r="34" fill="url(#sun)"/>${PLANETS.map((p, i) => { const a = t * (60 / p.orbit) + i * 1.9, x = Math.cos(a) * p.orbit, y = Math.sin(a) * p.orbit;
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
-const STATUS = { skimfull: ['Full: take the helium-3 out', ''], off: ['Off: its wire condition does not hold', ''], lit: ['Lit', 'ok'], dark: ['Dark', ''], on: ['Sending', 'ok'], sending: ['Sending', 'ok'], quiet: ['Nothing to send', ''], weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nopole: ['Not connected: put a power pole next to it', 'bad'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], deadstar: ['Its star has gone out', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
+const STATUS = { stormcrop: ['The storm is ruining the crop', 'bad'], skimfull: ['Full: take the helium-3 out', ''], off: ['Off: its wire condition does not hold', ''], lit: ['Lit', 'ok'], dark: ['Dark', ''], on: ['Sending', 'ok'], sending: ['Sending', 'ok'], quiet: ['Nothing to send', ''], weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nopole: ['Not connected: put a power pole next to it', 'bad'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], deadstar: ['Its star has gone out', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   parked: ['Parked: thrusters burn fuel only in flight', ''], full: ['Full: take the rock out', 'bad'], nocolony: ['Waiting to park over a colonized planet', ''], needsorbit: ['Only works in orbit: build it on a platform', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
@@ -533,6 +539,7 @@ function entityHTML(e) {
     h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'} Press R over it to turn it toward another rail.</p>`; }
   if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += logicHTML(e);
   if (e.k === 'wheel') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.net >= 0 ? `Turning: ${fmtW(BUILD[e.type].out)} of clean power, for ever.` : 'Not connected: put a power pole within reach.'} No fuel, no smoke.</p>`;
+  h += peopleEntHTML(e, esc, img);
   if (e.k === 'nursery') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'woodsfull' ? 'Every open tile within 8 tiles holds a tree. Move it to bare ground.' : 'Plants a sapling within 8 tiles every few seconds.'} Forest on ${esc(PLANET[G.player.w].name)}: ${Math.round(forestShare(curWorld()) * 100)}% of what it was. Climate damage ${Math.round(climateOf(curWorld()))}%.</p><button class="btn" data-act="climate" style="margin-top:8px">Climate and shortcuts</button>`;
   h += traitEntInfo(e); // magma taps, heat coils, lift cells, skimmers, frozen machines
   if (e.k === 'reclaimer') { const sc = ecoState().scar[G.player.w]; h += `<p style="font-size:13px;margin:4px 0 0">Barren ground on ${esc(PLANET[G.player.w].name)}: ${sc ? Object.keys(sc).length : 0} tiles. Heals one within 10 tiles every ${ECO.reclaimEvery} s and plants trees on it.</p>`; }
@@ -601,6 +608,8 @@ function winAction(t0, ev) {
   else if (d.act && e && logicAction(e, d.act)) { /* wire logic */ }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'climate') openWin('climate');
+  else if (d.act === 'people') openWin('people');
+  else if (d.act && d.act.startsWith('feed:') && e) { const n = peopleFeed(e, d.act.slice(5)); sfx(n ? 'place' : 'deny'); }
   else if (d.act && d.act.startsWith('eco:')) { const id = d.act.slice(4), why = setShortcut(id, !shortcutOn(id)); if (why) { toast(esc(why), 3000); sfx('deny'); } else sfx('craft'); }
   else if (d.act === 'flush' && e && e.fnet) { flushNet(e.fnet); sfx('pick'); }
   else if (d.act && d.act.startsWith('seed:') && e) { const why = launchSeed(e, d.act.slice(5)); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
@@ -723,6 +732,9 @@ function renderHUD() {
   }
   $('aiRow').hidden = !G.tech.done['machine-learning'];
   if (G.tech.done['machine-learning']) { const gap = aiGap(); $('aim').textContent = aiStatusText(); $('aim').style.color = gap > 0 ? 'var(--bad)' : gap > -2 ? 'var(--copper)' : ''; $('aim').parentNode.classList.toggle('dep', gap > -2); }
+  { const w = curWorld(), m = moraleOf(w), el = $('ppl'), any = G.tech.done.housing || m.pop > 0;
+    $('pplRow').hidden = !any;
+    if (any) { el.textContent = Math.floor(m.pop).toLocaleString() + (m.pop >= 1 ? ' · morale ' + Math.round(m.morale) : ''); el.style.color = m.pop >= 1 && m.morale < 25 ? 'var(--bad)' : m.pop >= 1 && m.morale < 45 ? 'var(--copper)' : ''; el.parentNode.classList.toggle('dep', m.pop >= 1 && m.morale < 45); } }
   { const w = curWorld(), c = climateOf(w), s = weatherOf(w), el = $('clim');
     el.textContent = Math.round(c) + '%' + (s ? ' · ' + STORMS[s.kind].name : '');
     el.style.color = s || c >= 50 ? 'var(--bad)' : c >= 25 ? 'var(--copper)' : '';
@@ -788,6 +800,7 @@ function drainEvents() {
     else if (ev.type === 'lost') sfx('cavein');
     else if (ev.type === 'ai') { const T = { grab: '<b>The AI grabbed power</b> Its compute farms are drawing three times their share for a minute. Build oversight centers, or shut farms down.', retool: `<b>The AI retooled ${ev.n} assembler${ev.n === 1 ? '' : 's'}</b> They now make processors for its farms. It is ${Math.round(aiGap())} points ahead of oversight.`, dismantle: `<b>The AI is taking the factory apart</b> Drones stripped ${ev.n} building${ev.n === 1 ? '' : 's'} for parts. Build oversight, or pull the plug: pick up its compute farms.` }; toast(T[ev.kind], 7000); sfx('deny'); if (ev.kind === 'dismantle') shake = Math.max(shake, 6); }
     else if (ev.type === 'closewin') closeWin();
+    else if (ev.type === 'people') toast(ev.html, ev.ms || 6000);
     else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); if (!ui.demo) openWin('ages'); }
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }
     else if (ev.type === 'liftoff') { if (G.time - (warnAt.lift || -1e9) > 6) { toast(`<b>Liftoff</b> ${ev.payload ? esc(name(ev.payload)) + ' on its way to orbit' : 'Cargo rocket on its way'}. Launch ${ev.n.toLocaleString()}.`, 3500); warnAt.lift = G.time; } sfx('launch'); }

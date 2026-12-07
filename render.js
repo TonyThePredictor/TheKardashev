@@ -1177,7 +1177,7 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) { if (NIGHT.on && !P.plat) { const sk = skyLight(); if (sk > 0.02) { ctx.globalAlpha = sk; gradeHD(); } if (sk < 0.98) { ctx.globalAlpha = 1 - sk; gradeNight(); } ctx.globalAlpha = 1; const gold = Math.max(0, 1 - Math.abs(sk - 0.55) * 2.4); if (gold > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, `rgba(255,150,70,${(0.55 * gold).toFixed(3)})`); g.addColorStop(1, `rgba(170,80,120,${(0.35 * gold).toFixed(3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); ctx.restore(); } } else if (NIGHT.on) gradeNight(); else gradeHD(); } const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  else { if (GFX.hd) { if (NIGHT.on && !P.plat) { const sk = NIGHT.hold ? 0 : skyLight(); if (sk > 0.02) { ctx.globalAlpha = sk; gradeHD(); } if (sk < 0.98) { ctx.globalAlpha = 1 - sk; gradeNight(); } ctx.globalAlpha = 1; const gold = Math.max(0, 1 - Math.abs(sk - 0.55) * 2.4); if (gold > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, `rgba(255,150,70,${(0.55 * gold).toFixed(3)})`); g.addColorStop(1, `rgba(170,80,120,${(0.35 * gold).toFixed(3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); ctx.restore(); } } else if (NIGHT.on) gradeNight(); else gradeHD(); } const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
   if (DEFER.length) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const g of DEFER) glow(ctx, ...g); ctx.restore(); DEFER.length = 0; }
   // status alerts
   const blink = (time * 2 | 0) % 2;
@@ -1365,7 +1365,7 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
 }
 // ---- Night shift: the world is dark, and what you build is the light ----
 // Default look. #day in the address, or the menu switch, brings back the daylight look.
-const NIGHT = { on: !/day/.test(location.hash) };
+const NIGHT = { on: !/day/.test(location.hash), hold: /night/.test(location.hash) }; // #night: always night, for the home page's attract loop (looks only, the clock runs as ever)
 try { const v = localStorage.getItem('kardashev-look'); if (v === 'day') NIGHT.on = false; } catch (e) {}
 if (document.body) document.body.classList.toggle('ns', NIGHT.on);
 function setNightShift(on) { NIGHT.on = !!on; try { localStorage.setItem('kardashev-look', on ? 'night' : 'day'); } catch (e) {} document.body.classList.toggle('ns', NIGHT.on); }
@@ -1374,7 +1374,7 @@ function nightLevel(P) {
   if (!NIGHT.on) return P.plat ? 0 : (1 - skyLight()) * 0.6;
   if (P.plat) return 0.45;
   // a real day: bright at noon, the dark comes in through dusk and the factory's glow takes over at night
-  const dark = 1 - skyLight(); return dark < 0.02 ? 0 : (GFX.hd ? 0.76 : 0.67) * Math.pow(dark, 0.85);
+  const dark = NIGHT.hold ? 1 : 1 - skyLight(); return dark < 0.02 ? 0 : (GFX.hd ? 0.76 : 0.67) * Math.pow(dark, 0.85);
 }
 function gradeNight() { // cool air and a deep vignette instead of the warm sun
   ctx.save(); const v = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.3, CW / 2, CH / 2, Math.max(CW, CH) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(2,4,14,.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH); ctx.restore();

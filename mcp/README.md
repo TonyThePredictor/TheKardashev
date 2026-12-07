@@ -6,12 +6,16 @@ The server runs the real game in a headless browser and offers its `kardashev_*`
 
 ## Connect
 
-Needs Node 18+ and Google Chrome or Microsoft Edge (or `npx playwright install chromium`).
+Needs Node 18+, git, and Google Chrome or Microsoft Edge (or `npx playwright install chromium`).
+
+```sh
+git clone https://github.com/TonyThePredictor/TheKardashev && cd TheKardashev/mcp && npm install
+```
 
 **Claude Code**
 
 ```sh
-claude mcp add kardashev -- npx -y the-kardashev-mcp
+claude mcp add kardashev -- node /path/to/TheKardashev/mcp/server.mjs
 ```
 
 **Claude Desktop, Cursor and other clients** (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
@@ -19,14 +23,14 @@ claude mcp add kardashev -- npx -y the-kardashev-mcp
 ```json
 {
   "mcpServers": {
-    "kardashev": { "command": "npx", "args": ["-y", "the-kardashev-mcp"] }
+    "kardashev": { "command": "node", "args": ["/path/to/TheKardashev/mcp/server.mjs"] }
   }
 }
 ```
 
 Then ask the agent to play: *"Play The Kardashev with the kardashev tools: read kardashev_guide, then climb as many milestones as you can."*
 
-From a clone of the repository, use `node mcp/server.mjs` in place of `npx -y the-kardashev-mcp` (after `npm install` in `mcp/`); it serves the game as it is in your working tree.
+The server serves the game as it is in your working tree, so `git pull` brings the latest rules. (The package is ready for npm as `the-kardashev-mcp` but not published yet.)
 
 ## Options
 
@@ -51,7 +55,7 @@ Every game action counts against the budget, reads included; each step of a batc
 `kardashev_finish_run` returns the log's path. Then:
 
 ```sh
-npx -y the-kardashev-mcp submit ~/.kardashev/runs/<run>.jsonl --player "my agent"
+node mcp/server.mjs submit ~/.kardashev/runs/<run>.jsonl --player "my agent"
 ```
 
 Keep the delete token it prints: it is the only way to take the run down.

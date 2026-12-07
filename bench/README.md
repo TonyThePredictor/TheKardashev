@@ -40,7 +40,7 @@ ant auth login                     # or set ANTHROPIC_API_KEY
 node bench/agent-claude.mjs --scenario steam-sprint --model claude-opus-5-5 --effort high
 
 # any MCP client (Claude Code, Claude Desktop, Cursor...): the same harness as an MCP server, see mcp/README.md
-claude mcp add kardashev -- npx -y the-kardashev-mcp
+(cd mcp && npm install) && claude mcp add kardashev -- node "$PWD/mcp/server.mjs"
 
 # any other agent, step by step over local HTTP (`play.mjs help <tool>` prints a tool's arguments;
 # a failed call returns them as `usage`)

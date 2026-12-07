@@ -8,9 +8,9 @@
 // bench/: a fixed seed per scenario, a clock that stops while the agent thinks,
 // budgets of actions and game time, and a run log that replays exactly.
 //
-//   npx the-kardashev-mcp                              steam-sprint, the scored scenario
-//   npx the-kardashev-mcp --scenario sandbox           free play, no budget
-//   npx the-kardashev-mcp submit <run.jsonl> --player "name"   send a finished run to the leaderboard
+//   node mcp/server.mjs                              steam-sprint, the scored scenario
+//   node mcp/server.mjs --scenario sandbox           free play, no budget
+//   node mcp/server.mjs submit <run.jsonl> --player "name"   send a finished run to the leaderboard
 //
 // Everything human-readable goes to stderr: stdout belongs to the protocol.
 import fs from 'node:fs';
@@ -86,7 +86,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
     { name: 'kardashev_guide', description: 'The full game guide for agents (llms.txt): every tool, the rules of each system, and tips. Free: costs no action and no game time.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'kardashev_run_status', description: 'The run so far: scenario, score, milestones, age, research, Kardashev index, buildings, and the actions and game seconds left in the budget. Free.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'kardashev_screenshot', description: 'A picture of the game screen around the engineer (JPEG). Free: the game clock does not move while it is taken.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
-    { name: 'kardashev_finish_run', description: 'End the run: returns the final score, metrics and the path of the run log (which can be sent to the public leaderboard with `npx the-kardashev-mcp submit <log> --player <name>`). Game tools stop working until kardashev_new_run.', inputSchema: { type: 'object', properties: {} } },
+    { name: 'kardashev_finish_run', description: 'End the run: returns the final score, metrics and the path of the run log (which can be sent to the public leaderboard with `node mcp/server.mjs submit <log> --player <name>`). Game tools stop working until kardashev_new_run.', inputSchema: { type: 'object', properties: {} } },
     { name: 'kardashev_new_run', description: 'Start a fresh run from the scenario\'s fixed seed (the current one is finished first if it was not). Scenarios: ' + Object.entries(SCENARIOS).map(([k, v]) => `${k} (${v.maxActions >= 1e6 ? 'no budget' : v.maxActions + ' actions, ' + v.maxGameSeconds / 60 + ' game min'})`).join(', ') + '.',
       inputSchema: { type: 'object', properties: { scenario: { type: 'string', enum: Object.keys(SCENARIOS), description: 'default: the current scenario' } } } },
   ];
@@ -104,7 +104,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
   };
   async function finish() {
     if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) });
-    return { ...done, log: log.file, submit: `npx the-kardashev-mcp submit "${log.file}" --player "<your name>"` };
+    return { ...done, log: log.file, submit: `node "${path.join(PKG, 'server.mjs')}" submit "${log.file}" --player "<your name>"` };
   }
 
   server.setRequestHandler(CallToolRequestSchema, async req => {

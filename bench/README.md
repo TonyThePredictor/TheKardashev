@@ -77,6 +77,18 @@ Each model played once as a Claude Code subagent with the same prompt, the same 
 
 One run per model, so a gap of one or two milestones is within luck. All three ran out of actions, not game time, and all spent the most calls on hand logistics (insert + take: Opus 145, Haiku 136, Sonnet 117). Opus failed half as many calls but lost its boiler's coal feed and never worked out the mine lift; Sonnet got past it.
 
+### Round 2: same three models, new rules (game ae1e648, 7 Dec 2026)
+
+Round 2 starts a new board: since round 1 the Vey rivals reach you within the first hour, and the game gained people, couplings and many fixes, so scores are not comparable with round 1. Same setup as round 1 (fresh Claude Code subagents, `bench/server.mjs` + `play.mjs`, only `llms.txt` to read); `play.mjs help <tool>` and the `usage` on failed calls now show tool arguments. Logs: `bench/results/*_round2.jsonl`, all three replay exactly.
+
+| model | score | milestones | research | actions | calls | failed | game min | stuck on |
+|---|---|---|---|---|---|---|---|---|
+| Claude Sonnet 5.5 | 12,151 | 11 of 38 | 2 | 389 | 98 | 33 | 36 | Mechanisms (green packs) |
+| Claude Haiku 5.5 | 11,034 | 10 of 38 | 1 | 399 | 110 | 28 | 29 | Two lanes, two ways (Logistics research) |
+| Claude Opus 5.5 | 10,242 | 9 of 38 | 3 | 400 | 77 | 16 | 23 | Up the shaft (mine lift) |
+
+Again every run ran out of actions, not game time, and hand logistics was the biggest cost (insert + take: Opus 155, Haiku 123, Sonnet 113). Batching cut calls to a quarter of actions. All three agents named the same pain points: a placement that is "blocked" never says by what (trees, the engineer, another footprint), assemblers take only about 4 of each ingredient by hand, and nothing says which way a mine lift must carry items for "Up the shaft". None of them met the Vey in a way that changed play (first contact comes at 20 game minutes).
+
 That run reached "Two lanes, two ways" and had 14 of 30 mechanism packs made when its actions ran out. Notes on where it lost time are in the pull request that added this folder.
 
 The second run used the fixed tools (pathfinding walk, reach checks, item info, place_line) and replays exactly. It reached the same milestone in 25 game minutes instead of 36, then stopped with 10 actions left because it had no iron plates left for belts and no furnace within reach. "Mechanisms" counts only packs made by an assembler, which it found out after hand-crafting 30. Hand logistics still took 165 of 390 calls (insert 115, take 50). Caveat: the same agent had played this seed before, so it knew the map.

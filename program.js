@@ -62,6 +62,7 @@ function launchCargo(e) {
 function liftoff(e, payload) {
   const P = G.layers[-e.z];
   G.liftoffs.push({ w: curWorldIdOf(P), x: e.x + e.w / 2, y: e.y + e.h / 2, t: 0, payload, silo: e.id });
+  if (CLIMATE_W && CLIMATE_W.led && payload) ledAdd(CLIMATE_W, 'L', payload, 1); // an automatic launch: far worlds keep it up while asleep
   climateAdd(worldOf(curWorldIdOf(P)), launchStrain());
   bump(G.stats, 'launches');
   G.events.push({ type: 'liftoff', payload, n: launches() });

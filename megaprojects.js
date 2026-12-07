@@ -45,13 +45,15 @@ STAR_KINDS.push({ id: 'hole', name: 'Black hole', color: '#ffb070', lum: 0, sun:
   RIVAL_NAMES.maw = ['the Hollow', '#c08aff'];
 }
 // a ring can stand around any settled star: its world is defined up front so saves load
-for (const s of STARS) {
-  if (s.hole) continue;
+function ringWorldOf(s) {
+  if (s.hole) return;
   const nm = s.home ? 'the Hearth' : s.name, id = 'ring-' + s.id;
   PLANET[id] = { id, name: 'Ring of ' + nm.replace(/^the /, ''), color: '#9fd27a', r: 6, orbit: 0, star: s.id, ring: true, norival: true,
     ground: [[104, 150, 76], [122, 160, 88], [206, 196, 150]], trees: ['#1e4a2a', '#2a6a3a', '#5aa65a'], ores: [1, 2, 3, 4, 5, 7, 9, 10, 8, 1, 2, 7],
     about: `A ringworld around ${nm}: a band of land spun for gravity, laid with every ore the builders could bring. Nobody lived here before you.` };
 }
+for (const s of STARS) ringWorldOf(s);
+STAR_HOOKS.push(ringWorldOf); // far stars get theirs when they become known
 
 // ---------- items, buildings, recipes, techs ----------
 Object.assign(ITEMS, {
@@ -191,7 +193,9 @@ function tickMega() {
   if (f > 0 && M.bank < 1) M.bank = Math.min(1, M.bank + TICK * f * diskLevel() / LANTERN.fill);
   if (!M.ended && f >= 1 && M.bank >= 1) { M.ended = true; F.endT = G.time; G.events.push({ type: 'ending' }); }
 }
-function starsShining() { return STARS.filter(s => !s.hole && starLight(s.id) > 0).length; }
+// the stars we know: the ones near home and every settled one, however far
+function starsKnown() { const m = new Map(); for (const s of STARS) if (!s.hole) m.set(s.id, s); for (const s of settledStars()) if (!s.hole) m.set(s.id, s); return [...m.values()]; }
+function starsShining() { return starsKnown().filter(s => starLight(s.id) > 0).length; }
 
 // ---------- what the toasts say ----------
 const MEGA_TEXT = {
@@ -285,7 +289,7 @@ function megaPanel(s) {
   const pct = (id, sid) => `${megaN(id, sid).toLocaleString()} of ${MEGA[id].n.toLocaleString()}`;
   if (!s) {
     if (!G.fade) return '';
-    return `<p><b>Heat Death, aeon ${Math.floor(aeonNow()) + 1}.</b> ${starsShining()} of ${STARS.length - 1} stars still shine. The Maw's disk: ${Math.round(diskLevel() * 100)}%. Lantern ${Math.round(megaFrac('lantern', 'maw') * 100)}% built, bank ${Math.round((G.mega.bank || 0) * 100)}% full.</p>`;
+    return `<p><b>Heat Death, aeon ${Math.floor(aeonNow()) + 1}.</b> ${starsShining().toLocaleString()} of the ${starsKnown().length.toLocaleString()} stars we know still shine. The Maw's disk: ${Math.round(diskLevel() * 100)}%. Lantern ${Math.round(megaFrac('lantern', 'maw') * 100)}% built, bank ${Math.round((G.mega.bank || 0) * 100)}% full.</p>`;
   }
   const out = [], beyond = G.tech.done['stellar-engineering'];
   if (G.fade && !s.hole) { const L = starLight(s.id), d = starDeath(s.id) - aeonNow(); out.push(L <= 0 ? '<p class="mute">This star has gone out.</p>' : `<p class="mute">Goes out in about ${Math.max(0, Math.round(d * FADE.aeon))} s (aeon ${Math.floor(starDeath(s.id)) + 1}).</p>`); }

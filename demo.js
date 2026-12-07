@@ -313,10 +313,10 @@ async function growMega(id, sid, ms, label) {
 // seed ships in flight, their decades squeezed into seconds
 async function hurryFleets(list, ms, label) {
   const t0 = performance.now(), dur = list.map(f => f.eta - f.t0);
-  for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = G.time - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
-  for (const f of list) f.eta = Math.min(f.eta, G.time); await sleep(500);
+  for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = gT() - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
+  for (const f of list) f.eta = Math.min(f.eta, gT()); await sleep(500);
 }
-function sendSeed(from, to) { const ly = lyBetween(from, to), f = { from: from.id, to: to.id, t0: G.time, eta: G.time + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); return f; }
+function sendSeed(from, to) { const ly = lyBetween(from, to), f = { from: from.id, to: to.id, t0: gT(), eta: gT() + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); return f; }
 // load a payload into silos and fire them, with the camera on the first
 async function volley(sl, item, caption) {
   if (!sl.length) return;
@@ -374,8 +374,8 @@ async function beyondScene() {
     if (!step_) break;
     const f = sendSeed(nearestSettled(step_)[0], step_); await hurryFleets([f], 4000, () => `The Maw is out of reach: a stepping stone first, ${nm(step_.id)}.`);
   }
-  for (let i = 0; i < 10 && !stop && !worldOf('maw'); i++) { tickGalaxy(); await sleep(100); }
-  if (!worldOf('maw')) { console.warn('demo: the Maw was not settled'); return; }
+  for (let i = 0; i < 10 && !stop && !settled('maw'); i++) { tickGalaxy(); await sleep(100); }
+  if (!settled('maw')) { console.warn('demo: the Maw was not settled'); return; }
   K.space.close(); await goWorld('maw'); if (stop) return;
   const CP = G.planet, CL = worldOf('maw').land;
   ui.look = [CL.x + 1.5, CL.y + 1.5]; ui.zoomTo = 0.5;
@@ -421,7 +421,7 @@ async function beyondScene() {
     if (k > 0.3 && k < 0.5) { GV.cx += (STAR.home.x - GV.cx) * 0.05; GV.cy += (STAR.home.y - GV.cy) * 0.05; GV.zoom += (13 - GV.zoom) * 0.05; }
     else if (k >= 0.6) { GV.cx += (STAR.maw.x - GV.cx) * 0.03; GV.cy += (STAR.maw.y - GV.cy) * 0.03; GV.zoom += (11 - GV.zoom) * 0.03; }
     if (li < lines.length && a >= lines[li][0]) { say(lines[li][1]); li++; }
-    else if (performance.now() % 3000 < 160 && li > 0 && a - lines[li - 1][0] > 0.35) say(`Aeon ${Math.floor(a) + 1}: ${starsShining()} stars left. Lantern ${Math.round(megaFrac('lantern', 'maw') * 100)}% built, bank ${Math.round(G.mega.bank * 100)}% full. The disk: ${Math.round(diskLevel() * 100)}%.`);
+    else if (performance.now() % 3000 < 160 && li > 0 && a - lines[li - 1][0] > 0.35) say(`Aeon ${Math.floor(a) + 1}: ${starsShining().toLocaleString()} stars left. Lantern ${Math.round(megaFrac('lantern', 'maw') * 100)}% built, bank ${Math.round(G.mega.bank * 100)}% full. The disk: ${Math.round(diskLevel() * 100)}%.`);
     if (k >= 1) break; await sleep(160);
   }
   G.mega.bank = Math.max(G.mega.bank, 0.999); for (let i = 0; i < 400 && !stop && !G.mega.ended; i++) { G.mega.bank = 1; tickMega(); await sleep(20); }
@@ -430,12 +430,41 @@ async function beyondScene() {
   showEnding(); await sleep(14000);
   const ov = document.getElementById('ending'); if (ov) { ov.style.opacity = 0; await sleep(700); ov.style.display = 'none'; }
 }
+// Wildseeds and wild swarms: the galaxy fills by itself, hours of it in under a minute, on the map
+async function wildScene() {
+  const ease = u => u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+  const GV = K.space.gal, kNow = () => ((Math.log10(Math.max(1, G.power.smooth + sphereWatts())) - 6) / 10).toFixed(2);
+  G.tech.done.wildseeds = true;
+  K.space.galaxy('home'); GV.sel = null; GV.zoom = 10; GV.cx = 0; GV.cy = 0; await sleep(800);
+  say(`Wildseeds. Every settled star now builds seed ships of its own once it has rooted, and sends them to the nearest free stars. Nobody has to launch them. The galaxy has about ${galaxyStarCount().toLocaleString()} stars.`); await sleep(7500);
+  const total = 14 * 3600, MS = 50000, t0 = performance.now(), z0 = GV.zoom, z1 = 0.42;
+  let done = 0, swarm = false, said = 0;
+  for (;;) {
+    if (stop) return;
+    const k = Math.min(1, (performance.now() - t0) / MS), want = total * k;
+    if (want > done) { galaxyLeap(want - done, 10); done = want; }
+    if (!swarm && k > 0.3) { swarm = true; G.tech.done['wild-swarms'] = true; say('Wild swarms. Every settled star builds its own collectors too, and closes a sphere around itself.'); said = performance.now() + 5000; }
+    GV.zoom = z0 * Math.pow(z1 / z0, ease(k)); GV.cx = GAL.cx * 0.3 * ease(k); GV.cy = GAL.cy * 0.3 * ease(k);
+    if (performance.now() > said) { const c = galaxyCounts(); say(`Time-lapse, millennia: ${c.settled.toLocaleString()} stars settled, ${c.wild.toLocaleString()} seeds in flight, ${c.spheres.toLocaleString()} spheres. K ${kNow()}.`); said = performance.now() + 600; }
+    if (k >= 1) break; await sleep(120);
+  }
+  const c = galaxyCounts();
+  say(`${c.settled.toLocaleString()} stars. Only the world you stand on runs in full: every other base keeps its books, what it made, ate and launched each second, and carries on from them while nobody watches.`); await sleep(9000);
+  if (c.lost) { say(`${c.lost.toLocaleString()} seeds were shot down on the way: some peoples out there are far ahead of a seed. The frontier flows around them.`); await sleep(6000); }
+}
+async function wildAlone() { // the wildseeds time-lapse by itself, for tests
+  stop = false; K.startGame(false); ui.demo = true; newGame(20261205);
+  for (const t of TECHS) if (!['wildseeds', 'wild-swarms', 'stellar-engineering', 'thinking-shells', 'ringworlds', 'black-hole-engineering', 'hole-taps', 'last-lantern', 'self-improvement'].includes(t.id)) G.tech.done[t.id] = true;
+  G.age = AGES.findIndex(a => a.id === 'galactic'); G.dyson.swarm = SPHERE.collectors;
+  for (const s of seedTargets('home').slice(0, 4)) settle(s.id);
+  await wildScene(); K.space.close(); ui.demo = false; $('cap').style.display = 'none';
+}
 async function beyondAlone() { // the megaprojects scene by itself, for tests: a galaxy fast-forwarded to the edge of Beyond
   stop = false; K.startGame(false); ui.demo = true; newGame(20261205);
   for (const t of TECHS) if (!['stellar-engineering', 'thinking-shells', 'ringworlds', 'black-hole-engineering', 'hole-taps', 'last-lantern', 'self-improvement'].includes(t.id)) G.tech.done[t.id] = true;
   G.age = AGES.findIndex(a => a.id === 'galactic'); G.dyson.swarm = SPHERE.collectors; G.dyson.asteroids = SPHERE.belt; G.dyson.planets = ['ashen', 'velm', 'gorr', 'nix'];
   for (const s of seedTargets('home').slice(0, 4)) settle(s.id);
-  const sp = STARS.find(s => !s.home && settled(s.id)); G.galaxy.spheres[sp.id] = GALAXY.starSphere; tickGalaxy();
+  const sp = STARS.find(s => !s.home && settled(s.id)); G.galaxy.spheres[sp.id] = GALAXY.starSphere; tickGalaxySecond(0);
   const HP = G.planet, cx = HP.W >> 1, cy = HP.H >> 1;
   for (const [dx, dy] of [[20, -20], [20, 0], [20, 20]]) { const s = ring(cx + dx, cy + dy, 12, (x, y) => rectOK(HP, x - 1, y - 1, 7, 7)); if (s) { clearRect(HP, s[0], s[1], 5, 5); HP.place('rocket-silo', s[0], s[1], 0); } }
   rebuildAll();
@@ -1169,8 +1198,8 @@ async function run2() {
       K.space.galaxy('home'); GV.zoom = 26; await sleep(1500);
       const hurry = async (list, ms, label) => {
         const t0 = performance.now(), dur = list.map(f => f.eta - f.t0);
-        for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = G.time - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
-        for (const f of list) f.eta = Math.min(f.eta, G.time); await sleep(400);
+        for (;;) { if (stop) return; const k = Math.min(1, (performance.now() - t0) / ms); list.forEach((f, i) => { f.t0 = gT() - k * dur[i]; f.eta = f.t0 + dur[i]; }); if (label) say(label(k)); if (k >= 1) break; await sleep(150); }
+        for (const f of list) f.eta = Math.min(f.eta, gT()); await sleep(400);
       };
       const f1 = G.galaxy.fleets.find(f => f.to === first.id);
       say(`Ten years a light-year: ${Math.round(f1.ly * 10)} years in flight. Ember keeps working while it crosses.`); await sleep(4500);
@@ -1210,15 +1239,16 @@ async function run2() {
       // ---- centuries: seed ships leave from every settled star ----
       K.space.galaxy(first.id); GV.zoom = 13; await sleep(1200);
       say('Time-lapse, centuries. Every settled star builds silos and sends seed ships of its own.'); await sleep(4500);
-      const launchWave = n => { const out = []; for (const s of STARS.filter(q => settled(q.id))) for (const t of seedTargets(s.id).slice(0, 2)) { if (out.length >= n) break; if (G.galaxy.fleets.some(f => f.to === t.id)) continue; const ly = lyBetween(s, t); const f = { from: s.id, to: t.id, t0: G.time, eta: G.time + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); out.push(f); } return out; };
+      const launchWave = n => { const out = []; for (const s of STARS.filter(q => settled(q.id))) for (const t of seedTargets(s.id).slice(0, 2)) { if (out.length >= n) break; if (G.galaxy.fleets.some(f => f.to === t.id)) continue; const ly = lyBetween(s, t); const f = { from: s.id, to: t.id, t0: gT(), eta: gT() + ly * GALAXY.lyTime, ly: +ly.toFixed(2) }; G.galaxy.fleets.push(f); out.push(f); } return out; };
       const hostileWave = 1;
       for (let wave = 0; wave < 3 && !stop; wave++) {
         if (wave === hostileWave) {
           // one of the new stars belongs to people far ahead of its seed
-          const hs = STARS.find(q => settled(q.id) && !q.home && q.id !== first.id && G.rivals[q.id]);
-          if (hs) {
-            const hr = G.rivals[hs.id]; K.space.close();
-            if (!travel(hs.id)) { while (!stop && G.flight) await sleep(100); await sleep(600); }
+          const hs = STARS.find(q => settled(q.id) && !q.home && !q.hole && q.id !== first.id);
+          if (hs) K.space.close();
+          if (hs && !travel(hs.id)) { while (!stop && G.flight) await sleep(100); await sleep(600); } // the seed's base unfolds as we land, and its people find us
+          const hr = hs && G.rivals[hs.id];
+          if (hr) {
             const HPl = G.planet, HL = worldOf(hs.id).land;
             hr.hold = true; growRival(hr, 3, 5, 6, 6, 48); hr.contact = true; hr.met = G.time;
             ui.look = [hr.hx + 2.5, hr.hy + 2.5]; ui.zoomTo = 0.4;
@@ -1247,9 +1277,10 @@ async function run2() {
         await sleep(1200);
       }
       const set = STARS.filter(q => settled(q.id)), nS = set.filter(q => starSphere(q.id) >= 1).length;
-      const peoples = set.filter(q => !q.home).map(q => G.rivals[q.id] && G.rivals[q.id].name).filter(Boolean).slice(0, 4);
+      const peoples = set.filter(q => !q.home).map(q => (G.rivals[q.id] || {}).name || (RIVAL_NAMES[q.id] || [])[0]).filter(Boolean).slice(0, 4);
       GV.sel = null;
       say(`${set.length} stars settled, ${nS} of them in a shell. ${peoples.length ? peoples.join(', ').replace(/^the /, 'The ') + ' and others share them with us.' : ''} K ${kNow()}.`); await sleep(8000);
+      if (!stop) await wildScene();
       K.space.close();
       if (!stop) await beyondScene();
     }
@@ -1258,6 +1289,6 @@ async function run2() {
   $('cap').style.display = 'none';
 }
 $('bDemo2').addEventListener('click', () => { K.sfx('place'); run2().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
-K.demo2 = run2; K.demoWorlds = strangeWorlds; K.demoBeyond = beyondAlone; // the strange-worlds scene alone, for tests
+K.demo2 = run2; K.demoWorlds = strangeWorlds; K.demoBeyond = beyondAlone; K.demoWild = wildAlone; // the strange-worlds scene alone, for tests
 $('bDemo').addEventListener('click', () => { K.sfx('place'); run().catch(e => { console.error(e); ui.warp = 0; $('cap').style.display = 'none'; }); });
 }

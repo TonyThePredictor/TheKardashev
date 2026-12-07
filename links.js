@@ -151,6 +151,6 @@ function stormHitsRival(P, e, why) {
 // ---- once a tick, after rivals and war ----
 function tickLinks() {
   if (((G.time * 60) | 0) % 60 !== 0) return;
-  for (const w of G.worlds) { if (w.plat) continue; linkWorld(w); }
-  if (((G.time * 60) | 0) % (60 * LINK.migrateEvery) === 0) for (const w of G.worlds) if (!w.plat && typeof homesOf === 'function') tickMigration(w);
+  for (const w of G.worlds) { if (w.plat || w.sleep) continue; linkWorld(w); }
+  if (((G.time * 60) | 0) % (60 * LINK.migrateEvery) === 0) for (const w of G.worlds) if (!w.plat && !w.sleep && typeof homesOf === 'function') tickMigration(w);
 }

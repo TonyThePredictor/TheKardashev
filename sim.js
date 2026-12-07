@@ -28,7 +28,7 @@ function newGame(seed) {
   resetExt();
 }
 // later-age state kept on G and saved as is
-const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [] }), plats: () => [], flow: () => newFlow(), shipments: () => [], liftoffs: () => [], cwires: () => [] };
+const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [], out: {} }), plats: () => [], flow: () => newFlow(), shipments: () => [], liftoffs: () => [], cwires: () => [] };
 function resetExt() { for (const k in EXT) G[k] = EXT[k](); }
 
 // ---------- inventory helpers ----------
@@ -151,12 +151,15 @@ function tick() {
   // every colonized planet runs at once; G.layers points at the one being ticked
   let total = 0, cap = 0, dem = 0;
   const here = G.layers;
+  tickSleep(); // farworlds.js: worlds around other stars that nobody is looking at run as summaries
   for (const w of G.worlds) {
+    if (w.sleep) { const r = sleepWorld(w); total += r.total; cap += r.cap; dem += r.dem; continue; }
     G.layers = w.layers; World.nets = w.nets;
     const r = tickWorld(w); total += r.total; cap += r.cap; dem += r.dem;
+    if (w.led) w.pow = r;
   }
   G.layers = here; World.nets = curWorld().nets;
-  for (const w of G.worlds) { tickPeople(w); if (w.plat) continue; tickWeather(w); tickTraits(w); }
+  for (const w of G.worlds) { if (w.sleep) continue; tickPeople(w); if (w.plat) continue; tickWeather(w); tickTraits(w); }
   tickRivalPeople();
   tickAI();
   tickRivals(); tickWar(); tickLinks();
@@ -581,6 +584,7 @@ function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane &&
 // ---------- research ----------
 function researchUnit(id) {
   G.tech.prog[id] = (G.tech.prog[id] || 0) + 1;
+  if (CLIMATE_W && CLIMATE_W.led) ledAdd(CLIMATE_W, 'r', id, 1); // farworlds.js keeps the books of far worlds
   const t = TECH[id];
   if (G.tech.prog[id] >= t.units && !G.tech.done[id]) {
     G.tech.done[id] = true; G.tech.cur = null;
@@ -746,7 +750,7 @@ function pickUp(e, partner) {
 // A flight: liftoff seen from the ground (0-4 s), the trip in the system view (4-14 s),
 // then the pod falls onto the new world (14-18 s). The sim owns the clock; ui.js only draws it.
 const FLIGHT = { up: 4, arrive: 14, land: 18 };
-function colonized(pid) { return !!worldOf(pid); }
+function colonized(pid) { return !!worldOf(pid) || (pid !== 'home' && !!(G.galaxy && G.galaxy.out && G.galaxy.out[pid])); } // a settled star counts before its base unfolds
 function launchCheck(e, dest) {
   if (!e || e.k !== 'silo') return 'that is not a rocket silo';
   if (G.flight) return 'a rocket is already in flight';
@@ -776,6 +780,7 @@ function launchRocket(e, dest) {
 // travel between colonized planets in a small shuttle (no rocket needed once a colony exists)
 function travelCheck(dest) {
   if (G.flight) return 'already in flight';
+  STAR[dest]; // a far star becomes known, with its world
   const p = PLANET[dest]; if (!p) return 'unknown planet';
   if (dest === G.player.w) return 'you are already there';
   if (!colonized(dest)) return `${p.name} has no colony yet: launch a colony pod from a rocket silo`;
@@ -809,6 +814,7 @@ function tickFlight() {
   if (f.t >= FLIGHT.arrive && !f.arrived) {
     f.arrived = true;
     let w = worldOf(f.dest);
+    if (!w) w = materialize(f.dest); // a settled star's base unfolds as the courier lands
     if (!w) { w = makeWorld(f.dest, seedFor(f.dest)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; }
     const L = w.land || { x: (w.layers[0].W >> 1) - 1, y: (w.layers[0].H >> 1) - 1 };
     G.player.w = f.dest; G.player.z = 0; G.layers = w.layers; G.planet = w.layers[0];
@@ -865,7 +871,7 @@ function saveGame() {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -889,7 +895,7 @@ function loadGame() {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load

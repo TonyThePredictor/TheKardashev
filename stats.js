@@ -26,6 +26,7 @@ function flowAdd(side, item, n, wid) {
   if (!item || !(n > 0) || !G.flow) return;
   const w = wid || flowWorld(), c = G.flow.cur[w] || (G.flow.cur[w] = { p: {}, c: {} }), m = c[side];
   m[item] = (m[item] || 0) + n;
+  if (!wid && CLIMATE_W && CLIMATE_W.led) ledAdd(CLIMATE_W, side, item, n); // the books of a far world (farworlds.js)
 }
 const flowMade = (item, n = 1, wid) => flowAdd('p', item, n, wid);
 const flowUsed = (item, n = 1, wid) => flowAdd('c', item, n, wid);

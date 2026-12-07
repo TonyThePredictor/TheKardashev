@@ -50,7 +50,7 @@ function tickAIMachines(P, w, sat, want) {
 function tickAI() {
   const A = G.ai; if (!A || !G.tech.done['machine-learning']) return;
   let farms = 0, over = 0;
-  for (const w of G.worlds) for (const P of w.layers) for (const e of P.ents.values()) { if (e.k === 'compute' && e.working) farms++; else if (e.k === 'oversight' && e.working) over++; }
+  for (const w of G.worlds) { if (w.sleep) { farms += w.sleep.farms; over += w.sleep.over; continue; } for (const P of w.layers) for (const e of P.ents.values()) { if (e.k === 'compute' && e.working) farms++; else if (e.k === 'oversight' && e.working) over++; } }
   A.farms = farms; A.over = over;
   const ceil = aiCeiling();
   if (farms) {

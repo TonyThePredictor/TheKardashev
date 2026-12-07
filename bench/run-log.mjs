@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { score } from './game.mjs';
 
 // the game commit a run was played on: a replay must use the same rules
-// (KARDASHEV_GAME_VERSION when the game ships without git, as in the kardashev-mcp package)
+// (KARDASHEV_GAME_VERSION when the game ships without git, as in the the-kardashev-mcp package)
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const gameVersion = process.env.KARDASHEV_GAME_VERSION || (() => { try { return execSync('git rev-parse HEAD', { cwd: HERE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return 'unknown'; } })();
 

@@ -1,5 +1,5 @@
 // Copies the game (index.html, its scripts, llms.txt) and the benchmark harness
-// into this package, so `npx kardashev-mcp` runs without the repository.
+// into this package, so `npx the-kardashev-mcp` runs without the repository.
 // Runs on `npm pack` / `npm publish`, and on every start from a clone.
 import fs from 'node:fs';
 import path from 'node:path';

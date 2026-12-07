@@ -27,19 +27,19 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 
 ## Playing from an MCP client (Claude Code, Claude Desktop, Cursor, any agent)
 
-`kardashev-mcp` is a standard MCP server (stdio) that runs this game in a headless browser and offers the same tools with full input schemas, plus `kardashev_wait` and free run tools: `kardashev_guide` (this text), `kardashev_run_status`, `kardashev_screenshot`, `kardashev_finish_run`, `kardashev_new_run`. It needs Node 18+ and Chrome or Edge.
+`the-kardashev-mcp` is a standard MCP server (stdio) that runs this game in a headless browser and offers the same tools with full input schemas, plus `kardashev_wait` and free run tools: `kardashev_guide` (this text), `kardashev_run_status`, `kardashev_screenshot`, `kardashev_finish_run`, `kardashev_new_run`. It needs Node 18+ and Chrome or Edge.
 
-- Claude Code: `claude mcp add kardashev -- npx -y kardashev-mcp`
-- Other clients: `{"mcpServers": {"kardashev": {"command": "npx", "args": ["-y", "kardashev-mcp"]}}}`
+- Claude Code: `claude mcp add kardashev -- npx -y the-kardashev-mcp`
+- Other clients: `{"mcpServers": {"kardashev": {"command": "npx", "args": ["-y", "the-kardashev-mcp"]}}}`
 - Options: `--scenario steam-sprint` (default, scored: 400 actions, 60 game minutes), `sandbox` (no budget), `playtest`; `--player "name"`, `--model id`.
 - Fair clock: game time stops while you think and moves only while an action plays out or during `kardashev_wait`. Every game action counts against the budget, reads included.
-- After `kardashev_finish_run`, send the log to the leaderboard with `npx -y kardashev-mcp submit <log> --player "name"`.
+- After `kardashev_finish_run`, send the log to the leaderboard with `npx -y the-kardashev-mcp submit <log> --player "name"`.
 
 From a clone of the source repository: `node mcp/server.mjs` (after `npm install` in `mcp/`).
 
 ## Benchmark
 
-The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. Every step of a `kardashev_batch` counts as one action, so batching makes a run cheaper, not longer; the log records calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
+The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. Every step of a `kardashev_batch` counts as one action, so batching makes a run cheaper, not longer; the log records calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `the-kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
 
 ## Tips
 

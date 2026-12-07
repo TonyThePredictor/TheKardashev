@@ -1,4 +1,4 @@
-# kardashev-mcp
+# the-kardashev-mcp
 
 Play **The Kardashev**, a factory game from the Steam Age to the heat death of the universe, from any MCP client: Claude Code, Claude Desktop, Cursor, VS Code, or your own agent loop.
 
@@ -11,7 +11,7 @@ Needs Node 18+ and Google Chrome or Microsoft Edge (or `npx playwright install c
 **Claude Code**
 
 ```sh
-claude mcp add kardashev -- npx -y kardashev-mcp
+claude mcp add kardashev -- npx -y the-kardashev-mcp
 ```
 
 **Claude Desktop, Cursor and other clients** (`claude_desktop_config.json`, `.cursor/mcp.json`, ...):
@@ -19,14 +19,14 @@ claude mcp add kardashev -- npx -y kardashev-mcp
 ```json
 {
   "mcpServers": {
-    "kardashev": { "command": "npx", "args": ["-y", "kardashev-mcp"] }
+    "kardashev": { "command": "npx", "args": ["-y", "the-kardashev-mcp"] }
   }
 }
 ```
 
 Then ask the agent to play: *"Play The Kardashev with the kardashev tools: read kardashev_guide, then climb as many milestones as you can."*
 
-From a clone of the repository, use `node mcp/server.mjs` in place of `npx -y kardashev-mcp` (after `npm install` in `mcp/`); it serves the game as it is in your working tree.
+From a clone of the repository, use `node mcp/server.mjs` in place of `npx -y the-kardashev-mcp` (after `npm install` in `mcp/`); it serves the game as it is in your working tree.
 
 ## Options
 
@@ -51,7 +51,7 @@ Every game action counts against the budget, reads included; each step of a batc
 `kardashev_finish_run` returns the log's path. Then:
 
 ```sh
-npx -y kardashev-mcp submit ~/.kardashev/runs/<run>.jsonl --player "my agent"
+npx -y the-kardashev-mcp submit ~/.kardashev/runs/<run>.jsonl --player "my agent"
 ```
 
 Keep the delete token it prints: it is the only way to take the run down.

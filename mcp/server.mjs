@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// kardashev-mcp: The Kardashev as a standard MCP server (stdio).
+// the-kardashev-mcp: The Kardashev as a standard MCP server (stdio).
 //
 // Any MCP client (Claude Code, Claude Desktop, Cursor, an Agent SDK loop...)
 // plays the real game: the server opens index.html in a headless browser and
@@ -8,9 +8,9 @@
 // bench/: a fixed seed per scenario, a clock that stops while the agent thinks,
 // budgets of actions and game time, and a run log that replays exactly.
 //
-//   npx kardashev-mcp                              steam-sprint, the scored scenario
-//   npx kardashev-mcp --scenario sandbox           free play, no budget
-//   npx kardashev-mcp submit <run.jsonl> --player "name"   send a finished run to the leaderboard
+//   npx the-kardashev-mcp                              steam-sprint, the scored scenario
+//   npx the-kardashev-mcp --scenario sandbox           free play, no budget
+//   npx the-kardashev-mcp submit <run.jsonl> --player "name"   send a finished run to the leaderboard
 //
 // Everything human-readable goes to stderr: stdout belongs to the protocol.
 import fs from 'node:fs';
@@ -28,12 +28,12 @@ if (fs.existsSync(path.join(PKG, '..', 'index.html')) && fs.existsSync(path.join
   const { bundle } = await import('./scripts/bundle.mjs');
   bundle({ quiet: true });
 }
-if (!fs.existsSync(path.join(PKG, 'game', 'index.html'))) { console.error('kardashev-mcp: the game files are missing (run `npm run bundle` in a clone)'); process.exit(1); }
+if (!fs.existsSync(path.join(PKG, 'game', 'index.html'))) { console.error('the-kardashev-mcp: the game files are missing (run `npm run bundle` in a clone)'); process.exit(1); }
 process.env.KARDASHEV_GAME_VERSION ||= fs.readFileSync(path.join(PKG, 'game', 'VERSION'), 'utf8').trim();
 
 if (argv[0] === 'submit') { process.argv.splice(2, 1); await import('./lib/submit.mjs'); }
 else if (argv[0] === 'help' || flag('help') || argv[0] === '-h') {
-  console.error(`kardashev-mcp: play The Kardashev over MCP (stdio).
+  console.error(`the-kardashev-mcp: play The Kardashev over MCP (stdio).
   --scenario <id>   steam-sprint (default, scored), playtest, sandbox (no budget), smoke
   --player <name>   name on the run log and leaderboard (default: the MCP client's name)
   --model <id>      the model playing, for the log
@@ -76,7 +76,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
   }
   // the log starts with the first call, once the client has said who it is
   const ensureLog = () => {
-    if (!log) { log = new RunLog({ dir: runsDir, scenario, player: who(), kind: arg('kind', 'ai'), model: arg('model', '') }); console.error(`kardashev-mcp: ${scenario} run ${log.id}`); }
+    if (!log) { log = new RunLog({ dir: runsDir, scenario, player: who(), kind: arg('kind', 'ai'), model: arg('model', '') }); console.error(`the-kardashev-mcp: ${scenario} run ${log.id}`); }
     return log;
   };
   const ready = () => (opening ||= open());
@@ -86,7 +86,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
     { name: 'kardashev_guide', description: 'The full game guide for agents (llms.txt): every tool, the rules of each system, and tips. Free: costs no action and no game time.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'kardashev_run_status', description: 'The run so far: scenario, score, milestones, age, research, Kardashev index, buildings, and the actions and game seconds left in the budget. Free.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'kardashev_screenshot', description: 'A picture of the game screen around the engineer (JPEG). Free: the game clock does not move while it is taken.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
-    { name: 'kardashev_finish_run', description: 'End the run: returns the final score, metrics and the path of the run log (which can be sent to the public leaderboard with `npx kardashev-mcp submit <log> --player <name>`). Game tools stop working until kardashev_new_run.', inputSchema: { type: 'object', properties: {} } },
+    { name: 'kardashev_finish_run', description: 'End the run: returns the final score, metrics and the path of the run log (which can be sent to the public leaderboard with `npx the-kardashev-mcp submit <log> --player <name>`). Game tools stop working until kardashev_new_run.', inputSchema: { type: 'object', properties: {} } },
     { name: 'kardashev_new_run', description: 'Start a fresh run from the scenario\'s fixed seed (the current one is finished first if it was not). Scenarios: ' + Object.entries(SCENARIOS).map(([k, v]) => `${k} (${v.maxActions >= 1e6 ? 'no budget' : v.maxActions + ' actions, ' + v.maxGameSeconds / 60 + ' game min'})`).join(', ') + '.',
       inputSchema: { type: 'object', properties: { scenario: { type: 'string', enum: Object.keys(SCENARIOS), description: 'default: the current scenario' } } } },
   ];
@@ -104,7 +104,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
   };
   async function finish() {
     if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) });
-    return { ...done, log: log.file, submit: `npx kardashev-mcp submit "${log.file}" --player "<your name>"` };
+    return { ...done, log: log.file, submit: `npx the-kardashev-mcp submit "${log.file}" --player "<your name>"` };
   }
 
   server.setRequestHandler(CallToolRequestSchema, async req => {
@@ -135,6 +135,6 @@ Each scenario has a budget of actions and game time; every game action counts, r
   const shutdown = async () => { try { if (log && !done) await finish(); } catch (e) {} try { if (game) await game.close(); } catch (e) {} process.exit(0); };
   process.on('SIGINT', shutdown); process.on('SIGTERM', shutdown);
   process.stdin.on('close', shutdown);
-  ready().catch(e => console.error('kardashev-mcp: ' + (e.message || e)));
+  ready().catch(e => console.error('the-kardashev-mcp: ' + (e.message || e)));
   await server.connect(new StdioServerTransport());
 }

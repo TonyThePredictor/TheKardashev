@@ -545,7 +545,7 @@ function updateInserter(P, e, b, sat, want) {
     if (e.on === false) { e.status = 'off'; return; } // its wire condition says no
     e.status = 'waiting';
     if (!src || !dst) return;
-    if (b.burner && e.energy <= 0 && !e.fuel) {
+    if (b.burner && e.energy < b.power * TICK && !e.fuel) {
       // a hungry burner inserter feeds itself from the fuel it handles
       for (const it of provides(src)) if (isFuel(it) && takeFrom(src, it)) { e.fuel = { item: it, n: 1 }; break; }
       if (!e.fuel) { e.status = 'nofuel'; return; }
@@ -557,7 +557,17 @@ function updateInserter(P, e, b, sat, want) {
     }
     return;
   }
-  if (b.burner) { const bf = burn(e, b.power * TICK); if (!bf) { e.status = 'nofuel'; return; } f = bf; }
+  if (b.burner) {
+    let bf = burn(e, b.power * TICK);
+    if (!bf) {
+      // ran dry mid-swing: refuel from the fuel it handles, or burn the fuel in its hand
+      if (src) for (const it of provides(src)) if (isFuel(it) && takeFrom(src, it)) { e.fuel = { item: it, n: 1 }; break; }
+      if (!e.fuel && e.hand && isFuel(e.hand)) { e.fuel = { item: e.hand, n: 1 }; e.hand = null; e.phase = 2; e.t = 0; }
+      if (e.fuel) bf = burn(e, b.power * TICK);
+    }
+    if (!bf) { e.status = 'nofuel'; return; }
+    f = bf;
+  }
   e.status = 'working';
   e.t += TICK * f * b.rate * 2;
   if (e.phase === 1 && e.t >= 1) {

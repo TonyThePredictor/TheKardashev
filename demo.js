@@ -457,8 +457,10 @@ async function wildAlone() { // the wildseeds time-lapse by itself, for tests
   for (const t of TECHS) if (!['wildseeds', 'wild-swarms', 'stellar-engineering', 'thinking-shells', 'ringworlds', 'black-hole-engineering', 'hole-taps', 'last-lantern', 'self-improvement'].includes(t.id)) G.tech.done[t.id] = true;
   G.age = AGES.findIndex(a => a.id === 'galactic'); G.dyson.swarm = SPHERE.collectors;
   for (const s of seedTargets('home').slice(0, 4)) settle(s.id);
-  await wildScene(); K.space.close(); ui.demo = false; $('cap').style.display = 'none';
+  await wildScene(); ui.demo = false; $('cap').style.display = 'none'; // the map stays open to explore
 }
+// #galaxy-demo in the address opens straight into the wildseeds time-lapse
+if (/galaxy-demo/.test(location.hash)) setTimeout(() => wildAlone().catch(e => console.error(e)), 600);
 async function beyondAlone() { // the megaprojects scene by itself, for tests: a galaxy fast-forwarded to the edge of Beyond
   stop = false; K.startGame(false); ui.demo = true; newGame(20261205);
   for (const t of TECHS) if (!['stellar-engineering', 'thinking-shells', 'ringworlds', 'black-hole-engineering', 'hole-taps', 'last-lantern', 'self-improvement'].includes(t.id)) G.tech.done[t.id] = true;

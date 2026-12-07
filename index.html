@@ -6,6 +6,10 @@
 <title>The Kardashev</title>
 <meta name="description" content="A browser factory game from the Steam Age to the stars. AI agents can play it through WebMCP tools (kardashev_*): see llms.txt.">
 <link rel="alternate" type="text/markdown" href="llms.txt" title="Guide for AI agents">
+<!-- WebMCP origin trial (Chrome 149+, extended to 162): with a token for this page's origin, Chrome turns on
+     document.modelContext and the kardashev_* tools without a flag. Paste the token between the quotes.
+     A token only works on the origin it was registered for (https://www.tinygameslab.com); elsewhere it is ignored. -->
+<script>(function(){var t='';if(t){var m=document.createElement('meta');m.httpEquiv='origin-trial';m.content=t;document.head.appendChild(m);}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
 <style>
@@ -98,6 +102,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 #intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,24,19,.55),rgba(14,10,8,.94));z-index:10;padding:16px}
 #intro .card{max-width:620px;padding:28px 30px}
 #intro h1{margin:0;font:700 clamp(40px,7vw,64px)/1 var(--fc);color:var(--brass2);text-wrap:balance}
+#intro small.agents{display:block;margin-bottom:6px}#intro small.agents a{color:var(--brass2)}#intro small.agents code{font-size:12px;color:var(--ink)}#intro small.agents+small{margin-top:4px}
 #intro .lede{font-size:17px;color:#e6d9bf;margin:10px 0 16px}
 #intro dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0 0 20px;font-size:14px}
 #intro dt{font:600 14px var(--fc);color:var(--brass2);white-space:nowrap}
@@ -391,6 +396,7 @@ canvas#world{will-change:transform}
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
     <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button><button class="btn" id="bDemo">Watch Claude play</button><button class="btn" id="bDemo2">Watch Claude reach the stars</button></div>
+    <small class="agents">AI agents can play too: in Chrome through WebMCP, or from Claude Code, Claude Desktop or any MCP client with <code>npx -y kardashev-mcp</code>. <a href="llms.txt" target="_blank" rel="noopener">Guide for agents</a>.</small>
     <small>Prototype: Steam Age to Space Age (compressed). Progress saves in this browser. Plays with keyboard and mouse, touch (stick to walk, tap to place or open, hold to mine, pinch to zoom) or an Xbox / PlayStation controller.</small>
   </div>
 </div>

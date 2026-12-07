@@ -15,7 +15,7 @@ function say(text) {
   const c = $('cap'); c.innerHTML = '<b>Claude</b>' + text; c.style.display = 'block'; c.style.opacity = 1;
   clearTimeout(capT); capT = setTimeout(() => { c.style.opacity = 0; }, 2500 + text.length * 45);
 }
-const scr = (tx, ty) => { const S = 32 * cam.zoom; return [(tx + 0.5 - cam.x) * S + innerWidth / 2, (ty + 0.5 - cam.y) * S + innerHeight / 2]; };
+const scr = (tx, ty) => { const S = 32 * cam.zoom; return dioProject((tx + 0.5 - cam.x) * S + innerWidth / 2, (ty + 0.5 - cam.y) * S + innerHeight / 2); };
 async function walkTo(x, y, ms = 5000) {
   const t0 = performance.now();
   while (!stop && performance.now() - t0 < ms) {

@@ -43,7 +43,7 @@ function toast(html, ms = 3600) {
 }
 
 // ---------- coordinates ----------
-function tileAt(mx, my) { const S = 32 * cam.zoom; return { x: Math.floor((mx - CW / 2) / S + cam.x), y: Math.floor((my - CH / 2) / S + cam.y) }; }
+function tileAt(mx, my) { if (typeof dioUnproject === 'function') [mx, my] = dioUnproject(mx, my); const S = 32 * cam.zoom; return { x: Math.floor((mx - CW / 2) / S + cam.x), y: Math.floor((my - CH / 2) / S + cam.y) }; }
 function inReach(x, y) { return Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) <= REACH; }
 function ghostPos(t) {
   const [w, h] = G.planet.dims(ui.cursor, ui.dir);
@@ -99,7 +99,7 @@ function aimAt(x, y) {
         if (d >= 0) { ui.dir = d; if (ui.drag.e && ui.drag.e.k === 'belt' && ui.drag.e.dir !== d && G.planet.ents.has(ui.drag.e.id)) { ui.drag.e.dir = d; G.planet.dirty = true; } }
       }
       const save = { ...ui.mouse };
-      const S = 32 * cam.zoom; ui.mouse.x = (nx + 0.5 - cam.x) * S + CW / 2; ui.mouse.y = (ny + 0.5 - cam.y) * S + CH / 2;
+      const S = 32 * cam.zoom; [ui.mouse.x, ui.mouse.y] = dioProject((nx + 0.5 - cam.x) * S + CW / 2, (ny + 0.5 - cam.y) * S + CH / 2);
       const placed = tryPlace();
       ui.mouse.x = save.x; ui.mouse.y = save.y; updateHover();
       ui.drag = { x: nx, y: ny, e: placed || G.planet.entAt(nx, ny) };
@@ -498,7 +498,7 @@ function renderWin(force) {
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
+    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
       <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
@@ -770,6 +770,7 @@ function winAction(t0, ev) {
   else if (d.act === 'save') { $('mmsg').textContent = saveGame() ? 'Saved.' : 'Could not save in this browser.'; return; }
   else if (d.act === 'new') { $('wb').querySelector('.confirm').innerHTML = `<span>Start over? Your current factory is lost.</span><button class="btn primary" data-act="new2">Yes, new game</button><button class="btn" data-act="cancel">Keep playing</button>`; return; }
   else if (d.act === 'new2') { try { localStorage.removeItem('kardashev-save'); } catch (x) {} startGame(false); closeWin(); return; }
+  else if (d.act === 'look') { setNightShift(!NIGHT.on); renderWin(true); return; }
   else if (d.act === 'cancel') { renderWin(true); return; }
   renderWin(true);
 }
@@ -1046,7 +1047,7 @@ function pollPad(dt) {
     // right stick aims a cursor around the engineer
     pad.cx += ax(2) * dt * 14; pad.cy += ax(3) * dt * 14;
     const l = Math.hypot(pad.cx, pad.cy), m = REACH - 1; if (l > m) { pad.cx *= m / l; pad.cy *= m / l; }
-    if (ui.pad) { const S = 32 * cam.zoom; aimAt((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2); }
+    if (ui.pad) { const S = 32 * cam.zoom; aimAt(...dioProject((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2)); }
     if (hit(0)) primaryDown(ui.mouse.x, ui.mouse.y); if (rel(0)) primaryUp();
     if (hit(2)) secondaryDown(ui.mouse.x, ui.mouse.y); if (rel(2)) secondaryUp();
     if (hit(1)) { if (ui.bp) handAction(); else setCursor(null); }

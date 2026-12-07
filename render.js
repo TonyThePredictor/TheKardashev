@@ -1109,7 +1109,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
   for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
   if (layered) layerEnd(S, deep ? 1 : night);
-  for (const g of DEFER) glow(ctx, ...g); DEFER.length = 0;
+  const nsLit = NIGHT.on && !deep; if (!nsLit) { for (const g of DEFER) glow(ctx, ...g); DEFER.length = 0; }
   // buildings falling into a cave-in
   for (const f of falls) {
     const e = f.e, k = Math.min(1, f.t / 1.2), sc = 1 - k * 0.7, w = e.w * S, h = e.h * S, cx = ox + (e.x + e.w / 2) * S, cy = oy + (e.y + e.h / 2) * S + k * k * S;
@@ -1175,7 +1175,8 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) gradeHD(); const nt = P.plat ? 0 : (1 - skyLight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  else { if (GFX.hd) (NIGHT.on ? gradeNight() : gradeHD()); const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  if (DEFER.length) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const g of DEFER) glow(ctx, ...g); ctx.restore(); DEFER.length = 0; }
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {
@@ -1264,7 +1265,7 @@ function draw(time, ui) {
       if (bp) { const o = bpOrigin(bp, ui); for (const it of bpPreview(P, bp, o.x, o.y, ui.bp.rot || 0)) drawGhostShape(ctx, it, ox + it.x * S, oy + it.y * S, S, time, it.ok ? 'ok' : 'bad'); }
     }
   }
-  if (ui.pad && ui.started) { ctx.strokeStyle = '#f2d27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(ui.mouse.x, ui.mouse.y, 9, 0, 7); ctx.moveTo(ui.mouse.x - 14, ui.mouse.y); ctx.lineTo(ui.mouse.x - 5, ui.mouse.y); ctx.moveTo(ui.mouse.x + 5, ui.mouse.y); ctx.lineTo(ui.mouse.x + 14, ui.mouse.y); ctx.stroke(); }
+  if (ui.pad && ui.started) { const [mx, my] = typeof dioUnproject === 'function' ? dioUnproject(ui.mouse.x, ui.mouse.y) : [ui.mouse.x, ui.mouse.y]; ctx.strokeStyle = '#f2d27a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(mx, my, 9, 0, 7); ctx.moveTo(mx - 14, my); ctx.lineTo(mx - 5, my); ctx.moveTo(mx + 5, my); ctx.lineTo(mx + 14, my); ctx.stroke(); }
   // hand-mining progress ring
   const m = G.player.mining;
   if (m && m.p > 0) {
@@ -1280,6 +1281,7 @@ function draw(time, ui) {
     ctx.font = '600 15px Barlow, sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(f.text, x + 13, y + 1.5); ctx.fillStyle = '#fff4d6'; ctx.fillText(f.text, x + 12, y);
     ctx.globalAlpha = 1;
   }
+  if (typeof dioFrame === 'function') dioFrame(ui, time);
 }
 
 // the rocket leaving the silo, and the pod (or shuttle) coming down on the far side
@@ -1326,9 +1328,11 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
   if (darkCv.width !== cv.width || darkCv.height !== cv.height) { darkCv.width = cv.width; darkCv.height = cv.height; }
   const d = darkCv.getContext('2d');
   d.setTransform(DPR, 0, 0, DPR, 0, 0); d.globalCompositeOperation = 'source-over';
-  d.clearRect(0, 0, CW, CH); d.fillStyle = night ? `rgba(6,10,26,${night})` : 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
+  d.clearRect(0, 0, CW, CH); d.fillStyle = night ? (NIGHT.on ? `rgba(5,11,38,${night})` : `rgba(6,10,26,${night})`) : 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
   d.globalCompositeOperation = 'destination-out';
-  const light = (x, y, r, a) => { const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
+  if (NIGHT.on && night) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#7488c4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
+  const NSK = NIGHT.on && night ? 0.6 : 1;
+  const light = (x, y, r, a) => { a *= NSK; const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
   const p = G.player, fl = 1 + Math.sin(time * 9) * 0.02;
   light(ox + p.x * S, oy + p.y * S, S * 8 * fl, 1);
   for (const e of vis) {
@@ -1337,6 +1341,12 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
     else if ((e.k === 'furnace' && e.working) || (e.k === 'boiler' && e.load > 0)) light(x, y, S * 4, 0.9);
     else if (e.k === 'lift' || (e.status === 'working' && BUILD[e.type].elec)) light(x, y, S * 3, 0.75);
     else if (e.k === 'pole' && e.net >= 0) light(x, y, S * 2.5, 0.5);
+    if (NIGHT.on && night) { // night shift: everything that runs gives light; what stands idle stays dark
+      if (e.k === 'lamp' && e.lit) light(x, y, S * 5.5, 1);
+      else if (e.k === 'belt' && e.items && e.items.length) { d.fillStyle = 'rgba(0,0,0,.42)'; d.fillRect(ox + e.x * S, oy + e.y * S, S, S); }
+      else if (e.status === 'working' && e.w >= 2) light(x, y, S * (e.w * 0.9 + 1.4), 0.85);
+      else if (e.status === 'working') light(x, y, S * 1.3, 0.55);
+    }
   }
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(darkCv, 0, 0); ctx.restore();
   if (!night || !GFX.hd) return;
@@ -1344,11 +1354,48 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
   const k = Math.min(1, night / 0.6); ctx.save(); ctx.globalCompositeOperation = 'lighter';
   for (const e of vis) {
     const x = ox + (e.x + e.w / 2) * S, y = oy + (e.y + e.h / 2) * S, B = BUILD[e.type] || {};
-    if ((e.k === 'furnace' && e.working) || (e.k === 'boiler' && e.load > 0)) tglow(ctx, x, y + S * 0.3, S * 2.6 * (1 + Math.sin(time * 11 + e.x) * 0.04), 0.32 * k, '255,140,50');
+    if ((e.k === 'furnace' && e.working) || (e.k === 'boiler' && e.load > 0)) tglow(ctx, x, y + S * 0.3, S * (NIGHT.on ? 3.2 : 2.6) * (1 + Math.sin(time * 11 + e.x) * 0.04), (NIGHT.on ? 0.46 : 0.32) * k, '255,140,50');
     else if (e.status === 'working' && B.elec && e.w >= 2) { tglow(ctx, x, oy + (e.y + e.h + 0.3) * S, S * e.w * 0.8, 0.09 * k, '255,215,150'); for (let i = 0; i < Math.min(3, e.w); i++) tglow(ctx, ox + (e.x + 0.6 + i * (e.w - 1.2) / Math.max(1, Math.min(3, e.w) - 1)) * S, oy + (e.y + e.h - 0.2) * S, S * 0.3, 0.32 * k, '255,220,140'); }
     else if (e.k === 'pole' && e.net >= 0) tglow(ctx, x, y - S * 0.33, S * 1.4, 0.3 * k, '255,210,140');
   }
   tglow(ctx, ox + G.player.x * S, oy + G.player.y * S, S * 3, 0.2 * k, '255,200,130');
+  ctx.restore();
+}
+// ---- Night shift: the world is dark, and what you build is the light ----
+// Default look. #day in the address, or the menu switch, brings back the daylight look.
+const NIGHT = { on: !/day/.test(location.hash) };
+try { const v = localStorage.getItem('kardashev-look'); if (v === 'day') NIGHT.on = false; } catch (e) {}
+if (document.body) document.body.classList.toggle('ns', NIGHT.on);
+function setNightShift(on) { NIGHT.on = !!on; try { localStorage.setItem('kardashev-look', on ? 'night' : 'day'); } catch (e) {} document.body.classList.toggle('ns', NIGHT.on); }
+// how dark: never full daylight; deeper after sunset. Platforms in orbit get a steady dusk.
+function nightLevel(P) {
+  if (!NIGHT.on) return P.plat ? 0 : (1 - skyLight()) * 0.6;
+  if (P.plat) return 0.45;
+  return GFX.hd ? 0.5 + (1 - skyLight()) * 0.26 : 0.42 + (1 - skyLight()) * 0.25;
+}
+function gradeNight() { // cool air and a deep vignette instead of the warm sun
+  ctx.save(); const v = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.3, CW / 2, CH / 2, Math.max(CW, CH) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(2,4,14,.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH); ctx.restore();
+}
+// light laid on after the dark: ore glints so patches stay readable, moonlight on water, belts and wires that carry something
+function nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time) {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  if (S > 7) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const i = y * P.W + x, o = P.ore[i], t = P.tile[i];
+    if (o && o !== OIL && P.tile[i] !== T_ROCK) { const h = hash2(x, y, 31), tw = 0.6 + 0.4 * Math.sin(time * 1.7 + h * 40); ctx.fillStyle = ORE_COL[o][2]; ctx.globalAlpha = 0.16 * tw; ctx.beginPath(); ctx.arc(ox + (x + 0.25 + h * 0.5) * S, oy + (y + 0.3 + hash2(x, y, 32) * 0.4) * S, S * 0.14, 0, 7); ctx.fill(); ctx.globalAlpha = 0.05; ctx.fillRect(ox + x * S, oy + y * S, S, S); }
+    else if ((t === T_WATER || t === T_DEEP) && hash2(x, y, 7) < 0.3) { const a = Math.sin(time * 1.2 + hash2(x, y, 7) * 30 + x * 0.5) * 0.5 + 0.5; ctx.globalAlpha = 0.14 * a; ctx.fillStyle = '#7fa6e8'; ctx.fillRect(ox + (x + hash2(x, y, 8)) * S, oy + (y + 0.4) * S, S * 0.5, Math.max(1, S * 0.05)); }
+  }
+  ctx.globalAlpha = 1;
+  for (const e of vis) {
+    if (e.k === 'belt' && e.items && e.items.length) { ctx.fillStyle = 'rgba(255,150,60,.09)'; ctx.fillRect(ox + e.x * S, oy + e.y * S, S, S); }
+    else if (e.k === 'lamp' && e.lit) tglow(ctx, ox + (e.x + 0.5) * S, oy + (e.y + 0.32) * S, S * 3.2, 0.35, '255,214,130');
+  }
+  // live power lines hum faintly
+  ctx.strokeStyle = 'rgba(255,190,110,.16)'; ctx.lineWidth = Math.max(1, S * 0.04);
+  for (const [a, b] of GFX.hd ? tidyWires(P) : P.wires || []) {
+    if (a.k !== 'pole' || b.k !== 'pole' || a.net < 0) continue;
+    const ax = ox + (a.x + 0.5) * S, ay = oy + (a.y + 0.17) * S, bx = ox + (b.x + 0.5) * S, by = oy + (b.y + 0.17) * S;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke();
+  }
   ctx.restore();
 }
 // soft round sprites for smoke and sparks, one per colour

@@ -168,6 +168,7 @@ const API = {
   placeLine(item, x0, y0, x1, y1, dir) {
     need(); const b = BUILD[item];
     if (!ITEMS[item]) return fail('unknown item');
+    if (![x0, y0, x1, y1].every(Number.isInteger)) return fail('give both ends as integers: x0, y0 (start) and x1, y1 (end)');
     if (b && ((b.w || 1) !== 1 || (b.h || 1) !== 1)) return fail('only one-tile buildings go in a line');
     if (x0 !== x1 && y0 !== y1) return fail('the line must be straight: same x or same y at both ends');
     const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1; if (n > 60) return fail('at most 60 tiles at a time');

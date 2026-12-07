@@ -1331,7 +1331,7 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
   d.clearRect(0, 0, CW, CH); d.fillStyle = night ? (NIGHT.on ? `rgba(5,11,38,${night})` : `rgba(6,10,26,${night})`) : 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
   d.globalCompositeOperation = 'destination-out';
   if (NIGHT.on && night) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#7488c4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
-  const NSK = NIGHT.on && night ? 0.6 : 1;
+  const NSK = NIGHT.on && night ? 0.72 : 1;
   const light = (x, y, r, a) => { a *= NSK; const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
   const p = G.player, fl = 1 + Math.sin(time * 9) * 0.02;
   light(ox + p.x * S, oy + p.y * S, S * 8 * fl, 1);

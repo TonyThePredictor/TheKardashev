@@ -9,10 +9,10 @@
 import { createRequire } from 'node:module';
 // CommonJS lookup, so a global Playwright install (NODE_PATH) works as well as a local one
 const { chromium } = createRequire(import.meta.url)('playwright');
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Runs in the page before any game script: a seeded Math.random and a gate on
 // requestAnimationFrame, so the frame loop (and with it the simulation) only
@@ -26,6 +26,7 @@ const INIT = `(() => {
   window.requestAnimationFrame = cb => { if (!open) { held = cb; return 0; } return raf(ts => { if (!open) { held = cb; return; } cb(ts); }); };
   window.__bench = {
     seedRandom(v) { s = v | 0; },
+    randomState() { return s; },
     pause() { open = false; },
     resume() { open = true; if (held) { const c = held; held = null; raf(c); } },
   };
@@ -37,17 +38,28 @@ export const WAIT_TOOL = {
   inputSchema: { type: 'object', properties: { seconds: { type: 'integer', minimum: 1, maximum: 300 } }, required: ['seconds'] },
 };
 
+// Finds a browser to run the game in: CHROMIUM_PATH, then Playwright's own
+// Chromium, then an installed Chrome or Edge, so most machines need no download.
+async function launchBrowser(headless) {
+  if (process.env.CHROMIUM_PATH) return chromium.launch({ headless, executablePath: process.env.CHROMIUM_PATH });
+  const tried = [];
+  for (const opt of [{}, { channel: 'chrome' }, { channel: 'msedge' }, { channel: 'chromium' }]) {
+    try { return await chromium.launch({ headless, ...opt }); } catch (e) { tried.push((opt.channel || 'playwright chromium') + ': ' + String(e.message || e).split('\n')[0]); }
+  }
+  throw new Error('no browser found to run the game. Install Google Chrome, or run `npx playwright install chromium`, or set CHROMIUM_PATH.\n' + tried.join('\n'));
+}
+
 export class Game {
-  static async open({ headless = true } = {}) {
+  // root: the folder holding index.html (the repository root by default)
+  static async open({ headless = true, root = ROOT } = {}) {
     const g = new Game();
-    // CHROMIUM_PATH: use an already installed Chromium instead of Playwright's download
-    g.browser = await chromium.launch({ headless, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
+    g.browser = await launchBrowser(headless);
     g.page = await g.browser.newPage({ viewport: { width: 1280, height: 800 } });
     await g.page.addInitScript(INIT);
     // the title font comes from the web; the game does not need it
     await g.page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
     g.page.on('pageerror', e => { g.errors.push(String(e.message || e)); });
-    await g.page.goto(pathToFileURL(path.join(ROOT, 'index.html')).href);
+    await g.page.goto(pathToFileURL(path.join(root, 'index.html')).href);
     await g.page.waitForFunction(() => window.KARDASHEV && window.KARDASHEV.api && window.KARDASHEV.tools);
     return g;
   }
@@ -121,11 +133,17 @@ export class Game {
     });
   }
 
-  async screenshot(file) {
-    await this.page.evaluate(() => { window.__bench.resume(); });
+  // A picture of the game that costs no game time: frames run so the screen
+  // redraws, but the simulation tick is held and the seeded random stream is put
+  // back, so a run with screenshots replays the same as one without.
+  async screenshot(file, opts = {}) {
+    await this.page.evaluate(() => {
+      const b = window.__bench; b.heldTick = window.tick; b.rand = b.randomState(); b.time = G.time;
+      window.tick = () => {}; b.resume();
+    });
     await this.page.waitForTimeout(300);
-    await this.page.evaluate(() => window.__bench.pause());
-    await this.page.screenshot({ path: file });
+    await this.page.evaluate(() => { const b = window.__bench; b.pause(); window.tick = b.heldTick; b.seedRandom(b.rand); G.time = b.time; });
+    return this.page.screenshot({ ...(file ? { path: file } : {}), ...opts });
   }
 
   async close() { await this.browser.close(); }

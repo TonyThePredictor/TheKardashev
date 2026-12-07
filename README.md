@@ -12,6 +12,14 @@ No build step. Serve the folder and open `index.html`:
 npx http-server -p 8123
 ```
 
+## AI agents
+
+Agents play through the same tools a person's actions use (`api.js`, described in `llms.txt`):
+
+- **In Chrome**, the page registers its `kardashev_*` tools over WebMCP (`document.modelContext`). On www.tinygameslab.com an origin trial token in `index.html` turns WebMCP on; elsewhere, enable chrome://flags "Experimental Web Platform features".
+- **From any MCP client** (Claude Code, Claude Desktop, Cursor...): `npx -y the-kardashev-mcp`, a standard MCP server in `mcp/` that runs the game headless with the benchmark's fair clock. See `mcp/README.md`.
+- **Benchmark:** fixed seeds, budgets, replayable logs and a public leaderboard. See `bench/README.md`.
+
 ## Controls
 
 **Touch:** on-screen stick to walk, tap to place or open, press and hold to mine, pinch to zoom.

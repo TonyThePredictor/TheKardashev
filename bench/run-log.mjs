@@ -4,10 +4,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { score } from './game.mjs';
 
 // the game commit a run was played on: a replay must use the same rules
-const gameVersion = (() => { try { return execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return 'unknown'; } })();
+// (KARDASHEV_GAME_VERSION when the game ships without git, as in the the-kardashev-mcp package)
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const gameVersion = process.env.KARDASHEV_GAME_VERSION || (() => { try { return execSync('git rev-parse HEAD', { cwd: HERE, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) { return 'unknown'; } })();
 
 export const SCENARIOS = {
   // the first rung: a fresh Steam Age start on a fixed map
@@ -15,6 +18,8 @@ export const SCENARIOS = {
     about: 'New game on seed 20261205. Climb as many milestones as you can within 400 actions and one hour of game time.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
+  // free play on the benchmark map: no real budget, not for the leaderboard
+  'sandbox': { seed: 20261205, maxActions: 1e6, maxGameSeconds: 1e7, about: 'Free play on seed 20261205, no budget. Not scored on the leaderboard.' },
   // a short smoke test for harness changes
   'smoke': { seed: 20261205, maxActions: 40, maxGameSeconds: 600, about: 'Forty actions, to check that a harness works.' },
 };

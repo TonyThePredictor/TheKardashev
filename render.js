@@ -1175,7 +1175,7 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) (NIGHT.on ? gradeNight() : gradeHD()); const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  else { if (GFX.hd) { if (NIGHT.on && !P.plat) { const sk = skyLight(); if (sk > 0.02) { ctx.globalAlpha = sk; gradeHD(); } if (sk < 0.98) { ctx.globalAlpha = 1 - sk; gradeNight(); } ctx.globalAlpha = 1; const gold = Math.max(0, 1 - Math.abs(sk - 0.55) * 2.4); if (gold > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, `rgba(255,150,70,${(0.55 * gold).toFixed(3)})`); g.addColorStop(1, `rgba(170,80,120,${(0.35 * gold).toFixed(3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); ctx.restore(); } } else if (NIGHT.on) gradeNight(); else gradeHD(); } const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
   if (DEFER.length) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (const g of DEFER) glow(ctx, ...g); ctx.restore(); DEFER.length = 0; }
   // status alerts
   const blink = (time * 2 | 0) % 2;
@@ -1330,7 +1330,7 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
   d.setTransform(DPR, 0, 0, DPR, 0, 0); d.globalCompositeOperation = 'source-over';
   d.clearRect(0, 0, CW, CH); d.fillStyle = night ? (NIGHT.on ? `rgba(5,11,38,${night})` : `rgba(6,10,26,${night})`) : 'rgba(8,6,4,.9)'; d.fillRect(0, 0, CW, CH);
   d.globalCompositeOperation = 'destination-out';
-  if (NIGHT.on && night) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#7488c4'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
+  if (NIGHT.on && night) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'multiply'; { const k = Math.min(1, night / 0.62), ch = (v, t) => Math.round(255 - (255 - t) * k); ctx.fillStyle = `rgb(${ch(0, 116)},${ch(0, 136)},${ch(0, 196)})`; } ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
   const NSK = NIGHT.on && night ? 0.72 : 1;
   const light = (x, y, r, a) => { a *= NSK; const g = d.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(0.6, `rgba(0,0,0,${a * 0.7})`); g.addColorStop(1, 'rgba(0,0,0,0)'); d.fillStyle = g; d.beginPath(); d.arc(x, y, r, 0, 7); d.fill(); };
   const p = G.player, fl = 1 + Math.sin(time * 9) * 0.02;
@@ -1371,7 +1371,8 @@ function setNightShift(on) { NIGHT.on = !!on; try { localStorage.setItem('kardas
 function nightLevel(P) {
   if (!NIGHT.on) return P.plat ? 0 : (1 - skyLight()) * 0.6;
   if (P.plat) return 0.45;
-  return GFX.hd ? 0.5 + (1 - skyLight()) * 0.26 : 0.42 + (1 - skyLight()) * 0.25;
+  // a real day: bright at noon, the dark comes in through dusk and the factory's glow takes over at night
+  const dark = 1 - skyLight(); return dark < 0.02 ? 0 : (GFX.hd ? 0.76 : 0.67) * Math.pow(dark, 0.85);
 }
 function gradeNight() { // cool air and a deep vignette instead of the warm sun
   ctx.save(); const v = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.3, CW / 2, CH / 2, Math.max(CW, CH) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(2,4,14,.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH); ctx.restore();

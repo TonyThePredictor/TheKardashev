@@ -76,4 +76,4 @@ When the browser supports [WebMCP](https://developer.chrome.com/docs/ai/webmcp/i
 
 ## The look: Night shift diorama
 
-The planet is dim by default and only what you build gives light: furnaces, running machines, lit belts, lamps, live power lines. Idle machines stay dark, so a stopped line shows at a glance. Zoom out on a planet's surface and the map tilts into a slab of land whose front face cuts through the mine layers below (`diorama.js`). Menu > Look switches to the older daylight look; `#day` in the address does the same for one visit.
+Days are bright; through dusk the planet sinks into deep blue and at night only what you build gives light: furnaces, running machines, lit belts, lamps, live power lines. Idle machines stay dark, so a stopped line shows at a glance. Zoom out on a planet's surface and the map tilts into a slab of land whose front face cuts through the mine layers below (`diorama.js`). Menu > Look switches to the older daylight look; `#day` in the address does the same for one visit.

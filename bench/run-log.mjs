@@ -13,6 +13,8 @@ export const SCENARIOS = {
   // the first rung: a fresh Steam Age start on a fixed map
   'steam-sprint': { seed: 20261205, maxActions: 400, maxGameSeconds: 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 400 actions and one hour of game time.' },
+  // local playtest: a fresh map, a big budget
+  'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
   // a short smoke test for harness changes
   'smoke': { seed: 20261205, maxActions: 40, maxGameSeconds: 600, about: 'Forty actions, to check that a harness works.' },
 };

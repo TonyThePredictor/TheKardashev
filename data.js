@@ -659,7 +659,7 @@ const DESC = {
   'storage-tank': 'Holds 25,000 units of one fluid. Buffers oil and water between machines.',
   'splitter': 'Two tiles wide. Takes items from the belts behind it and shares them between the belts in front, lane by lane. If one side is blocked, everything goes to the other.',
   'belt-tunnel': 'Place two facing the same way, up to 4 tiles apart. The first takes items under the ground, the second brings them back up. Use it to cross other belts.',
-  'burner-inserter': 'Grabs items from the tile behind it and drops them in front. Burns coal and feeds itself from the fuel it handles.',
+  'burner-inserter': 'Grabs items from the tile behind it and drops them in front. Burns coal: give it a few by hand, and it feeds itself from any fuel it handles.',
   'inserter': 'Grabs items from the tile behind it and drops them in front. Runs on electricity.',
   'fast-inserter': 'An electric inserter almost three times as quick.',
   'burner-drill': 'Mines the ore under it and drops it in front: on a belt, into a chest or straight into a furnace. Burns coal.',

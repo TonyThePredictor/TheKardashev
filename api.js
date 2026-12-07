@@ -40,6 +40,7 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.status === 'nopower' && e.net >= 0) { const t = powerTrouble().find(p => p.net === e.net); if (t) o.powerProblem = t.why; }
   if (isHome(e)) { o.people = Math.floor(e.pop || 0); o.room = homeCap(e); o.morale = Math.round(e.mor ?? 50); o.moraleWhy = Object.fromEntries(e.why || []); o.workerBoost = +(homeWork(e) * Math.min(1, (e.pop || 0) / Math.max(1, homeCap(e))) * moraleFactor(e.mor ?? 50)).toFixed(3); o.reach = homeReach(e); if (e.hungry) o.hungry = true; }
   if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
   if (e.cond && e.cond.a) o.condition = { text: condText(e.cond), ...e.cond, holds: e.k === 'lamp' ? !!e.lit : e.k === 'stop' ? !e.closed && e.holdTrain !== 'hold' : e.on !== false };
@@ -63,7 +64,7 @@ const API = {
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G) } : null,
       research: { current: G.tech.cur, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
       ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
-      power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap) }, age: AGES[G.age].name,
+      power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap), problems: powerTrouble() }, age: AGES[G.age].name,
       cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };
   },
   // a text map around the engineer: one character per tile
@@ -119,16 +120,28 @@ const API = {
   async mine(x, y, times = 1, { signal } = {}) {
     need(); const p = G.player;
     if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > REACH) return fail(`out of reach (${REACH} tiles)`);
+    const e0 = G.planet.entAt(x, y);
+    if (e0 && e0.k !== 'rival') return fail(`a ${ITEMS[e0.type].name.toLowerCase()} stands on that tile: kardashev_pick_up removes it (mine only takes ore, trees and rock)`);
     const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = G.time;
-    p.mining = { x, y, p: 0 };
+    p.mining = { x, y, p: 0, noEnt: true };
     while (!(signal && signal.aborted) && (p.mined || 0) - start < want && G.time - t0 < 2.5 * want) {
-      if (!p.mining) { if ((p.mined || 0) - start === 0) break; if ((p.mined || 0) - start < want) p.mining = { x, y, p: 0 }; }
+      if (!p.mining) { if ((p.mined || 0) - start === 0) break; if ((p.mined || 0) - start < want) p.mining = { x, y, p: 0, noEnt: true }; }
       await advance(40);
       if (!p.mining && (p.mined || 0) - start < want && (p.mined || 0) - start > 0) { const P = G.planet, k = P.idx(x, y); if (!P.ore[k] && !P.feat[k] && !P.entAt(x, y) && !(P.tile[k] === T_ROCK && canDig(P, x, y))) break; }
     }
     p.mining = null;
     const done = (p.mined || 0) - start;
     return done ? { ok: true, mined: done, inventory: G.inv } : fail('nothing to mine there (rock can only be dug next to open floor)');
+  },
+  // pick a building back up, with whatever it holds
+  async pickUp(x, y, { signal } = {}) {
+    need(); const p = G.player, e = G.planet.entAt(x, y);
+    if (!e || e.k === 'rival') return fail('no building of yours there');
+    if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
+    p.mining = { x, y, p: 0 }; const t0 = G.time;
+    while (!(signal && signal.aborted) && G.planet.ents.has(e.id) && p.mining && G.time - t0 < 2) await advance(10);
+    p.mining = null;
+    return G.planet.ents.has(e.id) ? fail('could not pick it up') : { ok: true, picked: e.type, at: { x: e.x, y: e.y }, inventory: G.inv };
   },
   canPlace(item, x, y, dir) {
     const P = G.planet, d = dirOf(dir);
@@ -168,6 +181,7 @@ const API = {
   placeLine(item, x0, y0, x1, y1, dir) {
     need(); const b = BUILD[item];
     if (!ITEMS[item]) return fail('unknown item');
+    if (![x0, y0, x1, y1].every(Number.isInteger)) return fail('give both ends as integers: x0, y0 (start) and x1, y1 (end)');
     if (b && ((b.w || 1) !== 1 || (b.h || 1) !== 1)) return fail('only one-tile buildings go in a line');
     if (x0 !== x1 && y0 !== y1) return fail('the line must be straight: same x or same y at both ends');
     const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1; if (n > 60) return fail('at most 60 tiles at a time');
@@ -230,6 +244,15 @@ const API = {
         lyFromNearestSettled: +d.toFixed(2), inReach: !settled(s.id) && d <= GALAXY.reach, sphere: Math.round(starSphere(s.id) * 1000) / 10 + '%', rival: r && (r.contact || settled(s.id)) ? { name: r.name, state: r.state, age: AGES[r.age].name } : null }; }),
       seedShipsInFlight: G.galaxy.fleets.map(f => ({ from: f.from, to: f.to, yearsDone: Math.floor(fleetYears(f).done), yearsTotal: Math.round(fleetYears(f).total), secondsLeft: Math.max(0, Math.round(f.eta - G.time)) })),
       howTo: 'Finish the Dyson sphere (Galactic Age). Research Star lifting, build a star-lifting forge (it runs on the sphere), make seed cores and a seed ship, put it in a rocket silo and launch it with kardashev_seed at a star in reach. When it lands, travel there with kardashev_travel (world id = star id). Dyson collectors launched from a world around another star build that star\'s sphere.' };
+  },
+  megaprojects() {
+    need();
+    const list = []; for (const id in MEGA) for (const sid in G.mega[id]) list.push({ project: id, name: MEGA[id].name, star: sid, segments: megaN(id, sid), of: MEGA[id].n, done: megaDone(id, sid) });
+    return { ok: true, projects: Object.entries(MEGA).map(([id, M]) => ({ id, name: M.name, what: M.what, segment: M.item, segmentsNeeded: M.n, tech: M.tech, researched: !!G.tech.done[M.tech], where: id === 'brain' ? 'a star with a finished Dyson sphere' : M.maw ? 'the Maw (launch from Cinder, world id maw)' : 'any settled star' })),
+      building: list, researchSpeedFromShells: +megaResearchBonus().toFixed(2), engineLit: engineLit(), engineWatts: megaWatts(), holeTapWatts: holeTapW(),
+      heatDeath: G.fade ? { aeon: Math.floor(aeonNow()) + 1, secondsPerAeon: FADE.aeon, starsShining: starsShining(), diskLevel: +diskLevel().toFixed(3), lanternBuilt: +megaFrac('lantern', 'maw').toFixed(3), lanternBank: +(G.mega.bank || 0).toFixed(3), ended: !!G.mega.ended,
+        nextToGoOut: STARS.filter(s => !s.hole && starLight(s.id) > 0).sort((a, b) => starDeath(a.id) - starDeath(b.id)).slice(0, 5).map(s => ({ star: s.id, inSeconds: Math.max(0, Math.round((starDeath(s.id) - aeonNow()) * FADE.aeon)) })) } : null,
+      howTo: 'Megaprojects come after Stellar engineering (Beyond age). Craft the segment item, put it in a rocket silo on a world around the star, and launch it with kardashev_launch planet "orbit": it joins that star\'s project. A finished thinking shell speeds research and unlocks Black hole engineering. A finished ringworld adds a world "ring-<star id>" you can travel to. The accretion engine around the Maw starts the Heat Death age: stars go out by class (blue first, red last) and the Maw\'s disk thins each aeon. The Last Lantern banks power while it is built: finish it and fill it to end the game.' };
   },
   seed(x, y, star) { need(); const e = G.planet.entAt(x, y); const why = launchSeed(e, star); return why ? fail(why) : { ok: true, launched: 'seed-ship', to: star, arrivesInSeconds: Math.round(G.galaxy.fleets[G.galaxy.fleets.length - 1].eta - G.time) }; },
   platforms() {
@@ -332,10 +355,11 @@ const TOOLS = [
   { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
   { name: 'kardashev_inspect', description: 'Details of one tile on the current layer: terrain, ore and amount, tree or boulder, building with status and contents, cave water.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, annotations: { readOnlyHint: true }, run: a => API.inspect(a.x, a.y) },
   { name: 'kardashev_walk', description: 'Walk the engineer to a tile, routing around trees, rock, water and buildings (up to 90 tiles away). Fails if no open route exists.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.walkTo(a.x, a.y, { signal: s }) },
-  { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, or rock next to dug floor (digs a tunnel). On a building it picks the building up.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
+  { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, or rock next to dug floor (digs a tunnel). It refuses a tile with a building on it: use kardashev_pick_up for that.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
   { name: 'kardashev_place', description: 'Place a building from the inventory with its top-left corner at x,y. dir is where it faces: drills and inserters output that way, belts move items that way.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => ITEMS[k].place || ITEMS[k].tile) }, ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'], default: 'north' } }, required: ['item', 'x', 'y'] }, run: a => strip(API.place(a.item, a.x, a.y, a.dir)) },
   { name: 'kardashev_place_line', description: 'Place a straight row of a one-tile building (belt, pipe, rail, road, wall, pole, landfill) from x0,y0 to x1,y1, every tile within reach. Belts face along the line unless dir is given. Skips blocked tiles and stops when out of items or reach.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => (ITEMS[k].place && BUILD[k] && (BUILD[k].w || 1) === 1 && (BUILD[k].h || 1) === 1) || ITEMS[k].tile) }, x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'] } }, required: ['item', 'x0', 'y0', 'x1', 'y1'] }, run: a => API.placeLine(a.item, a.x0, a.y0, a.x1, a.y1, a.dir) },
   { name: 'kardashev_item_info', description: 'What an item or building is: its size in tiles, whether it rotates, how it is placed and used (the same text as the in-game tooltip), its recipe and the research that unlocks it.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS) } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.itemInfo(a.item) },
+  { name: 'kardashev_pick_up', description: 'Pick a building back up (any tile of it) into the inventory, with its fuel and contents. kardashev_mine never removes buildings.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.pickUp(a.x, a.y, { signal: s }) },
   { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
   { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
   { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => !r.by).map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
@@ -346,6 +370,7 @@ const TOOLS = [
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, how to colonize the others, and the rules of the strange worlds (Ashen is a lava world, Nix an ice world, Moru a gas giant with no ground).', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
   { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector, mining ship or platform keel, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_galaxy', description: 'The galaxy map: nearby stars, which are settled, in reach of a seed ship, their spheres and civilizations, and seed ships in flight.', inputSchema: { type: 'object', properties: {} }, run: () => API.galaxy() },
+  { name: 'kardashev_megaprojects', description: 'Megaprojects around stars (thinking shells, ringworlds, the accretion engine and the Last Lantern around the Maw): what each needs and gives, how far each one stands, and in the Heat Death age the aeon, the stars still shining and the Lantern\'s bank.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.megaprojects() },
   { name: 'kardashev_seed', description: 'Launch the seed ship in the silo at x,y (any tile of it) at a star id (see kardashev_galaxy). It flies for decades and lands a starter factory there.', inputSchema: { type: 'object', properties: { ...xy, star: { type: 'string' } }, required: ['x', 'y', 'star'] }, run: a => API.seed(a.x, a.y, a.star) },
   { name: 'kardashev_travel', description: 'Fly the shuttle to another colonized planet (from the surface), or take the courier to a settled star system (use the star id).', inputSchema: { type: 'object', properties: { planet: { type: 'string', description: 'planet id, star id, or platform id (plat-1, plat-2...)' } }, required: ['planet'] }, run: a => API.travel(a.planet) },
   { name: 'kardashev_platforms', description: 'Orbital platforms: where each is, deck size, mass, thrusters, fuel, snares, deflectors, chutes and route; the places a platform can fly to with their rock mix and sunlight; and how platforms work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.platforms() },

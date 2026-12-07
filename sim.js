@@ -57,7 +57,7 @@ function accepts(e, item) {
       if (furnaceRecipeFor(item)) { if (!e.inp) return !e.out || e.out.item === furnaceRecipeFor(item).id; return e.inp.item === item && e.inp.n < 50; }
       return false;
     case 'drill': case 'boiler': case 'thruster': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
-    case 'inserter': return false;
+    case 'inserter': return !!(BUILD[e.type].burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 5)));
     case 'reactor': return item === b.fuelItem && (!e.fuel || e.fuel.n < 10);
     case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
     case 'dock': return item === 'drone' && (e.inv.drone || 0) < 50;
@@ -84,7 +84,7 @@ function insert(e, item) {
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
       return false;
-    case 'drill': case 'boiler': case 'thruster': e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
+    case 'drill': case 'boiler': case 'thruster': case 'inserter': e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
     case 'reactor': if (!accepts(e, item)) return false; e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
   }
   return false;
@@ -177,17 +177,22 @@ function tickWorld(w) {
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
   for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickTraitMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); if (w.plat) tickPlatform(w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
-  for (const n of NETS.values()) n.cap = 0;
+  for (const n of NETS.values()) { n.cap = 0; n.dry = null; }
   const sun = w.plat ? platSun(w) : sunlight() * solarFactor(w) * starSun(w.id);
   for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
-  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = e.type === 'hole-tap' ? holeTapW() : beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'reactor') { e.cap = 0; if (e.net < 0) { e.status = 'nopole'; continue; } e.cap = reactorCap(e); NETS.get(e.net).cap += e.cap; reactors.push(e); }
   const boilers = [];
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'boiler') {
     e.cap = 0;
-    if (!e.water || (!e.fuel && e.energy <= 0)) continue;
+    if (!e.water || (!e.fuel && e.energy <= 0)) {
+      // remember why, so a blackout can name the boiler that went dry
+      const why = !e.fuel && e.energy <= 0 ? 'fuel' : 'water';
+      for (const en of e.engines || []) if (en.net >= 0) { const n = NETS.get(en.net); if (!(n.dry || (n.dry = [])).some(d => d.id === e.id)) n.dry.push({ id: e.id, type: e.type, x: e.x, y: e.y, why }); }
+      continue;
+    }
     const per = new Map();
     for (const en of e.engines) if (en.net >= 0) per.set(en.net, (per.get(en.net) || 0) + BUILD['steam-engine'].out);
     let left = boilerOut(w); e.split = [];
@@ -225,6 +230,17 @@ function tickWorld(w) {
   if (shortcutOn('overclocking', w)) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
   CLIMATE_W = null;
   return { total, cap, dem };
+}
+
+// power networks running short on a world, and why: a boiler out of fuel or water, too little supply, or no source at all
+function powerTrouble(w = curWorld()) {
+  const out = [];
+  for (const [id, n] of w.nets) {
+    if (!(n.demand > 0) || n.sat >= 0.5) continue;
+    const dry = (n.dry || []).map(d => `${ITEMS[d.type].name} at ${d.x},${d.y} has no ${d.why}`);
+    out.push({ net: id, satisfied: +n.sat.toFixed(2), why: dry.length ? dry.join('; ') : n.cap > 0 ? 'more machines than the generators can run: add engines, boilers or panels' : 'nothing makes power on this network: link a generator to it with poles' });
+  }
+  return out;
 }
 
 function tickLayer(P, sat, want) {
@@ -395,7 +411,7 @@ function tickLayer(P, sat, want) {
         const bl = boostOf(e); want(e, b.power * (1 + bl.power)); const f = sat(e);
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
-        e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() / tc.t;
+        e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() * megaResearchBonus() / tc.t;
         if (e.prog >= 1) { e.prog = 0; researchUnit(tc.id); }
         break;
       }
@@ -562,7 +578,7 @@ function researchUnit(id) {
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
 }
-function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)); }
+function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------
 function planCraft(recipeId, times, inv, steps, depth = 0) {
@@ -636,6 +652,8 @@ function updatePlayer() {
     if (d > REACH) { p.mining = null; return; }
     const k = P.idx(m.x, m.y), ent0 = P.entAt(m.x, m.y), ent = isRivalEnt(ent0) ? null : ent0;
     if (ent0 && !ent) { p.mining = null; return; }
+    // mining that started on ground (ore, trees, rock) never picks up a building it slides onto
+    if (ent && m.noEnt) { p.mining = null; return; }
     const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
     if (!target) { p.mining = null; return; }
     const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;

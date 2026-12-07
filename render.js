@@ -214,6 +214,7 @@ function drawItem(g, item, x, y, s) {
     const body = item === 'mining-ship' ? '#7a5d3c' : '#d9dde2', wing = item === 'dyson-collector' ? '#d9a62e' : '#2d6fc4';
     g.fillStyle = wing; g.fillRect(-30, -8, 18, 16); g.fillRect(12, -8, 18, 16);
     g.fillStyle = body; rr(g, -12, -16, 24, 32, 5); g.fill(); g.fillStyle = '#3b4248'; g.beginPath(); g.arc(0, -2, 6, 0, 7); g.fill();
+  } else if (megaIcon(g, item)) { // megaprojects.js draws its own
   } else if (item === 'star-matter') {
     const g2 = g.createRadialGradient(0, 0, 0, 0, 0, 26); g2.addColorStop(0, '#fffbe8'); g2.addColorStop(0.4, '#ffcf6a'); g2.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = g2; g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fill();
     g.strokeStyle = '#8ce0ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, 24, 9, 0.5, 0, 7); g.stroke();
@@ -594,9 +595,10 @@ function drawEntity(c, e, px, py, S, time) {
     case 'receiver': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = '#3b4248'; rr(c, px + S * 0.3, py + S * 0.3, w - S * 0.6, h - S * 0.6, S * 0.2); c.fill();
-      c.fillStyle = lg(c, px, py, px + w, py + h, '#f2d27a', '#c9973f'); c.beginPath(); c.ellipse(cx, cy - S * 0.2, w * 0.42, h * 0.3, 0, 0, 7); c.fill();
-      c.fillStyle = '#6a5020'; c.beginPath(); c.arc(cx, cy - S * 0.2, S * 0.18, 0, 7); c.fill();
-      if (e.beam > 0 && !e.icon) { c.strokeStyle = `rgba(255,230,140,${0.35 + Math.sin(t * 6) * 0.15})`; c.lineWidth = S * 0.3; c.beginPath(); c.moveTo(cx, cy - S * 0.2); c.lineTo(cx + S * 2, cy - S * 12); c.stroke(); }
+      const tap = e.type === 'hole-tap';
+      c.fillStyle = tap ? lg(c, px, py, px + w, py + h, '#c9a8ff', '#7a50c0') : lg(c, px, py, px + w, py + h, '#f2d27a', '#c9973f'); c.beginPath(); c.ellipse(cx, cy - S * 0.2, w * 0.42, h * 0.3, 0, 0, 7); c.fill();
+      c.fillStyle = tap ? '#120a1a' : '#6a5020'; c.beginPath(); c.arc(cx, cy - S * 0.2, S * 0.18, 0, 7); c.fill();
+      if (e.beam > 0 && !e.icon) { c.strokeStyle = tap ? `rgba(190,150,255,${0.35 + Math.sin(t * 6) * 0.15})` : `rgba(255,230,140,${0.35 + Math.sin(t * 6) * 0.15})`; c.lineWidth = S * 0.3; c.beginPath(); c.moveTo(cx, cy - S * 0.2); c.lineTo(cx + S * 2, cy - S * 12); c.stroke(); }
       break;
     }
     case 'forge': {
@@ -1102,7 +1104,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
-  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = P.plat ? 0 : 1 - sunlight();
+  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = P.plat ? 0 : 1 - skyLight();
   if (P.z === 0 || deep) drawPeopleWalkers(ctx, P, vis, ox, oy, S, time);
   for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
   for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
@@ -1173,7 +1175,7 @@ function draw(time, ui) {
   }
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
-  else { if (GFX.hd) gradeHD(); const nt = P.plat ? 0 : (1 - sunlight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
+  else { if (GFX.hd) gradeHD(); const nt = P.plat ? 0 : (1 - skyLight()) * 0.6; if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
   // status alerts
   const blink = (time * 2 | 0) % 2;
   for (const e of vis) {

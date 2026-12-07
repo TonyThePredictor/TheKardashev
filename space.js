@@ -146,14 +146,17 @@ function renderGalaxy(dt, f, u) {
   for (const s of STARS) {
     const [x, y] = gx(s.x, s.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
     const kd = starKind(s), R = kd.r * clamp(gal.zoom / 13, 0.6, 1.8), here = starOf(G.player.w) === s && !f, own = settled(s.id), sp = G.galaxy ? starSphere(s.id) : 0;
-    const g = sx.createRadialGradient(x, y, 0, x, y, R * 3.5); g.addColorStop(0, kd.color); g.addColorStop(0.3, kd.color + '88'); g.addColorStop(1, kd.color + '00');
-    sx.fillStyle = g; sx.beginPath(); sx.arc(x, y, R * 3.5, 0, 7); sx.fill();
-    sx.fillStyle = '#fff'; sx.beginPath(); sx.arc(x, y, R * 0.6, 0, 7); sx.fill();
+    if (!drawStarBody(sx, s, x, y, R, T)) { // megaprojects.js draws black holes and dying stars
+      const g = sx.createRadialGradient(x, y, 0, x, y, R * 3.5); g.addColorStop(0, kd.color); g.addColorStop(0.3, kd.color + '88'); g.addColorStop(1, kd.color + '00');
+      sx.fillStyle = g; sx.beginPath(); sx.arc(x, y, R * 3.5, 0, 7); sx.fill();
+      sx.fillStyle = '#fff'; sx.beginPath(); sx.arc(x, y, R * 0.6, 0, 7); sx.fill();
+    }
     // a sphere: an arc that closes as the swarm grows, then a dark shell
     if (sp > 0) {
       sx.strokeStyle = 'rgba(242,210,122,.95)'; sx.lineWidth = 2.5; sx.beginPath(); sx.arc(x, y, R * 1.9, -Math.PI / 2, -Math.PI / 2 + sp * 6.283); sx.stroke(); sx.lineWidth = 1;
       if (sp >= 1) { sx.fillStyle = 'rgba(30,22,10,.75)'; sx.beginPath(); sx.arc(x, y, R * 1.8, 0, 7); sx.fill(); sx.strokeStyle = 'rgba(242,210,122,.6)'; for (let i = 0; i < 3; i++) { sx.beginPath(); sx.ellipse(x, y, R * 1.8, R * 1.8 * Math.abs(Math.cos(T * 0.3 + i)), 0, 0, 7); sx.stroke(); } }
     }
+    drawMega(sx, s, x, y, R, T);
     if (own) { sx.strokeStyle = here ? '#f2d27a' : 'rgba(120,255,160,.8)'; sx.lineWidth = 2; sx.beginPath(); sx.arc(x, y, R * 2.5, 0, 7); sx.stroke(); sx.lineWidth = 1; }
     if (gal.sel === s.id) { sx.strokeStyle = 'rgba(255,255,255,.7)'; sx.setLineDash([3, 3]); sx.beginPath(); sx.arc(x, y, R * 3.1, 0, 7); sx.stroke(); sx.setLineDash([]); }
     // the civilization of that system, once you are there
@@ -185,7 +188,7 @@ function renderGalaxy(dt, f, u) {
 function galaxyPanel() {
   const el = $('spaceInfo'), s = gal.sel && STAR[gal.sel], g = G.galaxy || { fleets: [], spheres: {} };
   const nSet = STARS.filter(q => settled(q.id)).length, nSph = STARS.filter(q => starSphere(q.id) >= 1).length;
-  if (!s) { el.innerHTML = `<b>Our corner of the galaxy</b><p>${nSet} star${nSet > 1 ? 's' : ''} settled · ${nSph} sphere${nSph === 1 ? '' : 's'} · ${g.fleets.length} seed ship${g.fleets.length === 1 ? '' : 's'} in flight.</p><p class="mute">Seed ships reach ${GALAXY.reach} light-years from a settled star (the dashed rings). Drag to pan, scroll to zoom, pick a star.</p>`; return; }
+  if (!s) { el.innerHTML = `<b>Our corner of the galaxy</b><p>${nSet} star${nSet > 1 ? 's' : ''} settled · ${nSph} sphere${nSph === 1 ? '' : 's'} · ${g.fleets.length} seed ship${g.fleets.length === 1 ? '' : 's'} in flight.</p>${megaPanel(null)}<p class="mute">Seed ships reach ${GALAXY.reach} light-years from a settled star (the dashed rings). Drag to pan, scroll to zoom, pick a star.</p>`; return; }
   const kd = starKind(s), own = settled(s.id), here = starOf(G.player.w) === s, fleet = g.fleets.find(q => q.to === s.id), [near, d] = nearestSettled(s);
   let act = '';
   if (here) act = '<p class="ok">You are here.</p>';
@@ -195,7 +198,7 @@ function galaxyPanel() {
   else act = `<p class="mute">Out of reach: ${d.toFixed(1)} light-years from the nearest settled star. Settle a star closer to it first.</p>`;
   const r = rivalOf(s.id), riv = r && (r.contact || own) ? `<p>${esc(r.name.replace(/^the /, 'The '))}: ${r.state === 'assimilated' ? 'part of us now' : r.state === 'gone' ? 'gone' : `${esc(AGES[r.age].name)}, ${r.state === 'war' ? 'at war with us' : REL_TEXT(r.rel)}`}.</p>` : own ? '' : '<p class="mute">Every star system has a civilization of its own. Nobody knows what waits there.</p>';
   const sp = starSphere(s.id), sph = sp > 0 ? `<p>Sphere: ${Math.round(sp * 100)}%${s.home ? '' : ` (${((g.spheres[s.id]) || 0).toLocaleString()} of ${GALAXY.starSphere.toLocaleString()} collectors)`}.</p>` : '';
-  el.innerHTML = `<b>${esc(starName(s).replace(/^the /, 'The '))}</b><p class="mute">${esc(kd.name)} · ${s.home ? 'home' : starDistText(s)} · light ${Math.round(kd.sun * 100)}% of home</p>${s.home ? '' : `<p>${esc(PLANET[s.id].about)}</p>`}${sph}${riv}${act}`;
+  el.innerHTML = `<b>${esc(starName(s).replace(/^the /, 'The '))}</b><p class="mute">${esc(kd.name)} · ${s.home ? 'home' : starDistText(s)} · light ${Math.round(kd.sun * 100)}% of home</p>${s.home ? '' : `<p>${esc(PLANET[s.id].about)}</p>`}${sph}${megaPanel(s)}${riv}${act}`;
 }
 // the new look: soft nebulae on a sky sphere behind the stars, drawn from a few big blobs of colour
 const NEB = Array.from({ length: 26 }, (_, i) => { const u = hash2(i, 1, 55) * 2 - 1, a = hash2(i, 2, 55) * 6.283, r = Math.sqrt(1 - u * u); return [r * Math.cos(a), u * 0.6, r * Math.sin(a), 0.2 + hash2(i, 3, 55) * 0.5, ['120,70,180', '60,110,200', '200,90,120', '70,160,170'][i % 4]]; });

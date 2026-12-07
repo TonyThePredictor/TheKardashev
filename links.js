@@ -13,8 +13,9 @@
 
 const LINK = {
   smokeContact: 0.3,    // climate damage your smoke has added on a world before its people come looking
-  smokeAnger: 30,       // relations lost a second per unit of climate damage a second you put out
-  smokeAngerMax: 0.1,   // smoke alone settles relations near -50: raids, but not war
+  smokeAnger: 90,       // relations lost a second per unit of climate damage a second you put out
+  cool: 0.0007,         // tempers cool: relations drift back toward 0 at this rate a second (about 24 min to settle)
+  smokeAngerMax: 0.035, // smoke alone settles relations near -50 (raids, not war), crossing -40 about 38 min after contact
   scouts: 3, scoutLinger: 12,
   giftN: 20, giftEvery: 90, giftRel: 8,
   weakRaid: 15,         // seconds from a blackout or storm to the raid it invites

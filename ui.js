@@ -27,6 +27,15 @@ function sfx(kind) {
   } catch (e) { /* audio is optional */ }
 }
 
+// ---------- power alarm: say once, and name the cause, when a network the engineer can see goes dark ----------
+let powerT = 0, powerSaid = '';
+function powerWatch(dt) {
+  if (ui.demo || !G.player) return;
+  powerT += dt; if (powerT < 1) return; powerT = 0;
+  const t = powerTrouble(), key = t.map(p => p.why).join('|');
+  if (key && key !== powerSaid) { toast(`<b>Power is out.</b> ${esc(t[0].why)}.`, 6000); sfx('deny'); }
+  powerSaid = key;
+}
 // ---------- toasts ----------
 function toast(html, ms = 3600) {
   const d = document.createElement('div'); d.className = 'toast card'; d.innerHTML = html; $('toasts').appendChild(d);
@@ -77,7 +86,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 function aimAt(x, y) {
   ui.mouse.x = x; ui.mouse.y = y; updateHover();
   const t = ui.hover;
-  if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0 };
+  if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0, noEnt: !!ui.mineGround };
   if (ui.mouse.l && ui.cursor && ui.drag) {
     if (t.x !== ui.drag.x || t.y !== ui.drag.y) {
       const dx = Math.sign(t.x - ui.drag.x), dy = Math.sign(t.y - ui.drag.y);
@@ -151,7 +160,7 @@ function secondaryDown(x, y) {
   if (ui.wireA) { ui.wireA = null; toast('Wire dropped.', 1200); return; }
   const gh = !G.planet.entAt(ui.hover.x, ui.hover.y) && ghostAt(G.planet, ui.hover.x, ui.hover.y);
   if (gh) { cancelGhost(gh); sfx('pick'); return; }
-  ui.mouse.r = true; if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+  ui.mouse.r = true; ui.mineGround = ui.hover.inReach && !G.planet.entAt(ui.hover.x, ui.hover.y); if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
 }
 function secondaryUp() { ui.mouse.r = false; if (G.player) G.player.mining = null; }
 function rotateAction(back) {
@@ -981,7 +990,8 @@ function frame(now) {
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
     saveT += dt; if (saveT > 20 && !ui.demo) { saveT = 0; saveGame(); }
     for (let i = 0; i < (ui.warp || 0); i++) tick();
-    if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+    if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
+    powerWatch(dt);
     if (ui.win && ui.pad) markFocus();
   } else { G.time += dt; }
   // during a liftoff the camera stays on the silo and leans after the rocket

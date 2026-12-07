@@ -40,6 +40,7 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.status === 'nopower' && e.net >= 0) { const t = powerTrouble().find(p => p.net === e.net); if (t) o.powerProblem = t.why; }
   if (isHome(e)) { o.people = Math.floor(e.pop || 0); o.room = homeCap(e); o.morale = Math.round(e.mor ?? 50); o.moraleWhy = Object.fromEntries(e.why || []); o.workerBoost = +(homeWork(e) * Math.min(1, (e.pop || 0) / Math.max(1, homeCap(e))) * moraleFactor(e.mor ?? 50)).toFixed(3); o.reach = homeReach(e); if (e.hungry) o.hungry = true; }
   if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
   if (e.cond && e.cond.a) o.condition = { text: condText(e.cond), ...e.cond, holds: e.k === 'lamp' ? !!e.lit : e.k === 'stop' ? !e.closed && e.holdTrain !== 'hold' : e.on !== false };
@@ -63,7 +64,7 @@ const API = {
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G) } : null,
       research: { current: G.tech.cur, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
       ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
-      power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap) }, age: AGES[G.age].name,
+      power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap), problems: powerTrouble() }, age: AGES[G.age].name,
       cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };
   },
   // a text map around the engineer: one character per tile
@@ -119,16 +120,28 @@ const API = {
   async mine(x, y, times = 1, { signal } = {}) {
     need(); const p = G.player;
     if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > REACH) return fail(`out of reach (${REACH} tiles)`);
+    const e0 = G.planet.entAt(x, y);
+    if (e0 && e0.k !== 'rival') return fail(`a ${ITEMS[e0.type].name.toLowerCase()} stands on that tile: kardashev_pick_up removes it (mine only takes ore, trees and rock)`);
     const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = G.time;
-    p.mining = { x, y, p: 0 };
+    p.mining = { x, y, p: 0, noEnt: true };
     while (!(signal && signal.aborted) && (p.mined || 0) - start < want && G.time - t0 < 2.5 * want) {
-      if (!p.mining) { if ((p.mined || 0) - start === 0) break; if ((p.mined || 0) - start < want) p.mining = { x, y, p: 0 }; }
+      if (!p.mining) { if ((p.mined || 0) - start === 0) break; if ((p.mined || 0) - start < want) p.mining = { x, y, p: 0, noEnt: true }; }
       await advance(40);
       if (!p.mining && (p.mined || 0) - start < want && (p.mined || 0) - start > 0) { const P = G.planet, k = P.idx(x, y); if (!P.ore[k] && !P.feat[k] && !P.entAt(x, y) && !(P.tile[k] === T_ROCK && canDig(P, x, y))) break; }
     }
     p.mining = null;
     const done = (p.mined || 0) - start;
     return done ? { ok: true, mined: done, inventory: G.inv } : fail('nothing to mine there (rock can only be dug next to open floor)');
+  },
+  // pick a building back up, with whatever it holds
+  async pickUp(x, y, { signal } = {}) {
+    need(); const p = G.player, e = G.planet.entAt(x, y);
+    if (!e || e.k === 'rival') return fail('no building of yours there');
+    if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
+    p.mining = { x, y, p: 0 }; const t0 = G.time;
+    while (!(signal && signal.aborted) && G.planet.ents.has(e.id) && p.mining && G.time - t0 < 2) await advance(10);
+    p.mining = null;
+    return G.planet.ents.has(e.id) ? fail('could not pick it up') : { ok: true, picked: e.type, at: { x: e.x, y: e.y }, inventory: G.inv };
   },
   canPlace(item, x, y, dir) {
     const P = G.planet, d = dirOf(dir);
@@ -323,10 +336,11 @@ const TOOLS = [
   { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
   { name: 'kardashev_inspect', description: 'Details of one tile on the current layer: terrain, ore and amount, tree or boulder, building with status and contents, cave water.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, annotations: { readOnlyHint: true }, run: a => API.inspect(a.x, a.y) },
   { name: 'kardashev_walk', description: 'Walk the engineer to a tile, routing around trees, rock, water and buildings (up to 90 tiles away). Fails if no open route exists.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.walkTo(a.x, a.y, { signal: s }) },
-  { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, or rock next to dug floor (digs a tunnel). On a building it picks the building up.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
+  { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, or rock next to dug floor (digs a tunnel). It refuses a tile with a building on it: use kardashev_pick_up for that.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
   { name: 'kardashev_place', description: 'Place a building from the inventory with its top-left corner at x,y. dir is where it faces: drills and inserters output that way, belts move items that way.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => ITEMS[k].place || ITEMS[k].tile) }, ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'], default: 'north' } }, required: ['item', 'x', 'y'] }, run: a => strip(API.place(a.item, a.x, a.y, a.dir)) },
   { name: 'kardashev_place_line', description: 'Place a straight row of a one-tile building (belt, pipe, rail, road, wall, pole, landfill) from x0,y0 to x1,y1, every tile within reach. Belts face along the line unless dir is given. Skips blocked tiles and stops when out of items or reach.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS).filter(k => (ITEMS[k].place && BUILD[k] && (BUILD[k].w || 1) === 1 && (BUILD[k].h || 1) === 1) || ITEMS[k].tile) }, x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'] } }, required: ['item', 'x0', 'y0', 'x1', 'y1'] }, run: a => API.placeLine(a.item, a.x0, a.y0, a.x1, a.y1, a.dir) },
   { name: 'kardashev_item_info', description: 'What an item or building is: its size in tiles, whether it rotates, how it is placed and used (the same text as the in-game tooltip), its recipe and the research that unlocks it.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS) } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.itemInfo(a.item) },
+  { name: 'kardashev_pick_up', description: 'Pick a building back up (any tile of it) into the inventory, with its fuel and contents. kardashev_mine never removes buildings.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.pickUp(a.x, a.y, { signal: s }) },
   { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
   { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
   { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => !r.by).map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },

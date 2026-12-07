@@ -6,10 +6,10 @@
 
 This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `document.modelContext`) and these tools appear:
 
-- `kardashev_state`: position, depth, inventory, milestone, research, power, cave water and strain. Call first.
+- `kardashev_state`: position, depth, inventory, milestone, research, power (with `problems`: any network running short and why, such as a boiler out of fuel), cave water and strain. Call first.
 - `kardashev_look`: text map around the engineer, with legend and buildings in view. Letters are ore only; buildings and terrain use symbols.
 - `kardashev_inspect`: one tile in detail.
-- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile and a direction. `walk` finds a route around obstacles; `place_line` lays a straight row of belts, pipes, rails, roads or walls in one call (`{"item":"belt","x0":10,"y0":5,"x1":20,"y1":5}`). Burner inserters take a few coal by hand when they have nothing to burn. Everything you touch must be within 14 tiles.
+- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_pick_up`, `kardashev_rotate`, `kardashev_stairs`: move and build. `mine` never removes a building; `pick_up` takes one back with its contents. Coordinates are tiles; `place` takes the top-left tile and a direction. `walk` finds a route around obstacles; `place_line` lays a straight row of belts, pipes, rails, roads or walls in one call (`{"item":"belt","x0":10,"y0":5,"x1":20,"y1":5}`). Burner inserters take a few coal by hand when they have nothing to burn. Everything you touch must be within 14 tiles.
 - `kardashev_item_info`: size, rotation, placement rules, recipe and unlocking research of any item or building (the in-game tooltip).
 - `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
 - `kardashev_galaxy`, `kardashev_seed`: the galaxy map (stars, reach, spheres, civilizations, seed ships in flight) and launching a seed ship from a silo at a star. Travel to a settled star with `kardashev_travel` using its star id.

@@ -141,7 +141,7 @@ function reactorBurn(e, load, w) {
   if (use <= 0) { if (e.status !== 'nofuel' && e.status !== 'spentfull') e.status = 'idle'; return; }
   if (e.energy === undefined) e.energy = 0;
   while (e.energy < use && e.fuel && e.fuel.n > 0) {
-    e.energy += ITEMS[b.fuelItem].nfuel; if (--e.fuel.n <= 0) e.fuel = null;
+    e.energy += ITEMS[b.fuelItem].nfuel; flowUsed(b.fuelItem); if (--e.fuel.n <= 0) e.fuel = null;
     if (b.spent) e.out ? e.out.n++ : e.out = { item: b.spent, n: 1 };
   }
   e.energy = Math.max(0, e.energy - use);

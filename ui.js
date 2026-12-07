@@ -78,6 +78,7 @@ function aimAt(x, y) {
   ui.mouse.x = x; ui.mouse.y = y; updateHover();
   const t = ui.hover;
   if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0 };
+  if (ui.mouse.l && ui.drag && ui.drag.ghosts && (t.x !== ui.drag.x || t.y !== ui.drag.y)) { ui.drag.x = t.x; ui.drag.y = t.y; handBuildAt(t, true); }
   if (ui.mouse.l && ui.cursor && ui.drag) {
     if (t.x !== ui.drag.x || t.y !== ui.drag.y) {
       const dx = Math.sign(t.x - ui.drag.x), dy = Math.sign(t.y - ui.drag.y);
@@ -107,6 +108,9 @@ function primaryDown(x, y) {
     return;
   }
   if (ui.cursor && ITEMS[ui.cursor].wire) { wireClick(t); return; }
+  // a planned building: click it with an empty hand (or holding that building) to build it from your pockets
+  { const gh = !G.planet.entAt(t.x, t.y) && ghostAt(G.planet, t.x, t.y);
+    if (gh && (!ui.cursor || ui.cursor === gh.t)) { handBuildAt(t, false); ui.drag = { x: t.x, y: t.y, ghosts: true }; return; } }
   if (ui.cursor) {
     const placed = tryPlace();
     if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
@@ -123,10 +127,33 @@ function primaryUp() {
   if (ui.bp && ui.bp.mode === 'capture' && ui.bp.a && ui.hover && (ui.hover.x !== ui.bp.a.x || ui.hover.y !== ui.bp.a.y)) finishCapture(ui.hover);
 }
 function finishCapture(t) {
-  const a = ui.bp.a, bp = bpCapture(G.planet, a.x, a.y, t.x, t.y);
+  const a = ui.bp.a, copy = ui.bp.copy, bp = bpCapture(G.planet, a.x, a.y, t.x, t.y);
   if (!bp) { ui.bp.a = null; toast('No buildings in that box. Drag over part of the factory.', 2500); sfx('deny'); return; }
-  ui.bp = { mode: 'place', id: bp.id, rot: 0 }; sfx('craft');
-  toast(`<b>${esc(bp.name)} saved</b> ${bp.items.length} buildings, ${bp.w}×${bp.h}. Click to stamp it, R to turn it, right click or Esc to stop.`, 4500);
+  ui.bp = { mode: 'place', id: bp.id, rot: 0 }; sfx('craft'); renderHotbar(true);
+  if (copy) copyText(bpToString(bp));
+  const touch = document.body.classList.contains('touch');
+  toast(`<b>${esc(bp.name)} saved</b> ${bp.items.length} buildings, ${bp.w}×${bp.h}${copy ? ', and its blueprint string is on your clipboard' : ''}. ${ui.pad ? 'A to stamp it, RT to turn it, B to stop.' : touch ? 'Tap to stamp it, Rotate to turn it, Hand to stop.' : 'Click to stamp it, R to turn it, right click or Esc to stop.'}`, 5000);
+}
+// build the planned building under t from the engineer's pockets
+function handBuildAt(t, quiet) {
+  const P = G.planet, gh = !P.entAt(t.x, t.y) && ghostAt(P, t.x, t.y); if (!gh) return false;
+  if (!t.inReach) { if (!quiet) { toast('Out of reach: walk closer to build it.', 1400); sfx('deny'); } return false; }
+  const why = buildGhostByHand(P, gh);
+  if (!why) { sfx('place'); return true; }
+  if (!quiet) { toast(why === 'noitem' ? `No ${esc(name(gh.t).toLowerCase())} in your pockets. Craft one (E), or let drones build it.` : 'Something is in the way.', 2000); sfx('deny'); }
+  return false;
+}
+function copyText(s) {
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(s).catch(() => {}); return true; } } catch (e) { /* no clipboard */ }
+  return false;
+}
+// a blueprint string from anywhere: save it and put it in hand
+function importBlueprint(str, quiet) {
+  const r = bpImport(str);
+  if (r.error) { if (!quiet) { toast(esc(r.error), 3000); sfx('deny'); } return null; }
+  closeWin(); bpMode({ mode: 'place', id: r.bp.id, rot: 0 }); sfx('craft');
+  toast(`<b>${esc(r.bp.name)} pasted</b> ${r.bp.items.length} buildings, ${r.bp.w}×${r.bp.h}. Stamp it where you like.`, 4000);
+  return r.bp;
 }
 // the signal wire tool: click one end, then the other; clicking a joined pair cuts the wire
 function wireClick(t) {
@@ -144,7 +171,12 @@ function wireClick(t) {
   sfx('place'); ui.wireA = r.cut ? null : { id: e.id, port };
   toast(r.cut ? 'Wire cut.' : `Joined${end}. Click another to carry on, right click to stop.`, 2000);
 }
-function bpMode(m) { ui.bp = m; if (m) setCursor(null); }
+function bpMode(m) { if (m) setCursor(null); ui.bp = m; renderHotbar(true); }
+function startCapture(copy) {
+  closeWin(); bpMode({ mode: 'capture', a: null, copy: !!copy });
+  const touch = document.body.classList.contains('touch');
+  toast(`<b>${copy ? 'Copy' : 'Capture'}</b> ${ui.pad ? 'Hold A on one corner and let go on the other.' : touch ? 'Drag a box over the buildings, or tap two corners. Hand to stop.' : 'Drag a box over the buildings (or click two corners). Esc or right click to stop.'}`, 4000);
+}
 function secondaryDown(x, y) {
   if (!ui.started || G.flight) return; aimAt(x, y);
   if (ui.bp) { ui.bp = null; return; }
@@ -160,6 +192,7 @@ function rotateAction(back) {
   else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
 }
 function handAction() {
+  if (ui.bp) { ui.bp = null; renderHotbar(true); return; }
   if (ui.cursor) setCursor(null);
   else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en) { setCursor(en.type); ui.dir = en.dir; } }
 }
@@ -185,7 +218,7 @@ cv.addEventListener('touchstart', e => {
   }
   if (touches.size > 1) return;
   const t = e.changedTouches[0], x = t.clientX, y = t.clientY;
-  if (ui.cursor) { tGesture = { mode: 'place' }; primaryDown(x, y); return; }
+  if (ui.cursor || ui.bp) { tGesture = { mode: 'place' }; primaryDown(x, y); return; }
   aimAt(x, y);
   tGesture = { mode: 'wait', x, y, timer: setTimeout(() => { if (tGesture && tGesture.mode === 'wait') { tGesture.mode = 'mine'; secondaryDown(tGesture.x, tGesture.y); } }, 260) };
 }, { passive: false });
@@ -228,15 +261,18 @@ if (window.matchMedia && matchMedia('(pointer: coarse)').matches) document.body.
 cv.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY > 0 ? 0.88 : 1.14); }, { passive: false });
 window.addEventListener('keydown', e => {
   if (!ui.started) return;
-  if (e.target && e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) { if (e.key === 'Escape') e.target.blur(); return; }
+  // Ctrl+C: copy an area as a blueprint; Ctrl+V pastes (see the paste listener)
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !String(getSelection())) { e.preventDefault(); startCapture(true); return; }
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) { keys[k] = true; e.preventDefault(); return; }
   if (e.repeat) return;
   if (k === 'e') toggleWin('inv');
   else if (k === 't') toggleWin('tech');
   else if (k === 'm') { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); }
-  else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) ui.bp = null; else if (ui.wireA) ui.wireA = null; else setCursor(null); }
+  else if (k === 'escape') { if (ui.win) closeWin(); else if (ui.bp) { ui.bp = null; renderHotbar(true); } else if (ui.wireA) ui.wireA = null; else setCursor(null); }
   else if (k === 'b') toggleWin('bp');
+  else if (k === 'o') toggleWin('stats');
   else if (k === 'p') toggleWin('people');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
@@ -244,13 +280,23 @@ window.addEventListener('keydown', e => {
   else if (k === 'r') rotateAction(e.shiftKey);
   else if (k === 'q') handAction(); else if (/^[0-9]$/.test(k)) { const list = hotbarItems(), i = k === '0' ? 9 : +k - 1; if (list[i]) hotbarPick(list[i]); }
 });
+// Ctrl+V: a blueprint string on the clipboard goes into your hand; otherwise the last blueprint does
+window.addEventListener('paste', e => {
+  if (!ui.started || G.flight) return;
+  if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  const s = (e.clipboardData && e.clipboardData.getData('text')) || '';
+  e.preventDefault();
+  if (s.trim().startsWith(BP_PREFIX)) { importBlueprint(s); return; }
+  const last = G.blueprints[G.blueprints.length - 1];
+  if (last) { closeWin(); bpMode({ mode: 'place', id: last.id, rot: 0 }); } else toast('No blueprint to paste yet. Ctrl+C and drag over part of the factory first.', 2600);
+});
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; if (e.key === 'Alt') ui.alt = false; });
 // hold Alt to see the name of every ore patch in view
 window.addEventListener('keydown', e => { if (e.key === 'Alt') { ui.alt = true; e.preventDefault(); } });
 window.addEventListener('blur', () => { ui.alt = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; ui.mouse.l = ui.mouse.r = false; });
 
-function setCursor(it) { if (it) ui.bp = null; if (it !== ui.cursor) ui.wireA = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
+function setCursor(it) { if (it && ui.bp) { ui.bp = null; hbKey = ''; } if (it !== ui.cursor) ui.wireA = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
 
 // ---------- hotbar ----------
 function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
@@ -261,13 +307,16 @@ function hotbarPick(it) {
   setCursor(it);
 }
 let hbKey = '';
-function renderHotbar() {
-  const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor;
-  if (key === hbKey) return; hbKey = key;
+function renderHotbar(force) {
+  const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor + (ui.bp ? ui.bp.mode + ui.bp.id : '');
+  if (key === hbKey && !force) return; hbKey = key;
   let i = 0;
   const slot = it => { const n = i++; return `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${n < 10 ? ` data-key="${(n + 1) % 10}"` : ''}>${n < 10 ? `<span class="key">${(n + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`; };
-  const h = $('hand'); h.hidden = !(ui.cursor && BUILD[ui.cursor]);
-  if (!h.hidden) h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}`;
+  const h = $('hand'); h.hidden = !(ui.cursor && BUILD[ui.cursor]) && !ui.bp;
+  const touch = document.body.classList.contains('touch'), bpIn = ui.bp && ui.bp.mode === 'place' && G.blueprints.find(b => b.id === ui.bp.id);
+  if (ui.bp) h.innerHTML = ui.bp.mode === 'capture' ? `<b>${ui.bp.copy ? 'Copy' : 'Capture'}</b>${ui.pad ? 'Hold A on one corner, let go on the other. B stops.' : touch ? 'Drag over the buildings to save. Hand stops.' : 'Drag over the buildings to save. Esc stops.'}`
+    : `<b>${esc(bpIn ? bpIn.name : 'Blueprint')}</b>${ui.pad ? 'A stamps it · RT turns it · B stops' : touch ? 'Tap to stamp · Rotate turns it · Hand stops' : 'Click to stamp · R turns it · Esc stops'}`;
+  else if (!h.hidden) h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}`;
   $('hotbar').innerHTML = hotbarGrouped(list).map(([g, its]) => `<div class="grp"><i>${g}</i>${its.map(slot).join('')}</div>`).join('');
 }
 // on touch, a short tap acts and a press-and-hold explains
@@ -294,12 +343,12 @@ $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
-for (const id of ['bTech', 'bBp', 'bRiv', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
 $('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
 $('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
-$('bBp').onclick = () => toggleWin('bp'); $('bRiv').onclick = () => toggleWin('rivals');
+$('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals');
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
@@ -397,12 +446,17 @@ function renderWin(force) {
       ${G.age >= AGES.findIndex(a => a.id === 'solar') ? `<h4 style="margin-top:14px">Dyson sphere: ${Math.round(sphereDone() * 1000) / 10}%</h4><p style="margin:0;color:#d4c6aa;font-size:14px">Swarm ${G.dyson.swarm.toLocaleString()} of ${SPHERE.collectors.toLocaleString()} collectors · asteroid belt ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined (${G.dyson.ships || 0} ships) · planets taken apart ${G.dyson.planets.length} of 4.</p>` : ''}</div></div>`;
   } else if (w === 'bp') {
     title = 'Blueprints';
-    const P = G.planet, gs = ghostsOn(P), wait = gs.filter(g => g.wait === 'nostock').length, nod = gs.filter(g => g.wait === 'nodock').length;
-    if (!G.tech.done['builder-swarms']) html = `<p style="color:#d4c6aa;font-size:14px;margin:0">Research <b>Builder swarms</b> (after Drones) to save parts of the factory as blueprints and have drones build copies of them.</p><button class="btn" data-act="tech" style="margin-top:10px">Open research</button>`;
-    else html = `<div class="confirm"><button class="btn primary" data-act="bpcap">Capture an area</button>${gs.length ? `<button class="btn" data-act="bpclear">Cancel all ${gs.length} planned here</button>` : ''}</div>
-      <p style="color:#d4c6aa;font-size:14px;margin:8px 0 12px">${gs.length ? `${gs.length} planned building${gs.length > 1 ? 's' : ''} on this layer.${wait ? ` ${wait} wait for parts: put them in a chest in a drone dock's range.` : ''}${nod ? ` ${nod} have no drone dock in range.` : ''}` : 'Drag a box over part of the factory to save it. Stamp it anywhere: drones from a dock in range build each piece as soon as a chest in that range holds it.'} Right click a planned building to cancel it.</p>
+    const P = G.planet, gs = ghostsOn(P), wait = gs.filter(g => g.wait === 'nostock').length, nod = gs.filter(g => g.wait === 'nodock').length, drones = !!G.tech.done['builder-swarms'];
+    const touch = document.body.classList.contains('touch'), reach = gs.filter(g => { const [w, h] = P.dims(g.t, g.d); return Math.hypot(g.x + w / 2 - G.player.x, g.y + h / 2 - G.player.y) <= REACH && G.inv[g.t] > 0; }).length;
+    html = `<div class="confirm"><button class="btn primary" data-act="bpcap">Capture an area</button>${reach ? `<button class="btn" data-act="bpbuild">Build ${reach} planned in reach from your pockets</button>` : ''}${gs.length ? `<button class="btn" data-act="bpclear">Cancel all ${gs.length} planned here</button>` : ''}</div>
+      <p style="color:#d4c6aa;font-size:14px;margin:8px 0 12px">${gs.length ? `${gs.length} planned building${gs.length > 1 ? 's' : ''} on this layer.${drones ? `${wait ? ` ${wait} wait for parts: put them in a chest in a drone dock's range.` : ''}${nod ? ` ${nod} have no drone dock in range.` : ''}` : ''} ` : ''}Save part of the factory, then stamp copies of it: each stamp leaves planned buildings. ${touch ? 'Tap one' : 'Click one (or drag across several)'} with an empty hand to build it from your pockets${drones ? ', or let drones from a dock in range build it from a chest there' : '. After Builder swarms research, drones build them for you'}. ${touch ? 'Hold' : 'Right click'} a planned building to cancel it.${touch || ui.pad ? '' : ' Shortcuts: Ctrl+C copies an area, Ctrl+V pastes.'}</p>
       ${G.blueprints.length ? G.blueprints.map(b => { const n = {}; for (const i of b.items) n[i.t] = (n[i.t] || 0) + 1;
-        return `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="min-width:110px">${esc(b.name)}</b><span style="color:var(--mute);font-size:13px">${b.w}×${b.h}</span><span style="flex:1;min-width:160px">${Object.keys(n).map(t => img(t, 22) + '×' + n[t]).join(' ')}</span><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div>`; }).join('') : '<p style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}`;
+        return `<div class="bprow">${bpMiniSVG(b)}<div class="bpinfo"><b>${esc(b.name)}</b><span>${b.w}×${b.h} · ${b.items.length} building${b.items.length > 1 ? 's' : ''}</span><span class="bpparts">${Object.keys(n).map(t => `<span class="${(G.inv[t] || 0) >= n[t] ? '' : 'short'}">${img(t, 20)}${n[t]}</span>`).join(' ')}</span></div><div class="bpbtns"><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpcopy:${b.id}">Copy string</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div></div>`; }).join('') : '<p style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}
+      ${ui.bpStr ? `<h4 style="margin-top:14px">Blueprint string: ${esc(ui.bpStr.name)}</h4><textarea id="bpOut" class="bpstr" readonly rows="3">${esc(ui.bpStr.s)}</textarea><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${ui.bpStr.copied ? 'Copied to your clipboard. ' : 'Select it and copy it. '}Anyone can paste it into their game.</p>` : ''}
+      <h4 style="margin-top:14px">Paste a blueprint string</h4><textarea id="bpIn" class="bpstr" rows="2" placeholder="${BP_PREFIX}…" autocomplete="off" spellcheck="false"></textarea><div class="confirm" style="margin-top:6px"><button class="btn" data-act="bpimp">Import</button><button class="btn" data-act="bpclip">Paste from clipboard</button><span id="bpmsg" style="color:var(--bad);font-size:13px"></span></div>`;
+  } else if (w === 'stats') {
+    title = 'Production';
+    html = statsWinHTML(esc, img);
   } else if (w === 'rivals') {
     title = 'Rivals';
     const list = Object.values(G.rivals || {}).filter(r => r.contact || r.state === 'assimilated');
@@ -424,15 +478,19 @@ function renderWin(force) {
   } else if (w === 'menu') {
     title = 'Menu';
     html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints · P people · wheel zoom.</p>`;
+      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e);
   }
   if (!force && html === lastWin) return;
+  // don't wipe a blueprint string being typed or pasted
+  if (!force && document.activeElement && document.activeElement.id === 'bpIn') return;
+  const keepIn = $('bpIn') ? $('bpIn').value : '';
   const qf = document.activeElement && document.activeElement.id === 'craftQ' ? document.activeElement.selectionStart : -1;
   lastWin = html; $('wt').textContent = title; $('wb').innerHTML = html;
   if (qf >= 0 && $('craftQ')) { $('craftQ').focus(); $('craftQ').setSelectionRange(qf, qf); }
+  if (keepIn && $('bpIn')) $('bpIn').value = keepIn;
 }
 function orbitSVG() {
   const t = G.time * 0.05;
@@ -674,10 +732,15 @@ function winAction(t0, ev) {
   else if (d.act && d.act.startsWith('fuel:')) { const t = G.trains.find(q => q.id === +d.act.slice(5)); const f = t && ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (f) { const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n > 0) { invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; sfx('pick'); } } else sfx('deny'); }
   else if (d.act && d.act.startsWith('pickt:')) { const i = G.trains.findIndex(q => q.id === +d.act.slice(6)); if (i >= 0) { const t = G.trains[i]; for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n); invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); sfx('pick'); } }
   else if (d.act && d.act.startsWith('riv:')) { const [, id, act] = d.act.split(':'); const why = rivalDo(id, act); if (why) { renderWin(true); const m = $('rmsg-' + id); if (m) m.textContent = why; sfx('deny'); return; } sfx('place'); }
-  else if (d.act === 'bpcap') { closeWin(); bpMode({ mode: 'capture', a: null }); toast('<b>Capture</b> Drag a box over the buildings to save (or tap two corners). Esc or right click to stop.', 4000); return; }
+  else if (d.act === 'bpcap') { startCapture(false); return; }
+  else if (d.act === 'bpbuild') { const r = buildGhostsInReach(G.planet); sfx(r.built ? 'place' : 'deny'); if (r.built) toast(`<b>Built ${r.built}</b> from your pockets.`, 1800); }
+  else if (d.act && d.act.startsWith('bpcopy:')) { const b = G.blueprints.find(b => b.id === +d.act.slice(7)); if (b) { const s = bpToString(b); ui.bpStr = { name: b.name, s, copied: copyText(s) }; sfx('pick'); renderWin(true); const o = $('bpOut'); if (o) { o.focus(); o.select(); } return; } }
+  else if (d.act === 'bpimp') { const v = $('bpIn') ? $('bpIn').value : ''; if (!importBlueprint(v, true)) { const r = bpFromString(v); if ($('bpmsg')) $('bpmsg').textContent = r.error || ''; sfx('deny'); } return; }
+  else if (d.act === 'bpclip') { const m = $('bpmsg'); if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(s => { if (!importBlueprint(s, true) && m) { m.textContent = bpFromString(s).error || 'Nothing on the clipboard.'; sfx('deny'); } }).catch(() => { if (m) m.textContent = 'The browser would not share the clipboard: paste into the box instead.'; }); else if (m) m.textContent = 'Paste into the box instead.'; return; }
+  else if (d.act && flowAct(d.act)) { /* production window */ }
   else if (d.act === 'bpclear') { const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); sfx('pick'); }
   else if (d.act && d.act.startsWith('bpput:')) { closeWin(); bpMode({ mode: 'place', id: +d.act.slice(6), rot: 0 }); return; }
-  else if (d.act && d.act.startsWith('bpdel:')) { const i = G.blueprints.findIndex(b => b.id === +d.act.slice(6)); if (i >= 0) G.blueprints.splice(i, 1); sfx('pick'); }
+  else if (d.act && d.act.startsWith('bpdel:')) { const i = G.blueprints.findIndex(b => b.id === +d.act.slice(6)); if (i >= 0) { if (ui.bpStr && ui.bpStr.name === G.blueprints[i].name) ui.bpStr = null; G.blueprints.splice(i, 1); } sfx('pick'); }
   else if (d.act === 'rivwin') { openWin('rivals'); return; }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
@@ -691,7 +754,19 @@ function winAction(t0, ev) {
 }
 $('wb').addEventListener('contextmenu', e => e.preventDefault());
 // tooltips for recipes and items
+// the production chart: a crosshair and the numbers at the point under the pointer (or the finger)
+function chartHover(ev) {
+  const c = ev.target.closest && ev.target.closest('[data-chart]');
+  if (!c) { if (flowUI.hover !== null && ui.win === 'stats') { flowUI.hover = null; renderWin(true); } return false; }
+  const k = flowHoverAt(c.getBoundingClientRect(), ev.clientX);
+  if (k !== flowUI.hover) { flowUI.hover = k; renderWin(true); }
+  if (k !== null) showTip(flowHoverTip(k, esc), ev.clientX, ev.clientY); else $('tip').style.display = 'none';
+  return true;
+}
+$('wb').addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch') chartHover(ev); });
+$('wb').addEventListener('mouseleave', () => { if (flowUI.hover !== null && ui.win === 'stats') { flowUI.hover = null; renderWin(true); } });
 $('wb').addEventListener('mousemove', ev => {
+  if (ui.win === 'stats' && chartHover(ev)) return;
   const t = ev.target.closest('[data-tip]'), tip = $('tip');
   if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
   const [kind, id] = t.dataset.tip.split(':');
@@ -796,7 +871,9 @@ function renderHUD() {
     $('kval').hidden = k === null; $('kval').title = 'Kardashev scale: how much power your civilization commands. 1 = a whole planet, 2 = a star, 3 = a galaxy.';
     $('depth').parentNode.hidden = G.player.z === 0 && G.worlds.length < 2;
     $('apct').previousElementSibling.textContent = 'Research done'; }
-  $('bBp').classList.toggle('locked', !G.tech.done.drones);
+  { const built = Object.values(G.stats.built || {}).reduce((a, b) => a + b, 0);
+    $('bBp').classList.toggle('locked', built < 8 && !G.blueprints.length);
+    $('bStat').classList.toggle('locked', !Object.keys(G.stats.smelted || {}).length && !Object.keys(G.stats.mined || {}).length); }
   $('bGal').classList.toggle('locked', G.age < AGES.findIndex(a => a.id === 'galactic'));
   { const r = rivalHere(), met = Object.values(G.rivals || {}).some(q => q.contact);
     $('bRiv').classList.toggle('locked', !met);
@@ -939,6 +1016,7 @@ function pollPad(dt) {
     const el = padFocusEl();
     if (hit(0) && el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
     if (hit(2) && el) el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 2 }));
+    if (ui.win === 'stats' && (hit(4) || hit(5))) { const n = flowSeries(flowUI.res, flowUI.w).length; if (n) { flowUI.hover = flowUI.hover === null ? n - 1 : Math.max(0, Math.min(n - 1, flowUI.hover + (hit(5) ? 1 : -1))); renderWin(true); } }
     if (hit(1) || hit(9) && ui.win === 'inv' || hit(8) && ui.win === 'tech') closeWin();
     analog.x = analog.y = 0;
   } else {
@@ -949,7 +1027,8 @@ function pollPad(dt) {
     if (ui.pad) { const S = 32 * cam.zoom; aimAt((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2); }
     if (hit(0)) primaryDown(ui.mouse.x, ui.mouse.y); if (rel(0)) primaryUp();
     if (hit(2)) secondaryDown(ui.mouse.x, ui.mouse.y); if (rel(2)) secondaryUp();
-    if (hit(1)) setCursor(null);
+    if (hit(1)) { if (ui.bp) handAction(); else setCursor(null); }
+    if (hit(14)) openWin('bp'); if (hit(15)) openWin('stats');
     if (hit(3)) { if (useStairs()) sfx('place'); }
     if (hit(7)) rotateAction(); if (hit(6)) handAction();
     const list = hotbarItems();
@@ -959,7 +1038,7 @@ function pollPad(dt) {
   }
   pad.prev = gp.buttons.map(b => b.pressed);
 }
-window.addEventListener('gamepadconnected', () => { toast('<b>Controller connected</b> Left stick walk · right stick aim · A place/open · X mine · Y stairs · LB/RB hotbar · RT rotate · Start craft', 6000); });
+window.addEventListener('gamepadconnected', () => { toast('<b>Controller connected</b> Left stick walk · right stick aim · A place/open · X mine · Y stairs · LB/RB hotbar · RT rotate · Start craft · D-pad ← blueprints, → production', 6000); });
 
 // ---------- loop ----------
 let last = performance.now(), acc = 0, uiT = 0, saveT = 0, shake = 0, flash = 0;

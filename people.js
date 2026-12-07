@@ -138,7 +138,7 @@ function tickPeopleMachines(P, w, sat, want) {
       if (y <= 0) { e.status = 'stormcrop'; continue; }
       e.status = 'working'; e.working = true;
       e.prog = (e.prog || 0) + TICK * f * y * OC() / b.grow;
-      if (e.prog >= 1) { e.prog -= 1; invAdd(e.inv, 'grain'); bump(G.stats, 'grain'); }
+      if (e.prog >= 1) { e.prog -= 1; invAdd(e.inv, 'grain'); bump(G.stats, 'grain'); flowMade('grain'); }
     } else if ((e.k === 'house' || e.k === 'amenity') && b.elec) {
       const lit = e.k === 'amenity' || (e.pop || 0) > 0.5;
       want(e, lit ? b.power : b.power * 0.05); e.powered = sat(e) > 0.5; e.working = e.powered && lit; e.status = e.powered ? 'working' : 'nopower';
@@ -190,7 +190,7 @@ function tickPeople(w) {
       let i = (e.rot || 0);
       while (e.eat > 0 && kinds.some(k => inv[k] > 0)) {
         const k = kinds[i++ % kinds.length]; if (!(inv[k] > 0)) continue;
-        invTake(inv, k); e.eat -= PEOPLE.food[k];
+        invTake(inv, k); flowUsed(k, 1, w.id); e.eat -= PEOPLE.food[k];
       }
       e.rot = i % 7; hungry = e.eat > 1;
     }

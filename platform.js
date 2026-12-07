@@ -178,7 +178,7 @@ function tickPlatform(w, sat, want) {
     e.prog = (e.prog || 0) + TICK * f / PLAT.snare[where];
     if (e.prog >= 1) {
       e.prog -= 1; let r = Math.random(), k = 0; while (k < 2 && r >= mix[k]) { r -= mix[k]; k++; }
-      invAdd(e.inv, ROCKS[k]); bump(G.stats.mined, ROCKS[k]); e.caught = 0.6;
+      invAdd(e.inv, ROCKS[k]); bump(G.stats.mined, ROCKS[k]); flowMade(ROCKS[k]); e.caught = 0.6;
     }
     if (e.caught > 0) e.caught -= TICK;
   }

@@ -242,18 +242,37 @@ const API = {
   travel(planet) { need(); const why = travel(planet); return why ? fail(why) : { ok: true, travelling: planet, arrivesInSeconds: FLIGHT.land - (FLIGHT.up - 1.5) }; },
   blueprints() {
     need(); const P = G.planet, gs = ghostsOn(P);
-    return { ok: true, unlocked: !!G.tech.done['builder-swarms'], blueprints: G.blueprints.map(b => ({ id: b.id, name: b.name, w: b.w, h: b.h, buildings: b.items.length, parts: b.items.reduce((m, i) => (m[i.t] = (m[i.t] || 0) + 1, m), {}) })),
-      planned: gs.length, waitingForParts: gs.filter(g => g.wait === 'nostock').length, noDockInRange: gs.filter(g => g.wait === 'nodock').length,
-      how: 'Capture a box of the factory, then place the blueprint: it becomes planned buildings. Drones in a powered drone dock build each one that lies in the dock range (12 tiles) as soon as any non-requester chest in that range holds the building.' };
+    return { ok: true, drones: !!G.tech.done['builder-swarms'], blueprints: G.blueprints.map(b => ({ id: b.id, name: b.name, w: b.w, h: b.h, buildings: b.items.length, parts: b.items.reduce((m, i) => (m[i.t] = (m[i.t] || 0) + 1, m), {}) })),
+      planned: gs.length, plannedInReach: gs.filter(g => Math.hypot(g.x + 0.5 - G.player.x, g.y + 0.5 - G.player.y) <= REACH).length, waitingForParts: gs.filter(g => g.wait === 'nostock').length, noDockInRange: gs.filter(g => g.wait === 'nodock').length,
+      how: 'Capture a box of the factory, then place the blueprint: it becomes planned buildings. Build them yourself from the inventory with kardashev_build_planned (in reach), or, after Builder swarms research, drones in a powered drone dock build each one in the dock range (12 tiles) as soon as any non-requester chest in that range holds the building. kardashev_blueprint_export gives a blueprint as a text string that kardashev_blueprint_import (in any game) turns back into a blueprint.' };
   },
   blueprintCapture(x0, y0, x1, y1, name) {
-    need(); if (!G.tech.done['builder-swarms']) return fail('research Builder swarms first');
+    need();
     const bp = bpCapture(G.planet, x0, y0, x1, y1, name); return bp ? { ok: true, id: bp.id, name: bp.name, w: bp.w, h: bp.h, buildings: bp.items.length } : fail('no buildings fully inside that box');
   },
   blueprintPlace(id, x, y, turns = 0) {
-    need(); if (!G.tech.done['builder-swarms']) return fail('research Builder swarms first');
+    need();
     const bp = G.blueprints.find(b => b.id === id); if (!bp) return fail('no blueprint with that id');
     const r = bpStamp(G.planet, bp, x, y, turns | 0); return r.planned || r.already ? { ok: true, ...r } : fail('nothing fits there');
+  },
+  blueprintExport(id) { need(); const bp = G.blueprints.find(b => b.id === id); return bp ? { ok: true, id: bp.id, name: bp.name, string: bpToString(bp) } : fail('no blueprint with that id'); },
+  blueprintImport(str) { need(); const r = bpImport(str); return r.error ? fail(r.error) : { ok: true, id: r.bp.id, name: r.bp.name, w: r.bp.w, h: r.bp.h, buildings: r.bp.items.length }; },
+  buildPlanned() { need(); const r = buildGhostsInReach(G.planet); return { ok: true, built: r.built, missing: r.missing, left: ghostsOn(G.planet).length }; },
+  // items made and used per minute, from the production history
+  production(range = '10m', planet = null, limit = 30) {
+    need(); if (!FLOW_RES.some(R => R.id === range)) return fail('range is one of ' + FLOW_RES.map(R => R.id).join(', '));
+    if (planet && !G.worlds.some(w => w.id === planet)) return fail('no colony on ' + planet);
+    const t = flowTable(range, planet), R = FLOW_RES.find(r => r.id === range);
+    const r2 = v => v >= 100 ? Math.round(v) : Math.round(v * 100) / 100;
+    return { ok: true, range, planet: planet || 'all', minutes: t.minutes, pointSeconds: R.sec, worlds: flowWorlds(),
+      items: t.rows.slice(0, Math.max(1, limit | 0)).map(r => ({ item: r.item, madePerMin: r2(r.made), usedPerMin: r2(r.used), netPerMin: r2(r.made - r.used) })),
+      note: 'Per-minute averages over the window. Fluids are named fl-<fluid>. A negative net means the stock of that item is falling.' };
+  },
+  productionHistory(item, range = '10m', planet = null) {
+    need(); if (!FLOW_RES.some(R => R.id === range)) return fail('range is one of ' + FLOW_RES.map(R => R.id).join(', '));
+    const R = FLOW_RES.find(r => r.id === range), per = 60 / R.sec, s = flowSeries(range, planet);
+    const r2 = v => Math.round(v * per * 100) / 100;
+    return { ok: true, item, range, pointSeconds: R.sec, oldestFirst: true, made: s.map(b => r2(b.p[item] || 0)), used: s.map(b => r2(b.c[item] || 0)) };
   },
   cancelPlans() { need(); const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); return { ok: true, cancelled: gs.length }; },
   rivals() {
@@ -333,8 +352,13 @@ const TOOLS = [
   { name: 'kardashev_platform_fly', description: 'Fly an orbital platform (default: the one the engineer is on) to a planet of the home system or "belt" (the asteroid belt). Needs Platform thrusters research and a fuelled thruster on its deck.', inputSchema: { type: 'object', properties: { platform: { type: 'string' }, to: { type: 'string', enum: [...PLANETS.map(p => p.id), 'belt'] } }, required: ['to'] }, run: a => API.platformFly(a.platform, a.to) },
   { name: 'kardashev_platform_route', description: 'Give an orbital platform a route: stops in order (planet ids or "belt"). With run true it waits 20 s at each stop (and lets its drop chutes empty), then flies on, round and round.', inputSchema: { type: 'object', properties: { platform: { type: 'string' }, stops: { type: 'array', items: { type: 'string' } }, run: { type: 'boolean' } }, required: ['stops'] }, run: a => API.platformRoute(a.platform, a.stops, a.run) },
   { name: 'kardashev_blueprints', description: 'List saved blueprints and how many planned buildings on this layer are waiting for drones or parts.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.blueprints() },
-  { name: 'kardashev_blueprint_capture', description: 'Save every building fully inside the box x0,y0 to x1,y1 (tile corners, inclusive) as a blueprint, with directions, recipes and requests. Needs Builder swarms research.', inputSchema: { type: 'object', properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, name: { type: 'string' } }, required: ['x0', 'y0', 'x1', 'y1'] }, run: a => API.blueprintCapture(a.x0, a.y0, a.x1, a.y1, a.name) },
-  { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings that drones build from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
+  { name: 'kardashev_blueprint_capture', description: 'Save every building fully inside the box x0,y0 to x1,y1 (tile corners, inclusive) as a blueprint, with directions, recipes and requests.', inputSchema: { type: 'object', properties: { x0: { type: 'integer' }, y0: { type: 'integer' }, x1: { type: 'integer' }, y1: { type: 'integer' }, name: { type: 'string' } }, required: ['x0', 'y0', 'x1', 'y1'] }, run: a => API.blueprintCapture(a.x0, a.y0, a.x1, a.y1, a.name) },
+  { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings: build them from the inventory with kardashev_build_planned, or drones (after Builder swarms) build them from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
+  { name: 'kardashev_blueprint_export', description: 'A saved blueprint as one line of text (starts KDBP1.) that can be shared and pasted into any game with kardashev_blueprint_import.', inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] }, annotations: { readOnlyHint: true }, run: a => API.blueprintExport(a.id) },
+  { name: 'kardashev_blueprint_import', description: 'Save a blueprint from a blueprint string (starts KDBP1.). Returns its new id for kardashev_blueprint_place.', inputSchema: { type: 'object', properties: { string: { type: 'string' } }, required: ['string'] }, run: a => API.blueprintImport(a.string) },
+  { name: 'kardashev_build_planned', description: 'Build every planned (blueprint) building within reach of the engineer from the inventory, with its planned direction, recipe and requests. Says which buildings were missing.', inputSchema: { type: 'object', properties: {} }, run: () => API.buildPlanned() },
+  { name: 'kardashev_production', description: 'Production statistics: items (and fluids, as fl-<fluid>) made and used per minute, averaged over the last 10 minutes, hour or 10 hours of game time, on one colonized planet or all of them. Busiest first.', inputSchema: { type: 'object', properties: { range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string', description: 'a colonized planet or platform id; leave out for all' }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 30 } } }, annotations: { readOnlyHint: true }, run: a => API.production(a.range || '10m', a.planet || null, a.limit || 30) },
+  { name: 'kardashev_production_history', description: 'The made and used per-minute history of one item (120 points at most, oldest first: 5 s apart for 10m, 30 s for 1h, 5 min for 10h).', inputSchema: { type: 'object', properties: { item: { type: 'string' }, range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string' } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.productionHistory(a.item, a.range || '10m', a.planet || null) },
   { name: 'kardashev_cancel_plans', description: 'Cancel every planned (not yet built) building on the current layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.cancelPlans() },
   { name: 'kardashev_rivals', description: 'The rival civilization on each planet: met or not, relations, treaties, age, strength, war score, where their capital is, and how diplomacy and war work.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.rivals() },
   { name: 'kardashev_diplomacy', description: 'Act toward the rival on a planet: pact, alliance, union (peaceful assimilation), war, peace, attack (send every trained squad), and after a surrender: assimilate or raze.', inputSchema: { type: 'object', properties: { planet: { type: 'string', enum: [...PLANETS.map(p => p.id), ...STARS.filter(s => !s.home).map(s => s.id)] }, action: { type: 'string', enum: ['pact', 'alliance', 'union', 'war', 'peace', 'attack', 'assimilate', 'raze'] } }, required: ['planet', 'action'] }, run: a => API.diplomacy(a.planet, a.action) },

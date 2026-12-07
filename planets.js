@@ -208,7 +208,7 @@ function tickTraitMachines(P, w, sat, want) {
       want(e, b.power); const f = sat(e); e.working = f > 0;
       e.status = f > 0 ? 'working' : 'nopower';
       e.prog = (e.prog || 0) + TICK * f / HOST.skim;
-      if (e.prog >= 1) { e.prog -= 1; invAdd(e.inv, 'helium-3', 1); bump(G.stats, 'helium3'); }
+      if (e.prog >= 1) { e.prog -= 1; invAdd(e.inv, 'helium-3', 1); bump(G.stats, 'helium3'); flowMade('helium-3'); }
     } else if (e.k === 'magma') e.status = e.net >= 0 ? 'working' : 'nopole';
   }
 }

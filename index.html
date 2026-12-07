@@ -193,8 +193,8 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   #tr #gnum{display:none}#tr .g{font-size:14px}#tr .bar{height:4px;margin-top:3px}
   #menu,body.touch #menu{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:180px;gap:5px}
   #menu .btn{min-height:38px}
-  #menu #bTech,#menu #bBp,#menu #bRiv,#menu #bSys,#menu #bGal,#menu #bMenu{display:none}
-  #menu.open #bTech,#menu.open #bBp,#menu.open #bRiv,#menu.open #bSys,#menu.open #bGal,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
+  #menu #bTech,#menu #bBp,#menu #bStat,#menu #bRiv,#menu #bSys,#menu #bGal,#menu #bMenu{display:none}
+  #menu.open #bTech,#menu.open #bBp,#menu.open #bStat,#menu.open #bRiv,#menu.open #bSys,#menu.open #bGal,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
   #bInv{order:0}
   #bMore{display:block;order:1;min-width:44px;font-size:18px!important}
   body.touch #tZin,body.touch #tZout{display:none}
@@ -269,7 +269,38 @@ body.touch #hand{bottom:236px}
   .why{display:none}
 }
   [hidden]{display:none!important}
-#bBp.locked,#bRiv.locked,#bGal.locked{display:none!important}
+#bBp.locked,#bStat.locked,#bRiv.locked,#bGal.locked{display:none!important}
+/* production window */
+.fchart{display:block;width:100%;height:220px;margin:6px 0 4px;background:rgba(0,0,0,.25);border-radius:8px;touch-action:none}
+.fchart.empty{display:grid;place-items:center;color:var(--mute);font-size:14px;height:120px}
+.fchart text{fill:var(--mute);font:12px Barlow,sans-serif}
+.fchart .gl{stroke:rgba(243,233,212,.09);stroke-width:1;vector-effect:non-scaling-stroke}
+.fchart .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.fchart .ln.used{stroke-dasharray:5 4}
+.fchart .xh{stroke:rgba(243,233,212,.45);stroke-width:1;vector-effect:non-scaling-stroke}
+.fchart .dot{stroke:#1e1813;stroke-width:2}
+.flegend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:13px;margin:4px 0 10px}
+.flegend .fl{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border:1px solid rgba(201,151,63,.3);border-radius:14px;cursor:pointer}
+.flegend .fl:hover,.flegend .fl.pf{border-color:var(--brass2)}
+.flegend i,.ftab td i,.ftip i{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.flegend .fkey{margin-left:auto;color:var(--mute);display:inline-flex;gap:6px;align-items:center}
+.ftab{width:100%;border-collapse:collapse;font-size:14px}
+.ftab th{text-align:right;color:var(--mute);font-weight:600;font-size:12px;padding:4px 8px;border-bottom:1px solid rgba(201,151,63,.3)}
+.ftab th:first-child,.ftab td:first-child{text-align:left}
+.ftab td{text-align:right;padding:3px 8px;border-bottom:1px solid rgba(201,151,63,.1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ftab td:first-child{display:flex;align-items:center;gap:6px}
+.ftab td i{background:transparent}
+.ftab tr{cursor:pointer}.ftab tbody tr:hover,.ftab tr.pf{background:rgba(201,151,63,.1)}
+.ftab tr.on td:first-child{color:var(--brass2)}
+.ftab td.neg{color:var(--bad)}.ftab td.pos{color:var(--ok)}
+.ftip{border-collapse:collapse;font-size:13px;margin-top:4px}.ftip td{padding:1px 6px 1px 0;white-space:nowrap}.ftip td:first-child{display:flex;gap:5px;align-items:center}
+/* blueprints */
+.bprow{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:8px 0;border-top:1px solid rgba(201,151,63,.2)}
+.bpmini{flex:none;background:rgba(0,0,0,.3);border-radius:6px}
+.bpinfo{flex:1;min-width:160px;display:grid;gap:2px}.bpinfo span{color:var(--mute);font-size:13px}
+.bpparts span{display:inline-flex;align-items:center;gap:2px;color:var(--ink)}.bpparts span.short{color:var(--copper)}
+.bpbtns{display:flex;gap:6px;flex-wrap:wrap}
+.bpstr{width:100%;box-sizing:border-box;background:rgba(0,0,0,.35);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:6px 8px;font:12px/1.35 ui-monospace,Consolas,monospace;resize:vertical;word-break:break-all}
   #over{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(20,8,30,.82);text-align:center;color:#efe2ff}
   #over.open{display:flex}#over h2{font:700 44px/1.1 'Barlow Condensed',sans-serif;margin:0 0 10px}#over p{max-width:520px;margin:0 auto 18px;font-size:17px;color:#d8c8ee}
 </style>
@@ -311,7 +342,7 @@ body.touch #hand{bottom:236px}
 <div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
 <div id="toasts"></div>
 <div id="cap" class="card" aria-live="polite"></div>
-<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn locked" id="bRiv">Rivals<span class="kh"> (V)</span></button><button class="btn" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn locked" id="bGal">Galaxy<span class="kh"> (G)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
+<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn locked" id="bRiv">Rivals<span class="kh"> (V)</span></button><button class="btn locked" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn locked" id="bStat">Production<span class="kh"> (O)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn locked" id="bGal">Galaxy<span class="kh"> (G)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
 
 <canvas id="space" aria-label="3D view of the home system"></canvas>
 <div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
@@ -341,6 +372,8 @@ body.touch #hand{bottom:236px}
       <dt>R / Q / Esc</dt><dd>Rotate / empty hand or copy the building under the cursor / close</dd>
       <dt>E / T</dt><dd>Crafting and inventory / research</dd>
       <dt>F</dt><dd>Take the mine stairs you stand next to</dd>
+      <dt>B / Ctrl+C / Ctrl+V</dt><dd>Blueprints / copy an area / paste (blueprint strings too)</dd>
+      <dt>O</dt><dd>Production: what you make and use each minute, per planet</dd>
       <dt>M</dt><dd>The 3D system view: look at the planets, travel between colonies</dd>
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
@@ -365,6 +398,7 @@ body.touch #hand{bottom:236px}
 <script src="sim.js"></script>
 <script src="planets.js"></script>
 <script src="people.js"></script>
+<script src="stats.js"></script>
 <script src="render.js"></script>
 <script src="guide.js"></script>
 <script src="ui.js"></script>

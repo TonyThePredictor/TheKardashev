@@ -293,7 +293,7 @@ function erupt(w, P, vi, deep, opts = {}) {
   for (const t of tiles) { P.tile[t] = T_WATER; P.feat[t] = 0; P.ore[t] = 0; P.amt[t] = 0; P.changed.add(t); if (P.col) setTileCol(P, t); }
   P.shore = null; P.dirty = true; World.dirty = true;
   st.flows.push({ w: w.id, tiles, t: G.time });
-  climateAdd(w, 0.5);
+  climateAdd(w, 0.5, 'nature');
   bump(G.stats, 'eruptions');
   G.events.push({ type: 'erupt', w: w.id, x: vx + 0.5, y: vy + 0.5, lost, n: tiles.length });
   return { lost, tiles: tiles.length };

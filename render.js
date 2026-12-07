@@ -1396,14 +1396,15 @@ function drawWar(ctx, P, ox, oy, S, time, vis) {
     const x = ox + u.x * S, y = oy + u.y * S, you = u.side === 'you', rc = r ? r.color : '#9b6bd6';
     ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(x, y + S * 0.25, S * 0.26, S * 0.1, 0, 0, 7); ctx.fill();
     const face = Math.atan2((u.ty || 0) - u.y, (u.tx || 0) - u.x);
-    if (u.kind === 'spear' || u.kind === 'rifle' || (!u.kind && !you) || u.kind === 'militia') {
+    if (u.kind === 'spear' || u.kind === 'rifle' || (!u.kind && !you) || u.kind === 'militia' || u.kind === 'scout') {
       // a soldier: body, head, and a spear or rifle pointing where they go
       const bc = you ? '#3d5a8a' : shade2(rc, -0.35), hc = you ? '#e8d9b0' : shade2(rc, 0.4), step = Math.sin(time * 12 + u.id) * S * 0.05;
       ctx.strokeStyle = you ? '#2a3a55' : shade2(rc, -0.6); ctx.lineWidth = Math.max(1.5, S * 0.08); ctx.beginPath(); ctx.moveTo(x - S * 0.1, y + S * 0.1); ctx.lineTo(x - S * 0.12 + step, y + S * 0.32); ctx.moveTo(x + S * 0.1, y + S * 0.1); ctx.lineTo(x + S * 0.12 - step, y + S * 0.32); ctx.stroke();
       ctx.fillStyle = bc; ctx.beginPath(); ctx.ellipse(x, y, S * 0.22, S * 0.26, 0, 0, 7); ctx.fill();
       ctx.fillStyle = hc; ctx.beginPath(); ctx.arc(x, y - S * 0.3, S * 0.14, 0, 7); ctx.fill();
       const ca = Math.cos(face), sa = Math.sin(face);
-      ctx.strokeStyle = u.kind === 'spear' ? '#b89a6a' : '#2b2b2b'; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.beginPath(); ctx.moveTo(x, y - S * 0.05); ctx.lineTo(x + ca * S * 0.55, y - S * 0.05 + sa * S * 0.55); ctx.stroke();
+      if (u.kind !== 'scout') { ctx.strokeStyle = u.kind === 'spear' ? '#b89a6a' : '#2b2b2b'; ctx.lineWidth = Math.max(1.5, S * 0.07); ctx.beginPath(); ctx.moveTo(x, y - S * 0.05); ctx.lineTo(x + ca * S * 0.55, y - S * 0.05 + sa * S * 0.55); ctx.stroke(); }
+      else if (u.lead && S > 8) { const t = `${r ? r.name.replace(/^the /, 'The ') : 'Their'} scouts`; ctx.font = `700 ${Math.max(12, S * 0.42)}px Barlow Condensed, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(t, x + 1, y - S * 0.75 + 1); ctx.fillStyle = '#efe2ff'; ctx.fillText(t, x, y - S * 0.75); }
       if (!you) { ctx.fillStyle = rc; ctx.fillRect(x - S * 0.05, y - S * 0.62, S * 0.24, S * 0.14); ctx.fillStyle = '#5a4a3a'; ctx.fillRect(x - S * 0.06, y - S * 0.62, S * 0.03, S * 0.3); }
     }
     else if (u.kind === 'drone') { const yy = y - S * 0.5; ctx.fillStyle = '#d9e3ea'; ctx.beginPath(); ctx.moveTo(x, yy - S * 0.25); ctx.lineTo(x + S * 0.25, yy + S * 0.15); ctx.lineTo(x - S * 0.25, yy + S * 0.15); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#ff5a4a'; ctx.fillRect(x - S * 0.05, yy, S * 0.1, S * 0.1); }

@@ -159,7 +159,7 @@ function tick() {
   for (const w of G.worlds) { tickPeople(w); if (w.plat) continue; tickWeather(w); tickTraits(w); }
   tickRivalPeople();
   tickAI();
-  tickRivals(); tickWar();
+  tickRivals(); tickWar(); tickLinks();
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
@@ -855,7 +855,7 @@ function saveGame() {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh) };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -879,7 +879,7 @@ function loadGame() {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load

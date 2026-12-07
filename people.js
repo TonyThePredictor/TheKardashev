@@ -203,6 +203,7 @@ function tickPeople(w) {
       if (kinds > 1) why.push(['Varied food', 5 * (kinds - 1)]);
     } else why.push(['Their own fields', 10]);
     if (b && b.elec && !e.powered) why.push(['No power', -15]);
+    else if (w.dark) why.push(['Power cut', -10]); // the works stand still and the streets go dark
     if (b && b.comfort) why.push(['Comfort', b.comfort]);
     if (e.z < 0) why.push(['No sky', -10]);
     let cheer = 0, smoke = 0, trees = 0;
@@ -218,6 +219,7 @@ function tickPeople(w) {
     if (clim >= 5) why.push(['Climate damage', -Math.round(clim * 0.3)]);
     if (storm) why.push(['Storm', -10]);
     if (war) why.push(['War', -15]);
+    if (w.raiders) why.push(['Raiders', -10]);
     if (grief >= 1) why.push(['Mourning', -Math.round(Math.min(30, grief))]);
     let target = 50; for (const [, v] of why) target += v;
     target = Math.max(0, Math.min(100, target));
@@ -327,6 +329,12 @@ function pplFeedButtons(e) {
 function peopleFeed(e, item) { let n = 0; while ((G.inv[item] || 0) > 0 && (e.k === 'hub' || peopleAccepts(e, item)) && n < 200) { invTake(G.inv, item); invAdd(e.inv || (e.inv = {}), item); n++; } return n; }
 
 // ---- the people panel ----
+// how your towns compare with the rival's: families move toward the happier side
+function pplRivalLine(w, m, esc) {
+  const r = typeof rivalOf === 'function' && rivalOf(w.id); if (!r || !r.contact || !rivalAlive(r) || typeof rivalMood !== 'function') return '';
+  const t = rivalMood(r, w), gap = m.morale - t;
+  return `<div style="font-size:12px;color:var(--mute);margin-top:2px">${esc(r.name.replace(/^the /, 'The '))}' towns: morale ${Math.round(t)}. ${r.state === 'war' ? 'Nobody moves during a war.' : gap >= LINK.migrateGap ? 'Yours are happier: their families move into your empty homes.' : m.morale < 25 ? 'Your people are leaving for them.' : `Their families move to you while your morale is ${LINK.migrateGap} or more above theirs.`}</div>`;
+}
 function peopleWinHTML(esc) {
   const worlds = G.worlds.filter(w => homesOf(w).length);
   let h = `<p style="margin:0 0 10px;color:#d4c6aa;font-size:14px">People live in homes. Fed and content, they move in and speed up the machines near their homes (up to +${PEOPLE.maxBoost * 100}%). Hungry, they leave; miserable, they strike and slow those machines down. A colony pod carries ${PEOPLE.colonists} of them to a new world.</p>`;
@@ -337,7 +345,7 @@ function peopleWinHTML(esc) {
     for (const P of w.layers) for (const e of P.ents.values()) if (e.k === 'farm' && e.working) grow += 60 / BUILD[e.type].grow * farmYield(w, e);
     h += `<div style="padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1;font-size:16px">${esc(PLANET[w.id].name)}</b><span>${Math.floor(m.pop).toLocaleString()} of ${cap.toLocaleString()} · morale <b style="color:${m.morale < 25 ? 'var(--bad)' : m.morale < 50 ? 'var(--copper)' : '#9fd88a'}">${Math.round(m.morale)}</b></span></div>
       <div style="font-size:13px;color:#d4c6aa">${homes.length} home${homes.length === 1 ? '' : 's'} · they eat ${Math.round(eat)} food points a minute · farms grow ${Math.round(grow)} grain a minute (${Math.round(grow * 2)} points as bread)${homes.some(e => e.hungry && e.pop > 1) ? ' · <b style="color:var(--bad)">hungry homes</b>' : ''}</div>
-      ${m.why.length ? `<div style="font-size:13px;margin-top:2px">${m.why.slice(0, 7).map(([k, v]) => `<span style="white-space:nowrap;color:${v < 0 ? 'var(--bad)' : '#9fd88a'}">${esc(k)} ${v > 0 ? '+' : ''}${Math.round(v)}</span>`).join(' · ')}</div>` : ''}</div>`;
+      ${m.why.length ? `<div style="font-size:13px;margin-top:2px">${m.why.slice(0, 7).map(([k, v]) => `<span style="white-space:nowrap;color:${v < 0 ? 'var(--bad)' : '#9fd88a'}">${esc(k)} ${v > 0 ? '+' : ''}${Math.round(v)}</span>`).join(' · ')}</div>` : ''}${pplRivalLine(w, m, esc)}</div>`;
   }
   return h + `<p style="font-size:12px;color:var(--mute);margin:8px 0 0">Tips: put homes near the works but out of the smoke (burner drills, stone furnaces and boilers within ${PEOPLE.smokeR} tiles), a market hall among them, and a tavern. Storms and raids that hit homes kill the people inside.</p>`;
 }

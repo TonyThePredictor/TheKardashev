@@ -392,6 +392,28 @@ async function run2() {
     if (!G.tech.done[id] && !stop) { G.tech.done[id] = true; G.tech.cur = null; } // the time-lapse covers what the labs had left
     ui.warp = 0; await sleep(Math.max(900, 3200 - (performance.now() - t0)));
   }
+  // ---- people: a village for the miners, fed from its own farms ----
+  ui.zoomTo = 0.75;
+  say('People. Housing research gives me cottages, farms and market halls. Miners will live right beside the iron drills.');
+  const homes = [], markets = [];
+  { const L = []; for (const y of [15, 18, 21, 24, 27, 30]) for (const x of [-8, -5]) L.push(['cottage', ...R(x, y)]);
+    for (const [t, x, y] of L) { at(x, y); const c = put(t, x, y); if (c) homes.push(c); else fails++; await step(120); } }
+  say('Two farms to the west. Grain goes into a furnace, bread comes out, and inserters fill a market hall.');
+  for (const y0 of [16, 24]) {
+    await many([['farm', ...R(-25, y0)], ['inserter', ...R(-21, y0 + 1), 1], ['electric-furnace', ...R(-20, y0)], ['inserter', ...R(-17, y0 + 1), 1]], 160);
+    at(...R(-16, y0)); const m = put('market-hall', ...R(-16, y0)); if (m) markets.push(m); else fails++; await step(200);
+  }
+  await many(poles([[-21, 15], [-17, 15], [-17, 20], [-21, 23], [-17, 23], [-11, 13], [-4, 13]].map(([x, y]) => R(x, y))), 60);
+  for (const m of markets) stock(m, 'bread', 300);
+  // the time-lapse covers the harvests the camera skips
+  const pplFeed = setInterval(() => { if (stop) return clearInterval(pplFeed); for (const m of markets) if (G.worlds[0].layers[0].ents.has(m.id)) stock(m, 'bread', 200); for (const w of G.worlds) for (const h of homesOf(w)) if (h.k === 'hub') stock(h, 'meal-pack', 100); }, 1500);
+  say('A market hall hands food out to every home within 12 tiles. And a tavern, because a content village works harder.');
+  await many([['tavern', ...R(-11, 28)]], 200);
+  say('Time-lapse: people move in. Fed and content, they lend speed to the drills and furnaces within reach of their homes.'); ui.look = [...R(-8, 23)]; ui.zoomTo = 0.9; await warp(6, 40);
+  { const c = homes.find(h => G.planet.ents.has(h.id)); if (c) { K.openWin('ent', c); await sleep(5500); K.closeWin(); } }
+  say(`${Math.floor(popOf(G.worlds[0]))} people on Ember, morale ${Math.round(moraleOf(G.worlds[0]).morale)}. Smoke from burner drills, stone furnaces and boilers would spoil it, so the village sits upwind of the boilers.`); await sleep(5000);
+  ui.zoomTo = 0.7;
+
   await research('industrial-revolution', 'Time-lapse: the labs research the Industrial Revolution, the last technology of the Steam Age.');
 
   // ---- the main bus: copper and iron side by side, circuits between them, gears below ----
@@ -542,6 +564,13 @@ async function run2() {
   await warp(5, 10);
   bump(G.stats.assembled, 'processor', 120);
   await research('solar-energy', 'Time-lapse: Solar energy.');
+
+  // ---- the village becomes a town ----
+  G.tech.done['row-houses'] = G.tech.done['tower-blocks'] = true;
+  say('The village becomes a town: two tower blocks of 120 people each, and a broadcast tower that cheers every home within 20 tiles.'); ui.zoomTo = 0.7;
+  await many([['pole', ...R(0, 28)], ['pole', ...R(-2, 33)], ['pole', ...R(-9, 33)], ['tower-block', ...R(-8, 34)], ['tower-block', ...R(-4, 34)], ['broadcast-tower', ...R(-11, 34)]], 200);
+  ui.look = [...R(-6, 30)]; await warp(5, 40); ui.look = null;
+  say(`${Math.floor(popOf(G.worlds[0]))} people now. Tower blocks reach machines 14 tiles away, so the iron drills and furnaces run faster.`); await sleep(4500);
 
   // ---- the solar field ----
   ui.zoomTo = 0.5; 
@@ -701,7 +730,8 @@ async function run2() {
     if (!vey.surrender) warScore(vey, 100);
     ui.look = [vey.hx + 2.5, vey.hy + 3];
     say('The Vey surrender. I could wipe them out. Instead I assimilate them: their foundries and their scholars become ours.'); await sleep(5000);
-    rivalDo('home', 'assimilate');
+    rivalDo('home', 'assimilate'); await sleep(1500);
+    if (rivalHall(vey)) say(`${(rivalHall(vey).pop || rivalPeople(vey)).toLocaleString()} Vey keep their town and join our workforce: their workers speed up our machines within ${PEOPLE.hallReach} tiles of their capital.`), await sleep(5000);
     say(`Their capital now ships ${TRIBUTE[Math.min(vey.age, TRIBUTE.length - 1)].map(k => (ITEMS[k].name || k).toLowerCase()).join(', ')}${vey.techs && vey.techs.length ? `, and their scholars bring ${vey.techs.join(' and ')}` : ''}.`); await sleep(5000);
     ui.look = null;
   }
@@ -792,6 +822,8 @@ async function run2() {
   Object.assign(G.inv, { 'steel-plate': Math.max(G.inv['steel-plate'] || 0, 20), processor: 10, 'electric-drill': 4, 'solar-panel': 4, assembler: 2 });
   craft('colony-pod', 1); ui.warp = 4; await sleep(5000); ui.warp = 0;
   if (G.inv['colony-pod']) { insert(silo, 'colony-pod'); invTake(G.inv, 'colony-pod'); } else silo.payload = 'colony-pod';
+  { const w0 = G.worlds[0], n = Math.floor(popOf(w0)); if (n < PEOPLE.colonists + 5) { const tb = homesOf(w0).find(h => h.k === 'house'); if (tb) tb.pop = Math.min(homeCap(tb), (tb.pop || 0) + PEOPLE.colonists + 5 - n); }
+    say(`A colony needs people too. ${PEOPLE.colonists} of Ember's ${Math.floor(popOf(w0))} volunteer and board with the pod.`); await sleep(4500); }
   K.openWin('ent', silo); say('Pod loaded, rocket ready. Velm, the cold blue world, is the target. I climb aboard.'); await sleep(5000); K.closeWin();
   const why = launchRocket(silo, 'velm'); if (why) console.warn('demo: launch', why);
   while (!stop && G.flight && G.flight.t < FLIGHT.up) await sleep(100);
@@ -805,6 +837,7 @@ async function run2() {
   const V = G.planet, w = worldOf('velm'), hub = V.entAt(w.land.x, w.land.y);
   say('Landed. The pod is now a colony hub: storage, a 300 kW reactor and a power pole in one, packed with machines.');
   K.openWin('ent', hub); await sleep(5000); K.closeWin();
+  say(`Twenty colonists live in the hub for now. The pod packed bread and two farms; Velm's cold soil gives ${Math.round((PEOPLE.yield.velm) * 100)}% of an Ember harvest.`); await sleep(5000);
   const take = (it, n) => { invTake(hub.inv, it, n); invAdd(G.inv, it, n); };
   take('electric-drill', 1); take('pole', 6); take('solar-panel', 1); take('chest', 1);
   let dr = null, bd2 = 1e9;

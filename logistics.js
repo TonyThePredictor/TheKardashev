@@ -18,6 +18,7 @@ function computeBoosts(P, sat) {
       for (const k in fx) b[k] += fx[k];
     }
   }
+  peopleBoosts(P);
   for (const e of P.ents.values()) if (e.boost) { e.boost.speed = Math.max(-0.5, e.boost.speed); e.boost.power = Math.max(-0.8, e.boost.power); }
   traitBoosts(P); // the cold of an ice world
 }

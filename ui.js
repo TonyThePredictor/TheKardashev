@@ -351,6 +351,18 @@ function statusFix(e, txt, cls) {
 }
 let lastWin = '';
 $('wb').addEventListener('input', ev => { if (ev.target.id === 'craftQ') { ui.craftQ = ev.target.value; renderWin(true); } });
+// what moves a rival's mood: steady reasons a minute, and what happened lately
+function rivalWhyHTML(r) {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const col = v => v < 0 ? 'var(--bad)' : '#9fd88a', fmt = v => (v > 0 ? '+' : '') + (Math.abs(v) < 1 ? v.toFixed(1) : Math.round(v));
+  const w = worldOf(r.w), parts = (r.why || []).map(([k, v]) => `<span style="white-space:nowrap;color:${col(v)}">${esc(k)} ${fmt(v * 60)}/min</span>`);
+  const news = (r.news || []).filter(n => G.time - n[2] < 600).map(([k, v]) => `<span style="white-space:nowrap;color:${col(v)}">${esc(k)} ${fmt(v)}</span>`);
+  let h = '';
+  if (parts.length) h += `<div style="font-size:13px;margin-top:4px">${parts.join(' · ')} · <span style="color:var(--mute)">left alone they settle near ${Math.round(r.settle || 0)}</span></div>`;
+  if (news.length) h += `<div style="font-size:13px;margin-top:2px;color:var(--mute)">Lately: ${news.join(' · ')}</div>`;
+  if (w && smokeRate(w) > 0) h += `<div style="font-size:12px;color:var(--mute);margin-top:2px">Your smoke on ${esc(PLANET[r.w].name)}: ${smokePerHour(w).toFixed(1)} climate damage an hour (${Math.round(smokeShare(w) * 100)}% of all of it). Fewer burners, water wheels, scrubbers and electric furnaces bring it down.</div>`;
+  return h;
+}
 function renderWin(force) {
   const w = ui.win; if (!w) return;
   let title = '', html = '';
@@ -421,13 +433,13 @@ function renderWin(force) {
       if (r.state === 'gone') return `<div class="rv"><b>${nm}</b>${body}<p>Gone. Their land is free.</p></div>`;
       if (r.state === 'assimilated') return `<div class="rv"><b>${nm}</b>${body}<p>Part of your civilization now. Their capital ships ${esc(TRIBUTE[Math.min(r.age, TRIBUTE.length - 1)].map(name).join(', '))}: take it out with inserters.${r.techs && r.techs.length ? ` Their scholars brought: ${esc(r.techs.join(', '))}.` : ''}</p></div>`;
       body += r.state === 'war' ? `<p style="margin:0 0 4px"><b style="color:var(--bad)">At war.</b> War score ${Math.round(r.score)}: at +100 they surrender, at −100 they absorb you.</p><div class="bar" style="max-width:360px;height:10px;position:relative"><i style="width:${(r.score + 100) / 2}%;background:${r.score >= 0 ? 'var(--ok)' : 'var(--bad)'}"></i></div>`
-        : `<p style="margin:0 0 4px">Relations ${Math.round(r.rel)} (${REL_TEXT(r.rel)})${r.treaty ? ` · ${r.treaty === 'pact' ? 'non-aggression pact' : 'alliance'}` : ''}. ${r.border ? `${r.border} of your buildings stand inside their land, which angers them. ` : ''}${r.rel < -40 ? 'They raid your outlying buildings. ' : ''}${r.rel <= -55 && !r.treaty ? 'War is close. ' : ''}</p><div class="bar" style="max-width:360px;height:10px"><i style="width:${(r.rel + 100) / 2}%"></i></div>`;
+        : `<p style="margin:0 0 4px">Relations ${Math.round(r.rel)} (${REL_TEXT(r.rel)})${r.treaty ? ` · ${r.treaty === 'pact' ? 'non-aggression pact' : 'alliance'}` : ''}. ${r.border ? `${r.border} of your buildings stand inside their land, which angers them. ` : ''}${r.rel < -40 ? 'They raid your outlying buildings, and sooner when your power fails or a storm hits. ' : ''}${r.rel <= -55 && !r.treaty ? 'War is close. ' : ''}</p><div class="bar" style="max-width:360px;height:10px"><i style="width:${(r.rel + 100) / 2}%"></i></div>${rivalWhyHTML(r)}`;
       const sq = (() => { const w = worldOf(r.w); let n = 0; if (w) for (const e of w.layers[0].ents.values()) if (e.k === 'barracks') n += e.garrison || 0; return n; })();
       const btn = (act, label, primary) => `<button class="btn${primary ? ' primary' : ''}" data-act="riv:${r.w}:${act}">${label}</button>`;
       let acts = '';
       if (r.surrender) acts = btn('assimilate', 'Assimilate them: their production and tech become yours', true) + btn('raze', 'Wipe them out');
       else if (r.state === 'war') acts = btn('attack', `Send ${sq} squad${sq === 1 ? '' : 's'} to attack`, sq > 0) + btn('peace', 'Offer peace');
-      else acts = (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + btn('war', 'Declare war');
+      else acts = btn('gift', `Send a gift (${LINK.giftN} goods)`) + (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + btn('war', 'Declare war');
       return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div><p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
@@ -870,9 +882,9 @@ function drainEvents() {
     else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
     else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
     else if (ev.type === 'dronebuilt') { if (ev.z === G.player.z && ev.w === G.player.w) for (let i = 0; i < 6; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .12, life: .7, max: .7, col: 'rgba(140,200,255,A)', alpha: .8 }); }
-    else if (ev.type === 'contact') { const r = rivalOf(ev.id); toast(`<b>First contact: ${esc(r.name)}</b> Another people lives on ${esc(PLANET[ev.id].name)}, in the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}. Trade, treaties or war: press V.`, 9000); sfx('goal'); }
+    else if (ev.type === 'contact') { const r = rivalOf(ev.id); toast(`<b>First contact: ${esc(r.name)}</b> ${ev.smoke ? `Their scouts followed your smoke to your works. Smoke angers them: gifts, a pact and clean power win them back.` : `Another people lives on ${esc(PLANET[ev.id].name)}, in the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}.`} Trade, treaties or war: press V.`, 10000); sfx('goal'); }
     else if (ev.type === 'rivalage') { const r = rivalOf(ev.id); if (r.contact) toast(`<b>${esc(r.name.replace(/^the /, 'The '))} reach the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}</b>`, 5000); }
-    else if (ev.type === 'raid') { const r = rivalOf(ev.id); toast(`<b>Raid!</b> ${ev.n} of ${esc(r.name)}'s fighters are coming${ev.cols > 1 ? ` in ${ev.cols} columns` : ''}${ev.id !== G.player.w ? ' on ' + esc(PLANET[ev.id].name) : ''}. The red arrow points to them.`, 6000); sfx('deny'); }
+    else if (ev.type === 'raid') { const r = rivalOf(ev.id); toast(`<b>Raid!</b> ${ev.n} of ${esc(r.name)}'s fighters are coming${ev.cols > 1 ? ` in ${ev.cols} columns` : ''}${ev.id !== G.player.w ? ' on ' + esc(PLANET[ev.id].name) : ''}.${ev.weak === 'blackout' ? ' They saw your lights go out.' : ev.weak === 'storm' ? ' They came under cover of the storm.' : ''} The red arrow points to them.`, 6000); sfx('deny'); }
     else if (ev.type === 'war') { const r = rivalOf(ev.id); toast(ev.by === 'you' ? `<b>War with ${esc(r.name)}</b> Every other people takes note.` : `<b>${esc(r.name.replace(/^the /, 'The '))} declare war</b> Build walls and gun towers, train squads in barracks.`, 8000); sfx('cavein'); shake = Math.max(shake, 6); }
     else if (ev.type === 'peace') toast(`<b>Peace with ${esc(rivalOf(ev.id).name)}</b>`, 5000);
     else if (ev.type === 'treaty') toast(`<b>${ev.kind === 'pact' ? 'Non-aggression pact' : 'Alliance'} with ${esc(rivalOf(ev.id).name)}</b>${ev.kind === 'alliance' ? ' At relations 90 you can propose a union.' : ''}`, 5000);

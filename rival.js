@@ -96,7 +96,7 @@ function tickRivals() {
     if (!P.ents.has(r.hall)) { wipeOut(r, 'hall'); continue; }
     if (!second || r.hold) continue; // r.hold: the demo runs this rival by hand
     // growth: industry, ages, land, outposts and towers
-    r.ind += RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1);
+    r.ind += RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1) * (stormActive(w) ? 0.5 : 1); // storms slow them too
     while (r.age < RIVAL.ageAt.length - 1 && r.ind >= RIVAL.ageAt[r.age + 1]) {
       const frac = rivalEnts(r).map(e => [e, hpOf(e) / hpMax(e)]); r.age++;
       for (const [e, f] of frac) e.hp = hpMax(e) * f;
@@ -112,26 +112,35 @@ function tickRivals() {
       else if (r.age >= 1 || r.state === 'war') rivalWalls(r, 4);
       if (rivalEnts(r).length > before) r.buildAt = G.time + (r.state === 'war' ? 90 : 30);
     }
-    climateAdd(w, r.ind * 1e-7 * (1 + r.age));
+    climateAdd(w, r.ind * 1e-7 * (1 + r.age), 'rival');
     // contact
     const p = G.player, here = p.w === id;
     if (!r.contact) {
       const near = here && Math.hypot(p.x - r.hx - 2.5, p.y - r.hy - 2.5) < r.claim + 30;
-      if (near || (G.time > RIVAL.contactTime && (id === 'home' || G.time - (r.born || (r.born = G.time)) > 300))) { r.contact = true; r.met = G.time; G.events.push({ type: 'contact', id }); }
+      const smoke = !near && (w.emit || 0) >= LINK.smokeContact; // they follow your smoke
+      if (near || smoke || (G.time > RIVAL.contactTime && (id === 'home' || G.time - (r.born || (r.born = G.time)) > 300))) { r.contact = true; r.met = G.time; if (smoke) sendScouts(r); G.events.push({ type: 'contact', id, smoke }); }
       continue;
     }
     // relations drift
     let border = 0; for (const e of yourEnts(P)) if (Math.hypot(e.x - r.hx, e.y - r.hy) < r.claim) border++;
-    let d = -Math.min(0.5, border * 0.01);
-    const cl = w.climate || 0; if (cl > 40) d -= (cl - 40) * 0.004;
-    if (typeof aiPath === 'function' && aiPath() === 'rsi') d -= 0.03;
-    if (r.treaty) d += 0.02;
+    // each reason, per second, kept so the diplomacy window can show what moves them
+    const why = [];
+    if (border) why.push(['Your buildings in their land', -Math.min(0.5, border * 0.01)]);
+    const sm = smokeAnger(w); if (sm >= 0.001) why.push(['Your smoke', -sm]);
+    const cl = w.climate || 0; if (cl > 40) why.push(['Climate damage', -(cl - 40) * 0.004]);
+    if (typeof aiPath === 'function' && aiPath() === 'rsi') why.push(['Your self-improving AI', -0.03]);
+    if (r.treaty) why.push([r.treaty === 'alliance' ? 'Alliance' : 'Pact', 0.02]);
+    let d = why.reduce((s, x) => s + x[1], 0);
+    r.why = why; r.settle = Math.max(-100, Math.min(100, d / 0.002)); // where relations drift to, left alone
     d += (0 - r.rel) * 0.002; // tempers cool slowly
     if (r.state !== 'war') r.rel = Math.max(-100, Math.min(100, r.rel + d));
     r.border = border;
     // war: declared by them when furious (a pact holds unless relations hit the floor)
     if (r.state !== 'war' && (r.rel <= -60 && !r.treaty || r.rel <= -90)) declareWar(r, 'them');
     // raids while hostile or at war
+    // they strike when you are weak: a blackout or a storm brings the next raid forward
+    const weak = linkWeakness(w);
+    if ((r.state === 'war' || r.rel < -40) && !r.surrender && weak && G.time - r.met > 240 && r.raidAt - G.time > LINK.weakRaid && G.time - (r.weakAt || -1e9) > LINK.weakEvery) { r.raidAt = G.time + LINK.weakRaid; r.weakAt = G.time; r.weak = weak; }
     if ((r.state === 'war' || r.rel < -40) && !r.surrender && G.time >= r.raidAt) {
       r.raidAt = G.time + RIVAL.raidEvery[0] + Math.random() * (RIVAL.raidEvery[1] - RIVAL.raidEvery[0]);
       if (r.state === 'war' || G.time - r.met > 240) raid(r);
@@ -149,6 +158,7 @@ function rivalDo(id, act) {
     if (yourStrength(id) < r.ind * 0.5) return 'They will only join a civilization at least half as strong as theirs. Build up first.';
     assimilate(r, 'peace'); return '';
   }
+  if (act === 'gift') return giveGift(r);
   if (act === 'war') { declareWar(r, 'you'); return ''; }
   if (act === 'peace') {
     if (r.state !== 'war') return 'You are not at war.';
@@ -235,7 +245,7 @@ function raid(r) {
     const c = i % cols, fa = a + (c - (cols - 1) / 2) * 0.55, j = (i / cols) | 0;
     spawnUnit({ w: r.w, side: 'rival', kind, x: cx + Math.cos(fa) * 5 + (j % 3) * 0.7, y: cy + Math.sin(fa) * 5 + ((j / 3) | 0) * 0.7, hp, dmg, age: r.age, flank: fa });
   }
-  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y, cols });
+  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y, cols, weak: r.weak || null }); r.weak = null;
 }
 function squadStats() {
   const k = G.tech.done['combat-drones'] ? 6 : G.tech.done['motor-columns'] ? 2.5 : 1;
@@ -281,11 +291,12 @@ function tickWar() {
     if (u.dead) continue;
     const w = worldOf(u.w); if (!w) { u.dead = true; continue; }
     const P = w.layers[0], r = rivalOf(u.w);
+    if (u.scout) { if (r) tickScout(u, r); else u.dead = true; continue; } // scouts only look
     if (r && r.surrender) { u.dead = true; continue; } // the fighting stops
     u.cd -= TICK;
     // the nearest enemy unit in reach comes first
     let foe = null, fd = 1e9;
-    for (const v of G.units) if (!v.dead && v.w === u.w && v.side !== u.side) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < fd) { fd = d; foe = v; } }
+    for (const v of G.units) if (!v.dead && !v.scout && v.w === u.w && v.side !== u.side) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < fd) { fd = d; foe = v; } }
     if (foe && fd < 1.6) { u.tx = foe.x; u.ty = foe.y; if (u.cd <= 0) { u.cd = 1; foe.hp -= u.dmg; shoot(u.w, u.x, u.y, foe.x, foe.y, u.side === 'you' ? '#ffe08a' : '#d68bff'); if (foe.hp <= 0) { foe.dead = true; if (r && foe.side === 'rival') warScore(r, 1); } } continue; }
     // otherwise a building: raiders go for yours, your squads for theirs
     let tgt = u.tgt && P.ents.get(u.tgt);
@@ -323,7 +334,7 @@ function unitStep(u, tx, ty, P) {
 // towers on both sides, every layer tick
 function tickDefences(P, w, sat, want) {
   if (!G.units) G.units = [];
-  const foesOf = side => G.units.filter(u => !u.dead && u.w === w.id && u.side !== side);
+  const foesOf = side => G.units.filter(u => !u.dead && !u.scout && u.w === w.id && u.side !== side);
   const rivalsU = foesOf('you'), yoursU = foesOf('rival');
   for (const e of P.ents.values()) {
     const b = BUILD[e.type];

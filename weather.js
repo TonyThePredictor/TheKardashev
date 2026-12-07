@@ -23,7 +23,11 @@ const STORMS = {
 };
 let CLIMATE_W = null; // the world being ticked, so burn() can charge it
 
-function climateAdd(w, n) { if (!w) return; w.climate = Math.max(0, Math.min(100, (w.climate || 0) + n)); }
+// who: what the damage came from. Yours is tallied (w.emit) so the rival on that world can blame you for it.
+function climateAdd(w, n, who) {
+  if (!w) return; w.climate = Math.max(0, Math.min(100, (w.climate || 0) + n));
+  if (n > 0) { if (who === 'rival') w.remit = (w.remit || 0) + n; else w.emit = (w.emit || 0) + n; }
+}
 function climateOf(w) { return (w && w.climate) || 0; }
 function weatherOf(w) { return w && w.wx && w.wx.cur; }
 function solarFactor(w) { const s = weatherOf(w); return s && (s.kind === 'dust' || s.kind === 'super') ? 0.4 : 1; }
@@ -35,7 +39,8 @@ function shielded(fields, x, y) { return fields.some(f => Math.hypot(f.x + f.w /
 function rodNear(P, x, y) { for (const e of P.ents.values()) if (e.k === 'rod' && Math.hypot(e.x + 0.5 - x, e.y + 0.5 - y) <= BUILD[e.type].range) return e; return null; }
 
 function stormDestroy(P, e, why) {
-  if (!P.ents.has(e.id) || (BUILD[e.type] && BUILD[e.type].rival)) return false; // rival towns ride storms out
+  if (!P.ents.has(e.id)) return false;
+  if (BUILD[e.type] && BUILD[e.type].rival) { stormHitsRival(P, e, why); return false; } // their towns suffer too, more slowly
   G.events.push({ type: 'fall', z: P.z, w: curWorldIdOf(P), e: { ...e } });
   if (ui_winEnt() === e) G.events.push({ type: 'closewin' });
   P.remove(e); bump(G.stats, 'stormLosses');
@@ -63,6 +68,7 @@ function startStorm(w, kind, at) {
   }
   w.wx.cur = s; w.wx.warned = false;
   G.events.push({ type: 'storm', kind, w: w.id });
+  stormBlame(w, kind);
   return s;
 }
 function endStorm(w) { if (!w.wx || !w.wx.cur) return; const k = w.wx.cur.kind; w.wx.cur = null; G.events.push({ type: 'stormend', kind: k, w: w.id }); }

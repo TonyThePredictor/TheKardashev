@@ -1,0 +1,22 @@
+{
+  "name": "kardashev-mcp",
+  "version": "0.1.0",
+  "description": "Play The Kardashev, a factory game from the Steam Age to the heat death of the universe, from any MCP client (Claude Code, Claude Desktop, Cursor...). Fair clock, fixed seeds, scored runs.",
+  "type": "module",
+  "bin": { "kardashev-mcp": "server.mjs" },
+  "files": ["server.mjs", "lib/", "game/", "README.md"],
+  "scripts": {
+    "bundle": "node scripts/bundle.mjs",
+    "prepack": "node scripts/bundle.mjs",
+    "test": "node scripts/smoke.mjs"
+  },
+  "keywords": ["mcp", "model-context-protocol", "game", "benchmark", "factory", "agents"],
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "git+https://github.com/TonyThePredictor/TheKardashev.git", "directory": "mcp" },
+  "homepage": "https://www.tinygameslab.com/games/the-kardashev/",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "playwright": "^1.63.0"
+  }
+}

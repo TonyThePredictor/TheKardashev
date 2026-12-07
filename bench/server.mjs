@@ -13,10 +13,12 @@ const cfg = SCENARIOS[scenario]; if (!cfg) throw new Error('unknown scenario ' +
 const game = await Game.open();
 await game.start(cfg.seed);
 const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: arg('player', 'anonymous'), kind: arg('kind', 'ai'), model: arg('model', '') });
-let done = null;
+let done = null, toolList = null;
+const tools = async () => (toolList ||= await game.tools());
 
 async function handle(body) {
-  if (body.op === 'tools') return game.tools();
+  if (body.op === 'tools') return tools();
+  if (body.op === 'help') { const t = (await tools()).find(t => t.name === body.tool); return t || { ok: false, error: 'unknown tool ' + body.tool }; }
   if (body.op === 'metrics') { const m = await game.metrics(); return { ...m, budgetLeft: log.budgetLeft(m) }; }
   if (body.op === 'note') { log.note(body.text); return { ok: true }; }
   if (body.op === 'screenshot') { await game.screenshot(body.file); return { ok: true, file: body.file }; }
@@ -24,6 +26,11 @@ async function handle(body) {
   const m0 = await game.metrics(), left = log.budgetLeft(m0);
   if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20) }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
   const out = await act(game, log, body.tool, body.input || {}), m = out.metrics;
+  // a failed call shows the tool's arguments, so an agent need not guess them
+  if (out.result && out.result.ok === false && body.tool !== 'kardashev_batch') {
+    const t = (await tools()).find(t => t.name === body.tool);
+    if (t) out.result.usage = t.inputSchema;
+  }
   return { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) } };
 }
 

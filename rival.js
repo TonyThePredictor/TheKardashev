@@ -159,6 +159,7 @@ function rivalDo(id, act) {
     assimilate(r, 'peace'); return '';
   }
   if (act === 'gift') return giveGift(r);
+  if (act === 'relic') return returnRelic(r); // ruins.js
   if (act === 'war') { declareWar(r, 'you'); return ''; }
   if (act === 'peace') {
     if (r.state !== 'war') return 'You are not at war.';
@@ -196,7 +197,8 @@ function assimilate(r, how) {
   const P = rivalWorldPlanet(r);
   for (const e of rivalEnts(r)) if (e.type !== 'rival-hall') { G.events.push({ type: 'fall', e: { ...e }, z: 0, w: r.w }); P.remove(e); }
   for (const u of G.units) if (u.w === r.w) u.dead = true;
-  r.state = 'assimilated'; r.treaty = null; r.surrender = false;
+  r.state = 'assimilated'; r.how = how; r.treaty = null; r.surrender = false;
+  ruinsAssimilated(r); // the relics they dug are yours (ruins.js)
   const h = rivalHall(r); if (h) { h.hp = hpMax(h); h.inv = h.inv || {}; }
   // their scholars: the cheapest research you can do now, done
   const got = [];

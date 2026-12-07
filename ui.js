@@ -126,7 +126,8 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi', 'still', 'ward', 'dish'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
+    else if (!ent && ruinAt(G.planet, t.x, t.y)) openWin('ruins');
     else if (ent && ent.k === 'rival') { const r = rivalOf(ent.rid); if (r && r.state === 'assimilated') openEntity(ent); else if (r && r.contact) openWin('rivals'); else toast('Strangers live here. You have not made contact yet: get closer.', 2500); }
   }
 }
@@ -283,6 +284,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'b') toggleWin('bp');
   else if (k === 'o') toggleWin('stats');
   else if (k === 'p') toggleWin('people');
+  else if (k === 'j') toggleWin('ruins');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
@@ -352,12 +354,12 @@ $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
-for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bRuin', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
 $('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
 $('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
-$('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals');
+$('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals'); $('bRuin').onclick = () => toggleWin('ruins');
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
@@ -369,7 +371,8 @@ const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'spli
   ['People', ['cottage', 'farm', 'market-hall', 'tavern', 'row-houses', 'tower-block', 'broadcast-tower', 'greenhouse', 'meal-pack', 'arcology']],
   ['Climate', ['water-wheel', 'tree-nursery', 'lightning-rod', 'reclaimer', 'scrubber', 'force-field']],
   ['Space Age', ['low-density-structure', 'rocket-fuel', 'rocket-control-unit', 'rocket-silo', 'colony-pod']],
-  ['Strange worlds', ['magma-tap', 'heat-coil', 'sky-deck', 'lift-cell', 'gas-skimmer']]];
+  ['Strange worlds', ['magma-tap', 'heat-coil', 'sky-deck', 'lift-cell', 'gas-skimmer']],
+  ['Thren', ['still-engine', 'listening-dish']]];
 // the road ahead: one lane per age, done in green, open ones bright, the rest dim
 function techRoad() {
   const by = AGES.map(() => []); let ai = 0;
@@ -456,6 +459,9 @@ function renderWin(force) {
   } else if (w === 'people') {
     title = 'People';
     html = peopleWinHTML(esc);
+  } else if (w === 'ruins') {
+    title = 'Thren ruins and the Call';
+    html = ruinsWinHTML(esc);
   } else if (w === 'ages') {
     title = 'Ages of the Kardashev';
     const k = kIndex(Math.max(G.power.peak, G.power.smooth + sphereWatts()));
@@ -483,7 +489,7 @@ function renderWin(force) {
     const list = Object.values(G.rivals || {}).filter(r => r.contact || r.state === 'assimilated');
     html = list.map(r => {
       const nm = esc(r.name.replace(/^the /, 'The ')), pl = esc(PLANET[r.w].name), you = yourStrength(r.w), them = Math.round(r.ind), alive = rivalAlive(r);
-      let body = `<p style="margin:2px 0 6px;color:var(--mute);font-size:13px">${pl} · ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)} · their industry ${them.toLocaleString()} · yours ${Math.round(you).toLocaleString()}</p>`;
+      let body = `<p style="margin:2px 0 6px;color:var(--mute);font-size:13px">${pl} · ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)} · their industry ${them.toLocaleString()} · yours ${Math.round(you).toLocaleString()}${esc(rivalRelicLine(r))}</p>`;
       if (r.state === 'gone') return `<div class="rv"><b>${nm}</b>${body}<p>Gone. Their land is free.</p></div>`;
       if (r.state === 'assimilated') return `<div class="rv"><b>${nm}</b>${body}<p>Part of your civilization now. Their capital ships ${esc(TRIBUTE[Math.min(r.age, TRIBUTE.length - 1)].map(name).join(', '))}: take it out with inserters.${r.techs && r.techs.length ? ` Their scholars brought: ${esc(r.techs.join(', '))}.` : ''}</p></div>`;
       body += r.state === 'war' ? `<p style="margin:0 0 4px"><b style="color:var(--bad)">At war.</b> War score ${Math.round(r.score)}: at +100 they surrender, at −100 they absorb you.</p><div class="bar" style="max-width:360px;height:10px;position:relative"><i style="width:${(r.score + 100) / 2}%;background:${r.score >= 0 ? 'var(--ok)' : 'var(--bad)'}"></i></div>`
@@ -493,13 +499,13 @@ function renderWin(force) {
       let acts = '';
       if (r.surrender) acts = btn('assimilate', 'Assimilate them: their production and tech become yours', true) + btn('raze', 'Wipe them out');
       else if (r.state === 'war') acts = btn('attack', `Send ${sq} squad${sq === 1 ? '' : 's'} to attack`, sq > 0) + btn('peace', 'Offer peace');
-      else acts = btn('gift', `Send a gift (${LINK.giftN} goods)`) + (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + btn('war', 'Declare war');
+      else acts = btn('gift', `Send a gift (${LINK.giftN} goods)`) + (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + relicBtn(r, btn) + btn('war', 'Declare war');
       return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div><p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
     html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · wheel zoom.</p>`;
+      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · J ruins · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e);
@@ -523,7 +529,7 @@ function orbitSVG() {
 const STATUS = { stormcrop: ['The storm is ruining the crop', 'bad'], skimfull: ['Full: take the helium-3 out', ''], off: ['Off: its wire condition does not hold', ''], lit: ['Lit', 'ok'], dark: ['Dark', ''], on: ['Sending', 'ok'], sending: ['Sending', 'ok'], quiet: ['Nothing to send', ''], weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nopole: ['Not connected: put a power pole next to it', 'bad'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], deadstar: ['Its star has gone out', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], ready: ['Ready', 'ok'], full: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
   norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   parked: ['Parked: thrusters burn fuel only in flight', ''], full: ['Full: take the rock out', 'bad'], nocolony: ['Waiting to park over a colonized planet', ''], needsorbit: ['Only works in orbit: build it on a platform', 'bad'],
-  noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''] };
+  noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''], ...RUIN_STATUS };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
 // ---- signal wire logic in windows: conditions, dials, comparators, reckoners ----
 const NUM_STEPS = [-100, -10, -1, 1, 10, 100];
@@ -671,6 +677,7 @@ function entityHTML(e) {
   h += peopleEntHTML(e, esc, img);
   if (e.k === 'nursery') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'woodsfull' ? 'Every open tile within 8 tiles holds a tree. Move it to bare ground.' : 'Plants a sapling within 8 tiles every few seconds.'} Forest on ${esc(PLANET[G.player.w].name)}: ${Math.round(forestShare(curWorld()) * 100)}% of what it was. Climate damage ${Math.round(climateOf(curWorld()))}%.</p><button class="btn" data-act="climate" style="margin-top:8px">Climate and shortcuts</button>`;
   h += traitEntInfo(e); // magma taps, heat coils, lift cells, skimmers, frozen machines
+  h += ruinEntInfo(e); // still engines, weather wards, listening dishes
   if (e.k === 'reclaimer') { const sc = ecoState().scar[G.player.w]; h += `<p style="font-size:13px;margin:4px 0 0">Barren ground on ${esc(PLANET[G.player.w].name)}: ${sc ? Object.keys(sc).length : 0} tiles. Heals one within 10 tiles every ${ECO.reclaimEvery} s and plants trees on it.</p>`; }
   if (e.k === 'breaker' && G.tech.done['shielded-breaking']) h += `<button class="btn" data-act="climate" style="margin-top:8px">${shortcutOn('planet-breaking', curWorld()) ? 'Breaking fast: debris storms. Change in the climate panel' : 'Shielded: half speed, no debris. Change in the climate panel'}</button>`;
   if (e.k === 'inserter') h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Moves items from the tile behind it (dashed) to the tile in front (green). Press R over it to turn it.</p>`;
@@ -739,6 +746,7 @@ function winAction(t0, ev) {
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'climate') openWin('climate');
   else if (d.act === 'people') openWin('people');
+  else if (d.act && d.act.startsWith('ruin:')) { const [, a, arg] = d.act.split(':'), why = ruinAct(a, arg); if (why) { toast(esc(why), 3500); sfx('deny'); } else sfx('goal'); }
   else if (d.act && d.act.startsWith('feed:') && e) { const n = peopleFeed(e, d.act.slice(5)); sfx(n ? 'place' : 'deny'); }
   else if (d.act && d.act.startsWith('eco:')) { const id = d.act.slice(4), why = setShortcut(id, !shortcutOn(id)); if (why) { toast(esc(why), 3000); sfx('deny'); } else sfx('craft'); }
   else if (d.act === 'flush' && e && e.fnet) { flushNet(e.fnet); sfx('pick'); }
@@ -847,6 +855,7 @@ function worldTip() {
   else if (P.tile[k] === T_PIT) h = `<b>Sinkhole</b><div style="color:var(--mute)">A cave-in below opened it. Fill it with landfill (20 stone).</div>`;
   else if (P.tile[k] === T_FLOOR && P.z < 0) { const c = P.caveAt(x, y); h = c ? `<b>Cave floor</b><div>Water ${Math.round(c.level * 100)}% · strain ${Math.round(c.strain / STRAIN_MAX * 100)}%</div><div style="color:var(--mute)">${c.unsup.length ? c.unsup.length + ' tiles have no support within 2: add timber props' : 'Well supported'}</div>` : ''; }
   else if (P.tile[k] === T_ROCK) h = `<b>Rock${P.ore[k] ? ' with ' + esc(name(ORE[P.ore[k]])) : ''}</b><div style="color:var(--mute)">${canDig(P, x, y) ? 'Hold right mouse to dig: 2 stone' + (P.ore[k] ? ' and 3 ore, leaving the rest for drills' : '') : 'Dig toward it from open floor'}</div>`;
+  else if (ruinAt(P, x, y)) h = ruinTileInfo(P, x, y) + '<div style="color:var(--mute)">Click for the ruins window (J)</div>';
   else if (traitTileInfo(P, k)) h = traitTileInfo(P, k);
   else if (P.tile[k] === T_WATER || P.tile[k] === T_DEEP) h = `<b>Water</b><div style="color:var(--mute)">Place an offshore pump at the shore</div>`;
   if (!h) { tip.style.display = 'none'; worldTipKey = ''; return; }
@@ -897,6 +906,7 @@ function renderHUD() {
     $('bBp').classList.toggle('locked', built < 8 && !G.blueprints.length);
     $('bStat').classList.toggle('locked', !Object.keys(G.stats.smelted || {}).length && !Object.keys(G.stats.mined || {}).length); }
   $('bGal').classList.toggle('locked', G.age < AGES.findIndex(a => a.id === 'galactic'));
+  $('bRuin').classList.toggle('locked', !ruinState().firstSeen && !ruinState().found && !relicsHeld());
   { const r = rivalHere(), met = Object.values(G.rivals || {}).some(q => q.contact);
     $('bRiv').classList.toggle('locked', !met);
     $('rivRow').hidden = !(r && r.contact && rivalAlive(r));

@@ -214,7 +214,7 @@ function drawItem(g, item, x, y, s) {
     const body = item === 'mining-ship' ? '#7a5d3c' : '#d9dde2', wing = item === 'dyson-collector' ? '#d9a62e' : '#2d6fc4';
     g.fillStyle = wing; g.fillRect(-30, -8, 18, 16); g.fillRect(12, -8, 18, 16);
     g.fillStyle = body; rr(g, -12, -16, 24, 32, 5); g.fill(); g.fillStyle = '#3b4248'; g.beginPath(); g.arc(0, -2, 6, 0, 7); g.fill();
-  } else if (megaIcon(g, item)) { // megaprojects.js draws its own
+  } else if (megaIcon(g, item) || ruinIcon(g, item)) { // megaprojects.js and ruins.js draw their own
   } else if (item === 'star-matter') {
     const g2 = g.createRadialGradient(0, 0, 0, 0, 0, 26); g2.addColorStop(0, '#fffbe8'); g2.addColorStop(0.4, '#ffcf6a'); g2.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = g2; g.beginPath(); g.arc(0, 0, 26, 0, 7); g.fill();
     g.strokeStyle = '#8ce0ff'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, 0, 24, 9, 0.5, 0, 7); g.stroke();
@@ -728,6 +728,7 @@ function drawEntity(c, e, px, py, S, time) {
     case 'wheel': case 'nursery': case 'reclaimer': drawEcoEnt(c, e, px, py, S, time); break;
     case 'house': case 'farm': case 'market': case 'amenity': drawPeopleEnt(c, e, px, py, S, time); break;
     case 'magma': case 'heater': case 'lifter': case 'skimmer': drawTraitEnt(c, e, px, py, S, time); break;
+    case 'still': case 'ward': case 'dish': drawRuinEnt(c, e, px, py, S, time); break;
     case 'scrubber': {
       shadow(c, px, py, w, h, S);
       c.fillStyle = lg(c, px, py, px, py + h, '#7f9a86', '#3d5546'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
@@ -1074,6 +1075,7 @@ function draw(time, ui) {
     else if (t <= T_DRY && h < 0.5 && S > 18) { ctx.fillStyle = h < 0.25 ? 'rgba(160,190,90,.25)' : 'rgba(30,50,20,.22)'; ctx.fillRect(ox + (x + h * 1.7) * S, oy + (y + hash2(x, y, 9)) * S, S * 0.07, S * 0.18); }
   }
   drawTraitGround(ctx, P, x0, y0, x1, y1, ox, oy, S, time);
+  drawRuinsGround(ctx, P, x0, y0, x1, y1, ox, oy, S, time); // Thren ruins (ruins.js)
   // ore
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
     const i = y * P.W + x, o = P.ore[i]; if (!o) continue;

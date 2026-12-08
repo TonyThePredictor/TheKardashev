@@ -167,6 +167,7 @@ function renderGalaxy(dt, f, u) {
     }
     hits.push({ id: s.id, x, y, r: Math.max(12, R * 3) });
   }
+  drawCallStar(sx, gx, T, gal.zoom); // Vigil, once the Call is heard (ruins.js)
   // the courier
   if (ship) {
     const [x, y] = gx(...ship), [ax, ay] = gx(from.x, from.y);

@@ -189,7 +189,8 @@ function tileItemApply(P, item, x, y) {
 }
 
 // ---------- rivals on a gas giant live on rafts of their own ----------
-function rivalTileOK(P, k) { if (isGasW(P)) return P.tile[k] === T_FLOOR || P.tile[k] === T_DEEP; return !SOLID[P.tile[k]] && P.tile[k] < T_WATER; }
+function rivalTileOK(P, k) { if (typeof ruinTile === 'function' && ruinTile(P, k)) return false; // they build round the ruins
+  if (isGasW(P)) return P.tile[k] === T_FLOOR || P.tile[k] === T_DEEP; return !SOLID[P.tile[k]] && P.tile[k] < T_WATER; }
 function rivalTilePrep(P, x, y, w, h) {
   if (!isGasW(P)) return;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (P.inb(x + i, y + j)) { const k = P.idx(x + i, y + j); if (P.tile[k] === T_DEEP) { P.tile[k] = T_FLOOR; P.changed.add(k); if (P.col) setTileCol(P, k); } if (P.anchor) P.anchor[k] = 1; }

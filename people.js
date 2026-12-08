@@ -221,6 +221,7 @@ function tickPeople(w) {
     if (war) why.push(['War', -15]);
     if (w.raiders) why.push(['Raiders', -10]);
     if (grief >= 1) why.push(['Mourning', -Math.round(Math.min(30, grief))]);
+    ruinMood(w, e, why); // Thren ruins nearby, and the Call (ruins.js)
     let target = 50; for (const [, v] of why) target += v;
     target = Math.max(0, Math.min(100, target));
     e.mor += (target - e.mor) * 0.08; e.why = why; e.hungry = hungry;

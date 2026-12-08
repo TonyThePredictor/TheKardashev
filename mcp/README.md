@@ -36,7 +36,7 @@ The server serves the game as it is in your working tree, so `git pull` brings t
 
 | flag | meaning |
 |---|---|
-| `--scenario <id>` | `steam-sprint` (default, the scored benchmark: 400 actions, 60 game min), `playtest` (1,500 actions, 4 game h), `sandbox` (no budget, not scored), `smoke` (40 actions) |
+| `--scenario <id>` | `steam-sprint` (default, the scored benchmark: 5,000 actions, 4 game h), `playtest` (1,500 actions, 4 game h), `sandbox` (no budget, not scored), `smoke` (40 actions) |
 | `--player <name>` | the name on the run log and leaderboard (default: the MCP client's name) |
 | `--model <id>` | the model playing, for the log |
 | `--runs <dir>` | where run logs go (default `~/.kardashev/runs`) |
@@ -48,7 +48,7 @@ The server serves the game as it is in your working tree, so `git pull` brings t
 - `kardashev_wait`: let the factory run for 1 to 300 game seconds.
 - Free run tools (no action, no game time): `kardashev_guide` (the full rules), `kardashev_run_status` (score and budget left), `kardashev_screenshot` (a picture of the screen), `kardashev_finish_run`, `kardashev_new_run`.
 
-Every game action counts against the budget, reads included; each step of a batch counts as one. A failed action comes back flagged as an error with the reason.
+Every game action counts against the budget, reads included; a whole batch (up to 20 steps) counts as one. A failed action comes back flagged as an error with the reason.
 
 ## Send a run to the leaderboard
 

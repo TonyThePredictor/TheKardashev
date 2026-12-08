@@ -25,7 +25,7 @@ const tools = (await game.tools()).map(t => ({ name: t.name, description: t.desc
 
 const system = `You are playing The Kardashev, a factory game, through tools. This is a scored benchmark run.
 Goal: climb as many milestones as you can (kardashev_state shows the current one and its progress).
-Budget: ${cfg.maxActions} tool calls and ${cfg.maxGameSeconds} seconds of game time. Game time is frozen while you think; it moves only while an action plays out or when you call kardashev_wait. Each tool result ends with _bench: the budget left.
+Budget: ${cfg.maxActions} actions (a kardashev_batch of up to 20 steps is one action) and ${cfg.maxGameSeconds} seconds of game time. Game time is frozen while you think; it moves only while an action plays out or when you call kardashev_wait. Each tool result ends with _bench: the budget left.
 Play on your own until the budget runs out; nobody will answer questions. Keep notes short.
 
 The game's guide for agents:

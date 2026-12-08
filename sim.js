@@ -72,6 +72,22 @@ function accepts(e, item) {
   }
   return false;
 }
+// Putting items in by hand (the building's panel, or kardashev_insert): the
+// same rules for people and agents. Assemblers take any amount of an ingredient
+// of their recipe and labs any amount of science packs (inserters keep the small
+// buffer in accepts()); burner inserters hold 10 fuel. Returns how many went in.
+function handInsert(e, item, n) {
+  let moved = 0;
+  if (e.k === 'inserter') {
+    if (!BUILD[e.type].burner || !isFuel(item) || (e.fuel && e.fuel.item !== item)) return 0;
+    moved = Math.max(0, Math.min(n, 10 - (e.fuel ? e.fuel.n : 0))); if (moved) e.fuel ? e.fuel.n += moved : e.fuel = { item, n: moved };
+    return moved;
+  }
+  if (e.k === 'assembler' || e.k === 'chem') { if (!e.recipe || !RECIPE[e.recipe].in[item]) return 0; invAdd(e.inv, item, n); return n; }
+  if (e.k === 'lab') { if (!isPack(item)) return 0; invAdd(e.inv, item, n); return n; }
+  while (moved < n && insert(e, item)) moved++;
+  return moved;
+}
 function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;

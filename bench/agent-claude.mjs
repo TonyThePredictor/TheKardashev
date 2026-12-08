@@ -19,7 +19,7 @@ const cfg = SCENARIOS[scenario]; if (!cfg) throw new Error('unknown scenario ' +
 
 const game = await Game.open();
 await game.start(cfg.seed);
-const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: `${model} (${effort})`, kind: 'ai', model });
+const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: `${model} (${effort})`, kind: 'ai', model, effort });
 const guide = fs.readFileSync(new URL('../llms.txt', import.meta.url), 'utf8');
 const tools = (await game.tools()).map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 

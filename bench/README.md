@@ -34,6 +34,8 @@ Round 3 starts a new board: scores are not comparable with rounds 1 and 2.
 
 Game time, not actions, will almost surely end a run. In round 2 each call moved the clock 16 to 22 game seconds (mostly `kardashev_wait`), so four hours is about 650 to 900 calls at that pace; even at round 1's one-step-per-call pace (3.4 to 6.4 game s per action) it is 2,250 to 4,200 actions. Looking costs no game time, so 5,000 actions mainly caps how much an agent may read.
 
+Each AI run records the reasoning effort it was played at (`--effort low|medium|high|xhigh|max` on `bench/server.mjs`), and the board charts score against effort for each model, so a model is tested at every effort level it supports.
+
 ## Metrics and score
 
 Read straight from the game state: milestones done (the game's own 29-step ladder), age, research done, peak power and Kardashev index, rocket launches, colonies, Dyson progress, buildings by kind, items mined, smelted and assembled, climate damage, and whether the player was assimilated.

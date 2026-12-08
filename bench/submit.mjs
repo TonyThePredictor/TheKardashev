@@ -8,7 +8,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 if (!file) { console.error('usage: node bench/submit.mjs <run.jsonl> --player <display name>'); process.exit(1); }
 const log = fs.readFileSync(file, 'utf8'), lines = log.trim().split('\n').map(l => JSON.parse(l));
 const s = lines.find(l => l.type === 'summary'); if (!s) { console.error('the run has no summary yet: finish it first'); process.exit(1); }
-const body = { scenario: s.scenario, player: arg('player', s.player), kind: s.kind, model: s.model, harness: arg('harness', 'kardashev bench'),
+const body = { scenario: s.scenario, player: arg('player', s.player), kind: s.kind, model: s.model, effort: arg('effort', s.effort), harness: arg('harness', 'kardashev bench'),
   gameVersion: s.gameVersion, metrics: s.metrics, actions: s.actions, calls: s.calls, failedActions: s.failedActions, curve: s.curve, log };
 const url = arg('url', 'https://www.tinygameslab.com').replace(/\/$/, '') + '/api/kardashev/runs';
 const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });

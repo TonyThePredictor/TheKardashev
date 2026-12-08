@@ -26,11 +26,11 @@ export const SCENARIOS = {
 };
 
 export class RunLog {
-  constructor({ dir, scenario, player, kind, model }) {
+  constructor({ dir, scenario, player, kind, model, effort = null }) {
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${scenario}_${String(player).replace(/[^\w.-]+/g, '-')}`;
     fs.mkdirSync(dir, { recursive: true });
-    Object.assign(this, { id, scenario, player, kind, model, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, curve: [], started: Date.now() });
-    this.write({ type: 'start', id, scenario, player, kind, model, gameVersion, config: SCENARIOS[scenario], at: new Date().toISOString() });
+    Object.assign(this, { id, scenario, player, kind, model, effort, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, curve: [], started: Date.now() });
+    this.write({ type: 'start', id, scenario, player, kind, model, effort, gameVersion, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
   write(o) { fs.appendFileSync(this.file, JSON.stringify(o) + '\n'); }
   // count: false for the second and later steps of a batch, which rides on the batch's one action
@@ -44,7 +44,7 @@ export class RunLog {
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {
-    const summary = { type: 'summary', id: this.id, gameVersion, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model,
+    const summary = { type: 'summary', id: this.id, gameVersion, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model, effort: this.effort,
       score: score(metrics), actions: this.actions, calls: this.calls, failedActions: this.errors, wallSeconds: Math.round((Date.now() - this.started) / 1000), metrics, curve: this.curve, ...extra };
     this.write(summary);
     return summary;

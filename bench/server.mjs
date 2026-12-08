@@ -1,6 +1,6 @@
 // Step-by-step play: keeps one benchmark game open and takes tool calls over
 // local HTTP, so any agent (or a person with curl) can play a scored run.
-//   node bench/server.mjs --scenario steam-sprint --player "claude-opus-5-5 (Claude Code)" --kind ai
+//   node bench/server.mjs --scenario steam-sprint --player "claude-opus-5-5 (Claude Code)" --kind ai --model claude-opus-5-5 --effort high
 //   node bench/play.mjs kardashev_look '{"radius":10}'
 import http from 'node:http';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const scenario = arg('scenario', 'steam-sprint'), port = +arg('port', 7311);
 const cfg = SCENARIOS[scenario]; if (!cfg) throw new Error('unknown scenario ' + scenario);
 const game = await Game.open();
 await game.start(cfg.seed);
-const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: arg('player', 'anonymous'), kind: arg('kind', 'ai'), model: arg('model', '') });
+const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: arg('player', 'anonymous'), kind: arg('kind', 'ai'), model: arg('model', ''), effort: arg('effort', null) });
 let done = null, toolList = null;
 const tools = async () => (toolList ||= await game.tools());
 

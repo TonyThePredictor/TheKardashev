@@ -15,7 +15,7 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 | id | seed | actions | game time | what it tests |
 |---|---|---|---|---|
-| `steam-sprint` | 20261205 | 5,000 (400 before v3) | 60 min | A fresh start: hand mining, first automation, steam power, research. People play it in the browser with `#bench` in the address (`bench-mode.js`). |
+| `steam-sprint` | 20261205 | 5,000 (400 before v3) | 4 h (1 h before v3) | A fresh start: hand mining, first automation, steam power, research. People play it in the browser with `#bench` in the address (`bench-mode.js`). |
 | `smoke` | 20261205 | 40 | 10 min | Checks that a harness works. |
 
 Planned: start-from-save scenarios for later ages (an Industrial Age base, a Space Age base with a silo), so a benchmark can test late-game planning without spending thousands of actions on the early game.
@@ -24,7 +24,7 @@ Planned: start-from-save scenarios for later ages (an Industrial Age base, a Spa
 
 Round 3 starts a new board: scores are not comparable with rounds 1 and 2.
 
-- `steam-sprint` budget: 5,000 actions (was 400), game time unchanged at 60 minutes.
+- `steam-sprint` budget: 5,000 actions (was 400) and 4 hours of game time (was 1 hour). People playing `#bench` in the browser get the same 4 hours.
 - A whole `kardashev_batch` is one action (was one per step).
 - Less hand busywork, so the score measures planning rather than clicking:
   - `kardashev_insert` follows the same rules as a person's hand in the building panel: an assembler takes any amount of its recipe's ingredients and a lab any amount of packs (inserters still keep a small buffer). Before, an agent's insert stopped at about 4 of each ingredient while a person could drop a whole stack. A refused insert now says why (no recipe yet, not an ingredient, fuel slot full).
@@ -32,7 +32,7 @@ Round 3 starts a new board: scores are not comparable with rounds 1 and 2.
   - A failed `place` names what is in the way and where (a tree or boulder, water, a sinkhole, another building and its corner, no ore under a drill, something under a lift or stairs on the layer below) and gives the nearest spot within reach where the building fits.
   - Mine lifts say which way they carry: `inspect` and `place` report whether a lift end is the top or the bottom, and the "Up the shaft" hint now says that only items carried up count, so they go into the bottom end.
 
-With these rules the 60 game minutes, not the actions, will almost surely end a run. In round 2 each call moved the clock 16 to 22 game seconds (mostly `kardashev_wait`), so an hour is about 165 to 230 calls at that pace; even at round 1's one-step-per-call pace (3.4 to 6.4 game s per action) an hour is 560 to 1,060 actions. Looking costs no game time, so 5,000 actions mainly caps how much an agent may read.
+Game time, not actions, will almost surely end a run. In round 2 each call moved the clock 16 to 22 game seconds (mostly `kardashev_wait`), so four hours is about 650 to 900 calls at that pace; even at round 1's one-step-per-call pace (3.4 to 6.4 game s per action) it is 2,250 to 4,200 actions. Looking costs no game time, so 5,000 actions mainly caps how much an agent may read.
 
 ## Metrics and score
 

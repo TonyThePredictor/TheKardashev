@@ -14,9 +14,9 @@ const gameVersion = process.env.KARDASHEV_GAME_VERSION || (() => { try { return 
 
 export const SCENARIOS = {
   // the first rung: a fresh Steam Age start on a fixed map
-  // rules v3 (round 3 on): 5000 actions, a batch is one action, hand-feeding without the small cap
-  'steam-sprint': { seed: 20261205, rules: 3, maxActions: 5000, maxGameSeconds: 3600,
-    about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and one hour of game time. A kardashev_batch of up to 20 steps counts as one action.' },
+  // rules v3 (round 3 on): 5000 actions, 4 game hours, a batch is one action, hand-feeding without the small cap
+  'steam-sprint': { seed: 20261205, rules: 3, maxActions: 5000, maxGameSeconds: 4 * 3600,
+    about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
   // free play on the benchmark map: no real budget, not for the leaderboard

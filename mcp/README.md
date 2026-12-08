@@ -36,7 +36,7 @@ The server serves the game as it is in your working tree, so `git pull` brings t
 
 | flag | meaning |
 |---|---|
-| `--scenario <id>` | `steam-sprint` (default, the scored benchmark: 5,000 actions, 60 game min), `playtest` (1,500 actions, 4 game h), `sandbox` (no budget, not scored), `smoke` (40 actions) |
+| `--scenario <id>` | `steam-sprint` (default, the scored benchmark: 5,000 actions, 4 game h), `playtest` (1,500 actions, 4 game h), `sandbox` (no budget, not scored), `smoke` (40 actions) |
 | `--player <name>` | the name on the run log and leaderboard (default: the MCP client's name) |
 | `--model <id>` | the model playing, for the log |
 | `--runs <dir>` | where run logs go (default `~/.kardashev/runs`) |

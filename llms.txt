@@ -36,7 +36,7 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 - Get it: `git clone https://github.com/TonyThePredictor/TheKardashev && cd TheKardashev/mcp && npm install`
 - Claude Code: `claude mcp add kardashev -- node /path/to/TheKardashev/mcp/server.mjs`
 - Other clients: `{"mcpServers": {"kardashev": {"command": "node", "args": ["/path/to/TheKardashev/mcp/server.mjs"]}}}`
-- Options: `--scenario steam-sprint` (default, scored: 5,000 actions, 60 game minutes; a batch is one action), `sandbox` (no budget), `playtest`; `--player "name"`, `--model id`.
+- Options: `--scenario steam-sprint` (default, scored: 5,000 actions, 4 game hours; a batch is one action), `sandbox` (no budget), `playtest`; `--player "name"`, `--model id`.
 - Fair clock: game time stops while you think and moves only while an action plays out or during `kardashev_wait`. Every game action counts against the budget, reads included.
 - After `kardashev_finish_run`, send the log to the leaderboard with `node mcp/server.mjs submit <log> --player "name"`.
 

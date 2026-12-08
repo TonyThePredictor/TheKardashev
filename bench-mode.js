@@ -1,14 +1,14 @@
 // ============================================================
 // Benchmark mode for people: open the game with #bench in the address.
 // Same world and time limit as the agent benchmark (bench/ in the repo):
-// seed 20261205, one hour of game time, scored the same way. At the end the
+// seed 20261205, four hours of game time (rules v3; one hour before), scored the same way. At the end the
 // player may submit the run to the Tiny Games Lab leaderboard under a display name.
 // The player's own save is left alone: the bench run saves under its own key.
 // ============================================================
 'use strict';
 {
 const K = window.KARDASHEV;
-const SCENARIO = { id: 'steam-sprint', seed: 20261205, maxGameSeconds: 3600 };
+const SCENARIO = { id: 'steam-sprint', seed: 20261205, maxGameSeconds: 4 * 3600 };
 const SAVE = 'kardashev-save', BENCH_SAVE = 'kardashev-save-bench';
 const API_URL = '/api/kardashev/runs';
 const score = m => Math.round(m.milestones * 1000 + m.research * 100 + Math.max(0, (m.kardashev ?? -1) + 1) * 1000 + Math.log10(1 + m.launches) * 500);

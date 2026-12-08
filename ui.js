@@ -468,7 +468,7 @@ function renderWin(force) {
     html = `<div class="cols"><div><h4>The ladder</h4><div class="ladder">${AGES.map((a, i) => `<div class="${i === G.age ? 'now' : i < G.age ? 'past' : ''}"><i></i><div><b>${esc(a.name)}</b><span>${esc(a.blurb)}${i > 0 && !a.playable && i > G.age ? ' Not in this prototype yet.' : ''}</span></div></div>`).join('')}</div></div>
       <div><h4>Your Kardashev index</h4><p style="margin:0 0 6px;font:700 40px/1 'Barlow Condensed'">${k === null ? 'K —' : 'K ' + k.toFixed(3)}</p>
       <p style="margin:0 0 14px;color:#d4c6aa;font-size:14px">Peak power ${fmtW(G.power.peak)}. K = (log₁₀ watts − 6) ÷ 10, so 1 MW is K 0, a whole planet's sunlight (10¹⁶ W) is K 1, a star is K 2 and a galaxy is K 3.</p>
-      <h4>The sky over ${esc(PLANET[G.player.w].name)}</h4>${orbitSVG()}<p style="margin:6px 0 10px;color:var(--mute);font-size:13px">${G.worlds.length > 1 ? `Colonies: ${G.worlds.map(w => esc(PLANET[w.id].name)).join(', ')}.` : 'Every planet is visible now. Colonization missions unlock in the Space Age.'}</p><button class="btn" data-act="system">Open the 3D system view (M)</button>
+      <h4>The sky over ${esc(PLANET[G.player.w].name)}</h4>${orbitSVG()}<p style="margin:6px 0 10px;color:var(--mute);font-size:13px">${G.worlds.length > 1 ? `Colonies: ${G.worlds.map(w => esc(PLANET[w.id].name)).join(', ')}.` : 'Every planet is visible now. Colonization missions unlock in the Space Age.'}</p><div class="confirm"><button class="btn" data-act="system">Open the 3D system view (M)</button><button class="btn primary" data-act="share">Share my run</button></div>
       ${G.tech.done['rocket-silo'] ? `<h4 style="margin-top:14px">Space programme: ${launches().toLocaleString()} launches</h4><div class="ladder">${LAUNCH_STEPS.map(st => `<div class="${launches() >= st.n ? 'past' : ''}"><i></i><div><b>${st.n.toLocaleString()} · ${esc(st.name)}</b><span>${esc(st.text)}</span></div></div>`).join('')}</div>` : ''}
       ${G.age >= AGES.findIndex(a => a.id === 'solar') ? `<h4 style="margin-top:14px">Dyson sphere: ${Math.round(sphereDone() * 1000) / 10}%</h4><p style="margin:0;color:#d4c6aa;font-size:14px">Swarm ${G.dyson.swarm.toLocaleString()} of ${SPHERE.collectors.toLocaleString()} collectors · asteroid belt ${Math.round(G.dyson.asteroids / SPHERE.belt * 100)}% mined (${G.dyson.ships || 0} ships) · planets taken apart ${G.dyson.planets.length} of 4.</p>` : ''}</div></div>`;
   } else if (w === 'bp') {
@@ -500,11 +500,11 @@ function renderWin(force) {
       if (r.surrender) acts = btn('assimilate', 'Assimilate them: their production and tech become yours', true) + btn('raze', 'Wipe them out');
       else if (r.state === 'war') acts = btn('attack', `Send ${sq} squad${sq === 1 ? '' : 's'} to attack`, sq > 0) + btn('peace', 'Offer peace');
       else acts = btn('gift', `Send a gift (${LINK.giftN} goods)`) + (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + relicBtn(r, btn) + btn('war', 'Declare war');
-      return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div><p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
+      return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div>${ui.warAsk === r.w && r.state !== 'war' ? `<div style="margin-top:10px;padding:10px;border:1px solid var(--bad);border-radius:8px;font-size:14px">${warAskHTML(r)}</div>` : ''}<p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
+    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
       <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · J ruins · wheel zoom.</p>`;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
@@ -712,6 +712,14 @@ function entityHTML(e) {
   if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
+// declaring war is one click from losing everything: say what it means and who is stronger first
+function warAskHTML(r) {
+  const w = worldOf(r.w); let towers = 0, walls = 0, squads = 0;
+  if (w) for (const e of w.layers[0].ents.values()) { if (e.k === 'turret') towers++; else if (e.k === 'wall') walls++; else if (e.k === 'barracks') squads += e.garrison || 0; }
+  const theirs = rivalEnts(r).filter(e => e.type === 'rival-tower').length, nm = esc(r.name.replace(/^the /, 'The '));
+  const weak = towers < 2 && squads < 1;
+  return `<span style="color:#f1e6cf;display:block;margin-bottom:6px"><b style="color:var(--bad)">Declare war on ${nm}?</b> Their first raid comes in about 90 seconds. Raids that get through push the war score down; at −100 they absorb your whole civilization and the game ends. You have ${towers} gun tower${towers === 1 ? '' : 's'}, ${walls} wall${walls === 1 ? '' : 's'} and ${squads} squad${squads === 1 ? '' : 's'}; they have ${theirs} tower${theirs === 1 ? '' : 's'}.${weak ? ' <b>You have almost nothing to defend with.</b>' : ''}</span><span class="confirm"><button class="btn${weak ? '' : ' primary'}" data-act="riv:${r.w}:war2">Yes, declare war</button><button class="btn${weak ? ' primary' : ''}" data-act="warno">Not now</button></span>`;
+}
 function putInto(e, it) {
   const n = Math.min(G.inv[it], e.k === 'chest' || e.k === 'hub' ? G.inv[it] : ITEMS[it].stack), moved = handInsert(e, it, n);
   invTake(G.inv, it, moved);
@@ -757,6 +765,9 @@ function winAction(t0, ev) {
   else if (d.act && d.act.startsWith('req:') && e) { const k = d.act.slice(4); e.req = { item: k, n: ITEMS[k].stack }; sfx('pick'); }
   else if (d.act && d.act.startsWith('fuel:')) { const t = G.trains.find(q => q.id === +d.act.slice(5)); const f = t && ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (f) { const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n > 0) { invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; sfx('pick'); } } else sfx('deny'); }
   else if (d.act && d.act.startsWith('pickt:')) { const i = G.trains.findIndex(q => q.id === +d.act.slice(6)); if (i >= 0) { const t = G.trains[i]; for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n); invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); sfx('pick'); } }
+  else if (d.act && /^riv:[^:]+:war$/.test(d.act)) { ui.warAsk = d.act.split(':')[1]; sfx('deny'); renderWin(true); return; }
+  else if (d.act && /^riv:[^:]+:war2$/.test(d.act)) { const id = d.act.split(':')[1]; ui.warAsk = null; const why = rivalDo(id, 'war'); if (why) { const m = $('rmsg-' + id); if (m) m.textContent = why; sfx('deny'); return; } sfx('place'); renderWin(true); return; }
+  else if (d.act === 'warno') { ui.warAsk = null; renderWin(true); return; }
   else if (d.act && d.act.startsWith('riv:')) { const [, id, act] = d.act.split(':'); const why = rivalDo(id, act); if (why) { renderWin(true); const m = $('rmsg-' + id); if (m) m.textContent = why; sfx('deny'); return; } sfx('place'); }
   else if (d.act === 'bpcap') { startCapture(false); return; }
   else if (d.act === 'bpbuild') { const r = buildGhostsInReach(G.planet); sfx(r.built ? 'place' : 'deny'); if (r.built) toast(`<b>Built ${r.built}</b> from your pockets.`, 1800); }
@@ -769,6 +780,7 @@ function winAction(t0, ev) {
   else if (d.act && d.act.startsWith('bpdel:')) { const i = G.blueprints.findIndex(b => b.id === +d.act.slice(6)); if (i >= 0) { if (ui.bpStr && ui.bpStr.name === G.blueprints[i].name) ui.bpStr = null; G.blueprints.splice(i, 1); } sfx('pick'); }
   else if (d.act === 'rivwin') { openWin('rivals'); return; }
   else if (d.act === 'system') { window.KARDASHEV.space.open(); return; }
+  else if (d.act === 'share') { if (window.KARDASHEV.share) window.KARDASHEV.share(); return; }
   else if (d.launch && e) { const why = launchRocket(e, d.launch); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.go) { const why = travel(d.go); if (why) { toast(esc(why), 3000); sfx('deny'); } else closeWin(); return; }
   else if (d.act === 'stairs' && e) { const p = G.player; p.x = e.x + 0.5; p.y = e.y + 0.5; if (useStairs()) sfx('place'); closeWin(); return; }
@@ -885,6 +897,7 @@ function renderHUD() {
   const k = kIndex(G.power.smooth + sphereWatts());
   document.querySelector('#tl .dep').classList.toggle('surf', G.player.z === 0 && G.worlds.length < 2);
   $('ageName').textContent = AGES[G.age].name;
+  { const L = $('ladr'), key = G.age + ''; if (L && L.dataset.k !== key) { L.dataset.k = key; L.innerHTML = AGES.map((a, i) => `<i class="${i === G.age ? 'now' : i < G.age ? 'past' : ''}" title="${esc(a.name)}"></i>`).join(''); L.title = `Age ${G.age + 1} of ${AGES.length}: ${AGES[G.age].name}`; } }
   const pl = platOf(G.player.w);
   $('planetName').textContent = (pl ? 'platform ' : starOf(G.player.w).home ? 'planet ' : '') + PLANET[G.player.w].name + ` · age ${G.age + 1} of ${AGES.length}`;
   $('depth').textContent = (G.worlds.length > 1 ? PLANET[G.player.w].name + ' · ' : '') + (pl ? (pl.at ? 'Over ' + locName(pl.at) : 'Flying to ' + locName(pl.to)) : G.player.z === 0 ? 'Surface' : 'Depth ' + -G.player.z + ' of ' + DEPTHS);
@@ -953,7 +966,7 @@ function drainEvents() {
     else if (ev.type === 'dig') { for (let i = 0; i < 6; i++) parts.push({ x: ev.x + 0.5, y: ev.y + 0.5, vx: (Math.random() - .5) * 1.5, vy: (Math.random() - .5) * 1.5, r: .08, life: .6, max: .6, col: 'rgba(150,130,110,A)', alpha: .8 }); sfx('mine'); }
     else if (ev.type === 'wet') { if (G.time - (warnAt['w' + ev.z] || -1e9) < 300) continue; warnAt['w' + ev.z] = G.time; toast(`<b>Water</b> is seeping into the mine at depth ${-ev.z}. Build a Newcomen pump down there before it floods.`, 6000); }
     else if (ev.type === 'creak') { if (G.time - (warnAt['c' + ev.z] || -1e9) < 60) continue; warnAt['c' + ev.z] = G.time; toast(`<b>The mine groans</b> at depth ${-ev.z}. Pump out the water and add timber props, or it will cave in.`, 6000); sfx('creak'); shake = Math.max(shake, 3); }
-    else if (ev.type === 'cavein') { toast(`<b>Cave-in!</b> The roof fell at depth ${-ev.z}${ev.lost ? ` and ${ev.lost} building${ev.lost > 1 ? 's' : ''} fell into the sinkhole` : ''}. The ground above has given way.`, 7000); sfx('cavein'); shake = 14; }
+    else if (ev.type === 'cavein') { toast(`<b>Cave-in!</b> The roof fell at depth ${-ev.z}${ev.lost ? ` and ${ev.lost} building${ev.lost > 1 ? 's' : ''} fell into the sinkhole` : ''}. The ground above has given way; rubble now fills the rest of the unpropped hall. Timber props stop the next one.`, 8000); sfx('cavein'); shake = 14; }
     else if (ev.type === 'dust') { if (ev.z === G.player.z) for (let i = 0; i < 2; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .2, life: 1.6, max: 1.6, col: 'rgba(120,100,80,A)', alpha: .7 }); }
     else if (ev.type === 'fall') { if (ev.z === G.player.z && (!ev.w || ev.w === G.player.w)) falls.push({ e: ev.e, t: 0 }); }
     else if (ev.type === 'storm') { const d = STORMS[ev.kind]; toast(`<b>${esc(d.name)}</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) + '. ' : ' '}${esc(d.text)}`, 7000); sfx('cavein'); if (ev.w === G.player.w) shake = 6; }
@@ -1116,6 +1129,7 @@ function frame(now) {
   draw(G.time, ui);
   if (ui.started && !ui.demo) {
     if (!ui.guideRects || now - ui.guideRects.t > 500) { const rs = ['tl', 'tr', 'hotbar', 'menu', 'joy', 'tbtns'].map(id => $(id).getBoundingClientRect()).filter(r => r.width), tr = $('tr').getBoundingClientRect(), hb = $('hotbar').getBoundingClientRect(); ui.guideRects = { t: now, avoid: rs, top: Math.max(100, (tr.width ? tr.bottom : 0) + 34), bottom: Math.max(120, CH - (hb.width ? hb.top : CH) + 40) }; }
+    if (window.drawAlertPing) window.drawAlertPing();
     drawGuide(GOALS[G.goal], { pad: ui.pad, alt: !!ui.alt, avoid: ui.guideRects.avoid, top: ui.guideRects.top, bottom: ui.guideRects.bottom });
   }
   if (window.KARDASHEV.space) window.KARDASHEV.space.frame(dt);
@@ -1142,7 +1156,8 @@ function startGame(cont) {
 newGame(20261205);
 cam.x = G.player.x; cam.y = G.player.y; resize();
 let hasSave = false; try { hasSave = !!localStorage.getItem('kardashev-save'); } catch (e) {}
-if (hasSave) $('bCont').hidden = false;
+if (hasSave) { $('bCont').hidden = false; $('bStart').textContent = 'New game'; $('bStart').classList.remove('primary', 'big'); }
+$('bBots').onclick = () => { sfx('place'); location.hash = 'bench'; location.reload(); };
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });

@@ -503,10 +503,25 @@ function tickCaves(P) {
     if (c.strain >= STRAIN_MAX) {
       const pool = c.unsup.length ? c.unsup : c.tiles, i = pool[(Math.random() * pool.length) | 0];
       collapse(P, i % P.W, (i / P.W) | 0, 2.5 + c.level * 1.5);
+      settleCave(P, c);
       c.strain = 0; c.warned = false;
       return; // caves are rebuilt; carry on next tick
     }
   }
+}
+// after a cave-in the rest of the unpropped hall fills with rubble, so one cave-in
+// opens one sinkhole instead of a chain of them across everything dug there.
+// Floor under a building stays open (it now sits next to rubble, which holds it).
+function settleCave(P, c) {
+  let n = 0;
+  for (const i of c.unsup) {
+    if (P.tile[i] !== T_FLOOR || P.grid[i]) continue;
+    if (P === G.planet && Math.hypot(i % P.W + 0.5 - G.player.x, ((i / P.W) | 0) + 0.5 - G.player.y) < 2) continue; // not on the engineer
+    P.tile[i] = T_ROCK; P.wl[i] = 0; P.changed.add(i); n++;
+    if (P.col) setTileCol(P, i);
+  }
+  if (n) P.dirty = true;
+  return n;
 }
 // a cave-in: the roof falls here and in every layer above, up to a sinkhole on the surface
 function collapse(P0, cx, cy, r) {

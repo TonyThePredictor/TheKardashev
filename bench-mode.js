@@ -58,14 +58,27 @@ if (/bench/.test(location.hash)) {
     dlg.innerHTML = `<div style="background:#1d1810;border:1px solid #c9973f;border-radius:10px;padding:20px;max-width:420px;width:calc(100% - 32px)">
       <h3 style="margin:0 0 8px;font-size:20px">Benchmark run over</h3>
       <p style="margin:0 0 12px">Score <b>${sc.toLocaleString('en-US')}</b>: ${m.milestones} of ${GOALS.length} milestones, ${m.research} technologies, ${fmt(m.gameSeconds)} of game time.</p>
+      <p id="bmVs" style="margin:0 0 12px;color:#e8c272"></p>
       <p style="margin:0 0 8px;color:#d4c6aa;font-size:13px">Submit it to the public Tiny Games Lab leaderboard? It stores only the display name you type here and these results: no email, account or IP address. You get a code to delete it later.</p>
       <input id="bmName" maxlength="32" placeholder="Display name" style="font:inherit;width:100%;box-sizing:border-box;padding:6px 8px;margin:4px 0 10px;border-radius:6px;border:1px solid #6b5a3a;background:#120f0a;color:inherit">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bmSend" style="font:inherit;background:#c9973f;color:#211b0e;border:0;border-radius:6px;padding:6px 14px;cursor:pointer">Submit</button>
+      <button id="bmShare" style="font:inherit;background:transparent;color:inherit;border:1px solid #c9973f;border-radius:6px;padding:6px 14px;cursor:pointer">Share</button>
       <button id="bmSkip" style="font:inherit;background:transparent;color:inherit;border:1px solid #6b5a3a;border-radius:6px;padding:6px 14px;cursor:pointer">Don't submit</button></div>
       <p id="bmMsg" style="margin:10px 0 0;font-size:13px;color:#d4c6aa"></p></div>`;
     document.body.appendChild(dlg);
     const msg = t => { document.getElementById('bmMsg').innerHTML = t; };
     document.getElementById('bmSkip').onclick = () => { dlg.remove(); };
+    // you against the bots: the best AI run of the current round on the leaderboard
+    let best = null;
+    const shareIt = () => K.share && K.share({ url: location.origin + location.pathname + '#bench',
+      rows: [`Score ${sc.toLocaleString('en-US')}`, best ? `Best AI: ${best.score.toLocaleString('en-US')} (${best.player})` : null, `${m.milestones} of ${GOALS.length} milestones`, `${m.research} technologies`].filter(Boolean),
+      text: `I scored ${sc.toLocaleString('en-US')} on The Kardashev benchmark${best ? `; the best AI, ${best.player}, scored ${best.score.toLocaleString('en-US')}` : ''}. Same world and seed as the AI agents. Beat the bots:` });
+    document.getElementById('bmShare').onclick = shareIt;
+    fetch(API_URL).then(r => r.ok ? r.json() : null).then(d => {
+      const runs = (d && d.runs || []).filter(r => r.kind === 'ai').sort((a, b) => b.score - a.score);
+      if (!runs.length) return; best = runs[0];
+      document.getElementById('bmVs').textContent = sc > best.score ? `You beat every AI on the board: the best, ${best.player}, scored ${best.score.toLocaleString('en-US')}.` : `Best AI this round: ${best.player}, ${best.score.toLocaleString('en-US')}. You are ${(best.score - sc).toLocaleString('en-US')} behind.`;
+    }).catch(() => {});
     document.getElementById('bmSend').onclick = async () => {
       const player = document.getElementById('bmName').value.trim();
       if (!player) return msg('Type a display name first.');

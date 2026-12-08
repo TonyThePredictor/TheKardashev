@@ -2,7 +2,7 @@
 
 A browser factory game: start alone on a planet in the Steam Age and climb the ages (industrial, computer, space, solar system, galactic, beyond) to the heat death of the universe, where the game ends.
 
-**Status:** playable prototype from the Steam Age to the Space Age: the Steam Age in full, compressed Industrial, Computer and Space Ages, a rocket silo, a 3D flight to another planet and a colony there.
+**Status:** playable through all eight ages, from the Steam Age to the Heat Death of the universe, with the Steam Age in full and the later ages in a compressed form.
 
 ## Run it
 
@@ -52,6 +52,7 @@ WASD walk · F take mine stairs · hold right mouse to mine or pick up · left m
 | `megaprojects.js` | Beyond and the long fade. Megaprojects around stars, built a rocket at a time: thinking shells (research up to 10x), ringworlds (new worlds), and around the Maw (a black hole with one sunless world, Cinder) the accretion engine (Kardashev 3, hole taps) and the Last Lantern. Lighting the engine starts the Heat Death age: aeons, stars going out by class, the disk thinning, and the ending when the Lantern is full. Also its galaxy-map drawing, panel text, item icons and the ending screen. Loaded after planets.js. |
 | `ruins.js` | The Thren: ruins on every world (caches, weather wards, sealed vaults, the listening spire on Ember) dug by hand for relics; Thren research paid in relics in labs (glyphs, still engines, weather wards, keys, deep listening); rivals who revere and dig the ruins (shrine anger, returned relics, relics handed over on assimilation); wonder near uncovered ruins; and the Call, a signal from Vigil in the Solar System Age, read by listening dishes, then answered (the Thren judge your record of climate, peoples and AI) or left to a rival. Also its drawing, window (J), agent tools and the `#thren` sandbox. Loaded after megaprojects.js. |
 | `stats.js` | Production statistics (what each planet makes and uses per minute, in 5-second buckets rolled up into 10-minute, 1-hour and 10-hour histories), the Production window and its chart (O), blueprint strings (`KDBP1.` text to share and paste) and building planned buildings by hand. |
+| `share.js` | Warnings in the top-left card (burner buildings out of fuel, power short, cave roof strain) with a marker on the nearest one, and the "Share my run" card: a 1200x630 picture of the factory with age, K index and milestones, plus post text. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. The look: blended ground with crisp shores, a lit building layer (sun rim, shade, outline), night lights, soft smoke. `#gfx1` in the address gives the old flat look; slow devices switch to a lighter mode on their own (`#lite` forces it). |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. Planets have turning surfaces with day and night sides. |

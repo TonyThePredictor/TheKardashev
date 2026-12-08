@@ -290,6 +290,22 @@ body.touch #hand{bottom:236px}
   .why{display:none}
 }
   [hidden]{display:none!important}
+#intro .ages{list-style:none;display:flex;flex-wrap:wrap;gap:4px 0;margin:0 0 18px;padding:0;font:600 13px var(--fc);color:var(--mute)}
+#intro .ages li{display:flex;align-items:center}#intro .ages li+li::before{content:'';width:14px;height:1px;background:var(--line);margin:0 6px}
+#intro .ages li:first-child{color:var(--brass2)}#intro .ages li:last-child{color:#e6d9bf}
+#intro .btn.big{font-size:18px;padding:10px 28px}
+#intro .also{margin:12px 0 0;font-size:14px;color:var(--mute)}
+#intro .lnk{background:none;border:0;padding:0;font:inherit;color:var(--brass2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+#intro details.ctrl{margin:14px 0 4px}#intro details.ctrl summary{cursor:pointer;color:#d8cbb0;font:600 14px var(--fc)}#intro details.ctrl dl{margin:10px 0 6px}
+#bRuin.locked{display:none!important}
+#tl .ladr{display:flex;gap:3px;margin-top:6px}#tl .ladr i{flex:1;height:4px;border-radius:2px;background:rgba(201,151,63,.18)}#tl .ladr i.past{background:var(--mute)}#tl .ladr i.now{background:var(--brass2)}
+#alerts{display:grid;gap:4px;margin-top:8px}#alerts:empty{display:none}
+#alerts button{display:flex;gap:8px;align-items:center;width:100%;text-align:left;background:rgba(120,40,20,.35);border:1px solid rgba(232,119,46,.55);border-radius:6px;color:#f4dcc0;font:500 13px var(--fb,inherit);padding:5px 8px;cursor:pointer}
+#alerts button em{font-style:normal;flex:1}#alerts button b{color:#f4a46a;font-weight:700}#alerts button span{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
+#alerts button.warn{background:rgba(120,90,20,.3);border-color:rgba(201,151,63,.55)}
+#share{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.62);display:none;place-items:center;padding:12px}#share.open{display:grid}
+#share .card{max-width:640px;width:100%;padding:18px}#share canvas{width:100%;height:auto;border-radius:8px;display:block;margin:10px 0}
+#share a.btn{text-decoration:none}#share h3{margin:0;font:700 22px var(--fc);color:var(--brass2)}#share p{margin:0;color:#d8cbb0;font-size:14px}#share .msg{color:var(--mute);font-size:13px;margin-top:8px;min-height:1em}
 #bBp.locked,#bStat.locked,#bRiv.locked,#bGal.locked{display:none!important}
 /* production window */
 .fchart{display:block;width:100%;height:220px;margin:6px 0 4px;background:rgba(0,0,0,.25);border-radius:8px;touch-action:none}
@@ -344,6 +360,7 @@ canvas#world{will-change:transform}
 
 <div id="tl" class="card" title="Ages and the Kardashev scale">
   <div class="age" id="ageName">Steam Age</div>
+  <div class="ladr" id="ladr" title="The eight ages"></div>
   <div class="k"><b id="kval">K —</b><span id="planetName">planet Ember</span></div>
   <div class="bar"><i id="pbar" style="width:0"></i></div>
   <div class="row"><span>Power in use</span><b id="pnow">0 W</b></div>
@@ -354,6 +371,7 @@ canvas#world{will-change:transform}
   <div class="row" id="pplRow" hidden><span>People</span><b id="ppl">0</b></div>
   <div class="row" id="rivRow" hidden><span id="rivName">Rival</span><b id="riv">wary</b></div>
   <div class="row" id="aiRow" hidden><span>Machine mind</span><b id="aim">0</b></div>
+  <div id="alerts" aria-live="polite"></div>
   <div id="caveRow" hidden><div class="row"><span>Cave water</span><b id="wlev">0%</b></div><div class="row"><span>Roof strain</span><b id="strain">0%</b></div></div>
 </div>
 
@@ -390,7 +408,11 @@ canvas#world{will-change:transform}
 <div id="intro">
   <div class="card">
     <h1>The Kardashev</h1>
-    <p class="lede">You land alone on Ember with a drill, a furnace and eight iron plates. Build the Steam Age, then climb through industry and computers to a rocket that carries you to another planet. Four other planets hang in the sky; you will reach them in the Space Age.</p>
+    <p class="lede">One engineer, one planet, one burner drill. Build a factory that grows from steam power to rockets, a Dyson sphere and a galaxy of stars, until the last light in the universe goes out.</p>
+    <ol class="ages" aria-label="The eight ages"><li>Steam</li><li>Industrial</li><li>Computer</li><li>Space</li><li>Solar System</li><li>Galactic</li><li>Beyond</li><li>Heat Death</li></ol>
+    <div class="acts"><button class="btn primary big" id="bStart">Play</button><button class="btn primary big" id="bCont" hidden>Continue</button><button class="btn" id="bBots" title="The same world and seed the AI agents play, scored the same way">Beat the bots</button></div>
+    <p class="also">Or watch first: <button class="lnk" id="bDemo">Claude plays the Steam Age</button> · <button class="lnk" id="bDemo2">Claude reaches the stars</button></p>
+    <details class="ctrl"><summary>Controls</summary>
     <dl class="touchkeys">
       <dt>Stick</dt><dd>Walk</dd>
       <dt>Tap</dt><dd>Place the item in hand, or open a building</dd>
@@ -411,12 +433,13 @@ canvas#world{will-change:transform}
       <dt>M</dt><dd>The 3D system view: look at the planets, travel between colonies</dd>
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
-    <div class="acts"><button class="btn primary" id="bStart">New game</button><button class="btn" id="bCont" hidden>Continue</button><button class="btn" id="bDemo">Watch Claude play</button><button class="btn" id="bDemo2">Watch Claude reach the stars</button></div>
-    <small class="agents">AI agents can play too: in Chrome through WebMCP, or from Claude Code, Claude Desktop or any MCP client through the MCP server in the <a href="https://github.com/TonyThePredictor/TheKardashev/tree/main/mcp" target="_blank" rel="noopener">source repository</a>. <a href="llms.txt" target="_blank" rel="noopener">Guide for agents</a>.</small>
-    <small>Prototype: Steam Age to Space Age (compressed). Progress saves in this browser. Plays with keyboard and mouse, touch (stick to walk, tap to place or open, hold to mine, pinch to zoom) or an Xbox / PlayStation controller.</small>
+    </details>
+    <small class="agents">AI agents can play too: in Chrome through WebMCP, or from any MCP client through the MCP server in the <a href="https://github.com/TonyThePredictor/TheKardashev/tree/main/mcp" target="_blank" rel="noopener">source repository</a>. <a href="llms.txt" target="_blank" rel="noopener">Guide for agents</a>.</small>
+    <small>Free, no account. Progress saves in this browser. Keyboard and mouse, touch, or an Xbox / PlayStation controller.</small>
   </div>
 </div>
 
+<div id="share"><div class="card"><h3>Share your run</h3><canvas id="shareCv" width="1200" height="630"></canvas><p id="shareTxt"></p><div class="confirm" style="margin-top:10px"><button class="btn primary" id="shareGo">Share</button><button class="btn" id="shareCopy">Copy text</button><a class="btn" id="shareDl" download="the-kardashev.png">Save image</a><button class="btn" id="shareX">Close</button></div><div class="msg" id="shareMsg"></div></div></div>
 <div id="over"><div><h2>Assimilated</h2><p id="overTxt"></p><div class="confirm" style="justify-content:center"><button class="btn primary" id="overBack">Go back to before the war</button><button class="btn" id="overNew">New game</button></div></div></div>
 <script src="data.js"></script>
 <script src="world.js"></script>
@@ -445,6 +468,7 @@ canvas#world{will-change:transform}
 <script src="space.js"></script>
 <script src="api.js"></script>
 <script src="demo.js"></script>
+<script src="share.js"></script>
 <script src="bench-mode.js"></script>
 </body>
 </html>

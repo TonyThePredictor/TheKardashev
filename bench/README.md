@@ -6,8 +6,8 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 - **Fixed world.** A scenario names a seed. The harness also seeds `Math.random`, so the map, rivals and weather rolls match from run to run.
 - **Fair clock.** Game time is frozen while the agent thinks. It moves only while an action plays out (walking, mining) or when the agent calls `kardashev_wait` (1 to 300 game seconds, run as fast as the CPU allows). A slow model is not punished for thinking and a fast one gains nothing.
-- **Budgets.** Each scenario caps actions and game time. Every action counts, read-only ones included, because looking is part of playing well.
-- **Batches.** `kardashev_batch` runs up to 20 actions in one call (walk, mine, place, insert, even `kardashev_wait`), stopping at the first failure. Each step still counts as one action, so a batch saves calls and tokens without buying a bigger budget. Logs and summaries record `calls` beside `actions`.
+- **Budgets.** Each scenario caps actions and game time. Every action counts, read-only ones included, because looking is part of playing well. A `kardashev_wait` never runs past the end of the game-time budget.
+- **Batches.** `kardashev_batch` runs up to 20 tools in one call (walk, mine, place, insert, even `kardashev_wait`), stopping at the first failure. Since rules v3 a whole batch counts as **one action**; game time is still checked before every step. The log keeps one line per step (`step` marks the steps of a batch), so runs still replay exactly. Summaries record `calls` beside `actions`.
 - **Same tools as the page.** The harness runs the real `index.html` in headless Chromium and calls `KARDASHEV.tools`, so an agent in the harness and an agent using WebMCP in Chrome see the same thing. The one addition is `kardashev_wait`.
 - **A run log.** One JSON line per action, then a summary with the score, metrics and a progress curve (milestones and research against actions and game time).
 
@@ -15,10 +15,24 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 
 | id | seed | actions | game time | what it tests |
 |---|---|---|---|---|
-| `steam-sprint` | 20261205 | 400 | 60 min | A fresh start: hand mining, first automation, steam power, research. People play it in the browser with `#bench` in the address (`bench-mode.js`). |
+| `steam-sprint` | 20261205 | 5,000 (400 before v3) | 60 min | A fresh start: hand mining, first automation, steam power, research. People play it in the browser with `#bench` in the address (`bench-mode.js`). |
 | `smoke` | 20261205 | 40 | 10 min | Checks that a harness works. |
 
 Planned: start-from-save scenarios for later ages (an Industrial Age base, a Space Age base with a silo), so a benchmark can test late-game planning without spending thousands of actions on the early game.
+
+## Rules v3 (from round 3)
+
+Round 3 starts a new board: scores are not comparable with rounds 1 and 2.
+
+- `steam-sprint` budget: 5,000 actions (was 400), game time unchanged at 60 minutes.
+- A whole `kardashev_batch` is one action (was one per step).
+- Less hand busywork, so the score measures planning rather than clicking:
+  - `kardashev_insert` follows the same rules as a person's hand in the building panel: an assembler takes any amount of its recipe's ingredients and a lab any amount of packs (inserters still keep a small buffer). Before, an agent's insert stopped at about 4 of each ingredient while a person could drop a whole stack. A refused insert now says why (no recipe yet, not an ingredient, fuel slot full).
+  - `kardashev_feed` puts one item into every machine within reach that takes it, shared out evenly (coal into all furnaces, boilers and burner drills; plates into the assemblers that need them; packs into labs). `kardashev_collect` takes the output of every machine within reach (chests too with `chests: true`).
+  - A failed `place` names what is in the way and where (a tree or boulder, water, a sinkhole, another building and its corner, no ore under a drill, something under a lift or stairs on the layer below) and gives the nearest spot within reach where the building fits.
+  - Mine lifts say which way they carry: `inspect` and `place` report whether a lift end is the top or the bottom, and the "Up the shaft" hint now says that only items carried up count, so they go into the bottom end.
+
+With these rules the 60 game minutes, not the actions, will almost surely end a run. In round 2 each call moved the clock 16 to 22 game seconds (mostly `kardashev_wait`), so an hour is about 165 to 230 calls at that pace; even at round 1's one-step-per-call pace (3.4 to 6.4 game s per action) an hour is 560 to 1,060 actions. Looking costs no game time, so 5,000 actions mainly caps how much an agent may read.
 
 ## Metrics and score
 

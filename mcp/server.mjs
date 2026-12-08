@@ -60,7 +60,7 @@ async function serve() {
     instructions: `You are playing The Kardashev, a factory game: build industry on the planet Ember from the Steam Age to the stars and climb its milestone ladder.
 Call kardashev_guide once for the full rules, then kardashev_state and kardashev_look. Coordinates are tiles; everything you touch must be within 14 tiles of the engineer.
 Fair clock: game time is frozen while you think. It moves only while an action plays out (walking, mining, crafting) or when you call kardashev_wait (1 to 300 game seconds), which is how machines, smelting and research get work done.
-Each scenario has a budget of actions and game time; every game action counts, reads included, and each step of kardashev_batch counts as one. kardashev_run_status, kardashev_screenshot, kardashev_guide, kardashev_finish_run and kardashev_new_run are free. Finish with kardashev_finish_run to get the score and the run log.`,
+Each scenario has a budget of actions and game time; every game action counts, reads included, and a whole kardashev_batch (up to 20 steps) counts as one. kardashev_run_status, kardashev_screenshot, kardashev_guide, kardashev_finish_run and kardashev_new_run are free. Finish with kardashev_finish_run to get the score and the run log.`,
   });
 
   // one game for the life of the server; kardashev_new_run starts it again

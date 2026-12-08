@@ -713,11 +713,8 @@ function entityHTML(e) {
   return h;
 }
 function putInto(e, it) {
-  let n = Math.min(G.inv[it], e.k === 'chest' || e.k === 'hub' ? G.inv[it] : ITEMS[it].stack), moved = 0;
-  if (e.k === 'inserter') { if (!e.fuel || e.fuel.item === it) { const m = Math.min(n, 10); e.fuel ? e.fuel.n += m : e.fuel = { item: it, n: m }; moved = m; } }
-  else if (e.k === 'assembler' || e.k === 'chem' || e.k === 'lab') { for (; moved < n; moved++) invAdd(e.inv, it); }
-  else while (moved < n && insert(e, it)) moved++;
-  if (e.k !== 'inserter') invTake(G.inv, it, moved); else invTake(G.inv, it, moved);
+  const n = Math.min(G.inv[it], e.k === 'chest' || e.k === 'hub' ? G.inv[it] : ITEMS[it].stack), moved = handInsert(e, it, n);
+  invTake(G.inv, it, moved);
   if (moved) sfx('pick'); else sfx('deny');
 }
 function takeOut(e, what) {

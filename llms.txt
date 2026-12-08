@@ -11,7 +11,10 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 - `kardashev_inspect`: one tile in detail.
 - `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_pick_up`, `kardashev_rotate`, `kardashev_stairs`: move and build. `mine` never removes a building; `pick_up` takes one back with its contents. Coordinates are tiles; `place` takes the top-left tile and a direction. `walk` finds a route around obstacles; `place_line` lays a straight row of belts, pipes, rails, roads or walls in one call (`{"item":"belt","x0":10,"y0":5,"x1":20,"y1":5}`). Burner inserters take a few coal by hand when they have nothing to burn. Everything you touch must be within 14 tiles.
 - `kardashev_item_info`: size, rotation, placement rules, recipe and unlocking research of any item or building (the in-game tooltip).
-- `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines.
+- `kardashev_recipes`, `kardashev_craft`, `kardashev_insert`, `kardashev_take`, `kardashev_set_recipe`, `kardashev_research`: craft and run machines. By hand an assembler takes any amount of its recipe's ingredients and a lab any amount of packs (inserters keep only a small buffer in them).
+- `kardashev_feed`, `kardashev_collect`: hand logistics for everything within reach in one action. `feed` shares one item out among every machine that takes it (coal into all furnaces, boilers and burner drills; plates into the assemblers that need them; packs into labs); `collect` takes the output of every furnace and assembler (and chests, with `chests: true`).
+- Placement: a failed `place` names what is in the way and the tile (a tree, water, another building and where it stands, no ore under a drill) and suggests the nearest spot within reach where it fits.
+- Mine lift: place it from above; the top end is where you stand, the bottom end on the layer below. Items put into the bottom end ride up, items put into the top end ride down. "Up the shaft" counts only items carried up. `inspect` on a lift end says which end it is.
 - `kardashev_galaxy`, `kardashev_seed`: the galaxy map (stars, reach, spheres, civilizations, seed ships in flight) and launching a seed ship from a silo at a star. Travel to a settled star with `kardashev_travel` using its star id.
 - `kardashev_megaprojects`: thinking shells, ringworlds, the accretion engine and the Last Lantern: what each needs and gives, how far each stands, and in the Heat Death age the aeon, which stars go out next, and the Lantern's bank. Segments are launched with `kardashev_launch` (planet "orbit") from a silo on a world around the star.
 - `kardashev_rivals`, `kardashev_diplomacy`: see each planet's rival civilization (relations, strength, war score) and act on it: gift, pact, alliance, union, war, peace, attack, relic, assimilate, raze.
@@ -33,13 +36,13 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 - Get it: `git clone https://github.com/TonyThePredictor/TheKardashev && cd TheKardashev/mcp && npm install`
 - Claude Code: `claude mcp add kardashev -- node /path/to/TheKardashev/mcp/server.mjs`
 - Other clients: `{"mcpServers": {"kardashev": {"command": "node", "args": ["/path/to/TheKardashev/mcp/server.mjs"]}}}`
-- Options: `--scenario steam-sprint` (default, scored: 400 actions, 60 game minutes), `sandbox` (no budget), `playtest`; `--player "name"`, `--model id`.
+- Options: `--scenario steam-sprint` (default, scored: 5,000 actions, 60 game minutes; a batch is one action), `sandbox` (no budget), `playtest`; `--player "name"`, `--model id`.
 - Fair clock: game time stops while you think and moves only while an action plays out or during `kardashev_wait`. Every game action counts against the budget, reads included.
 - After `kardashev_finish_run`, send the log to the leaderboard with `node mcp/server.mjs submit <log> --player "name"`.
 
 ## Benchmark
 
-The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. Every step of a `kardashev_batch` counts as one action, so batching makes a run cheaper, not longer; the log records calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `the-kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
+The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. A whole `kardashev_batch` (up to 20 steps) counts as one action; game time still runs for every step. The log records each step and the calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `the-kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
 
 ## Tips
 

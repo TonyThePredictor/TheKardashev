@@ -40,6 +40,9 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.k === 'lift') o.carries = e.down
+    ? 'Top end. Items put in here ride DOWN to the layer below. Items sent up from below wait here under arrived: take them, or let an inserter empty it. The top needs power. "Up the shaft" counts only items carried up, so feed the bottom end.'
+    : 'Bottom end. Items put in here ride UP to the layer above (this is what "Up the shaft" counts), while the top end has power. Items sent down wait here under arrived.';
   if (e.status === 'nopower' && e.net >= 0) { const t = powerTrouble().find(p => p.net === e.net); if (t) o.powerProblem = t.why; }
   if (isHome(e)) { o.people = Math.floor(e.pop || 0); o.room = homeCap(e); o.morale = Math.round(e.mor ?? 50); o.moraleWhy = Object.fromEntries(e.why || []); o.workerBoost = +(homeWork(e) * Math.min(1, (e.pop || 0) / Math.max(1, homeCap(e))) * moraleFactor(e.mor ?? 50)).toFixed(3); o.reach = homeReach(e); if (e.hungry) o.hungry = true; }
   if (e.hp !== undefined) o.health = Math.round(e.hp) + '/' + Math.round(hpMax(e)); if (e.rid) o.rival = e.rid; if (e.k === 'barracks') o.squads = e.garrison || 0;
@@ -52,6 +55,55 @@ function entInfo(e) {
   if (WIREABLE.has(e.k) && G.layers[-e.z]) { const P = G.layers[-e.z], w = wiresOf(e); if (w.length) { o.wires = w.length; o.signals = { ...netSignals(P, e, 0) }; if (e.k === 'combi') o.signalsFront = { ...netSignals(P, e, 1) }; } }
   if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; }
   return o;
+}
+
+// Why a building cannot go at x,y: the first thing in the way, by tile, so an
+// agent need not guess (the same checks as World.canPlace, in the same order).
+function blockedWhy(P, item, x, y, d) {
+  const b = BUILD[item], [w, h] = P.dims(item, d), at = (tx, ty) => `(${tx}, ${ty})`;
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const tx = x + i, ty = y + j;
+    if (!P.inb(tx, ty)) return `${at(tx, ty)} is off the map`;
+    const k = P.idx(tx, ty);
+    if (P.grid[k]) { const e = P.ents.get(P.grid[k] - 1); return `${at(tx, ty)} is taken by ${e ? `a ${e.type} at ${at(e.x, e.y)}${e.w > 1 || e.h > 1 ? ` (${e.w}x${e.h})` : ''}` : 'a building'}`; }
+    if (SOLID[P.tile[k]]) return `${at(tx, ty)} is ${tileName(P.tile[k])}${P.tile[k] === 5 ? ': fill it with landfill' : ''}`;
+    if (P.feat[k]) return `${at(tx, ty)} has a ${P.feat[k] === 2 ? 'boulder' : 'tree'}: clear it with kardashev_mine first`;
+  }
+  if (b.link) {
+    const B = P.below; if (!B) return 'there is no layer below this one';
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = B.idx(x + i, y + j); if (B.grid[k]) { const e = B.ents.get(B.grid[k] - 1); return `the layer below has ${e ? `a ${e.type} at (${e.x}, ${e.y})` : 'a building'} under ${at(x + i, y + j)}`; } }
+  }
+  if (b.kind === 'pump' || b.kind === 'wheel') { const [dx, dy] = DIRS[d]; return `it must face water: the tile in front, (${x + dx}, ${y + dy}), is not water (turn it with dir, or move it to the shore)`; }
+  if (b.surface && P.z !== 0) return 'it needs the surface (sunlight, sky), not a cave layer';
+  if (platPlaceBlock(P, item)) return P.plat ? 'it cannot stand on a platform deck' : 'it stands only on an orbital platform deck';
+  if (!traitCanPlace(P, item, x, y, d)) return 'this world\'s rules forbid it here';
+  if (ruinBlocks(P, x, y, w, h)) return 'a Thren ruin is in the way: dig it with kardashev_mine first';
+  if (b.kind === 'drill') return `no ore under its ${w}x${h} footprint`;
+  if (b.kind === 'well') return `no oil seep under its ${w}x${h} footprint`;
+  return 'something is in the way';
+}
+// stores and carriers that kardashev_feed fills only when named in types
+const FEED_SKIP = new Set(['chest', 'hub', 'wagon', 'lift', 'tradepost', 'pad', 'chute', 'silo', 'barracks', 'turret', 'booster', 'dock', 'compute', 'house', 'market']);
+// why a building refused an item put in by hand
+function whyRefused(e, item) {
+  if (e.k === 'assembler' || e.k === 'chem') return !e.recipe ? 'it has no recipe yet: kardashev_set_recipe first' : `${item} is not an ingredient of ${e.recipe} (it needs ${Object.keys(RECIPE[e.recipe].in).join(', ')})`;
+  if (e.k === 'lab') return 'labs take only science packs';
+  if (e.k === 'inserter') return BUILD[e.type].burner ? (isFuel(item) ? 'its fuel slot is full (10) or holds another fuel' : 'it burns fuel only') : 'electric inserters take no items';
+  if (e.k === 'furnace') return isFuel(item) ? 'its fuel slot is full (50) or holds another fuel' : furnaceRecipeFor(item) ? 'its input is full (50) or holds another ore, or its output must be taken first' : `${item} is not fuel and cannot be smelted`;
+  if (e.k === 'lift') return 'the lift is full (8 stacks): wait for it to carry them';
+  return 'it does not take that item, or it is full';
+}
+// the nearest top-left corner within reach where the building fits as it faces
+function freeSpotNear(P, item, x, y, d) {
+  const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
+  for (let r = 1; r <= 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+    const tx = x + i, ty = y + j;
+    if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > REACH) continue;
+    if (solid && p.x + 0.3 > tx && p.x - 0.3 < tx + w && p.y + 0.3 > ty && p.y - 0.2 < ty + h) continue;
+    if (P.canPlace(item, tx, ty, d)) return [tx, ty];
+  }
+  return null;
 }
 
 const API = {
@@ -157,7 +209,10 @@ const API = {
     if (ITEMS[item].train) return !railAt(P, x, y) ? 'trains go on a rail' : trainOnTile(P, x, y) ? 'a train is already there' : '';
     const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
     if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) return 'the engineer is standing there';
-    return P.canPlace(item, x, y, d) ? '' : 'blocked (occupied, water, rock, trees, needs ore for drills, water for offshore pumps, or a free spot below for stairs/lifts)' + (placeRule(item) ? '. ' + placeRule(item) : '') + (traitOf(P.id) ? ` ${PLANET[P.id].name} is a ${TRAIT[P.id].name.toLowerCase()}: see kardashev_planets.` : '');
+    if (P.canPlace(item, x, y, d)) return '';
+    const why = blockedWhy(P, item, x, y, d), spot = freeSpotNear(P, item, x, y, d);
+    return 'blocked: ' + why + (placeRule(item) ? '. ' + placeRule(item) : '') + (traitOf(P.id) ? ` ${PLANET[P.id].name} is a ${TRAIT[P.id].name.toLowerCase()}: see kardashev_planets.` : '')
+      + (spot ? `. Nearest spot where it fits (${w}x${h}, facing ${['north', 'east', 'south', 'west'][d]}): x ${spot[0]}, y ${spot[1]}` : '');
   },
   // x, y = top-left tile of the building
   place(item, x, y, dir = 'north') {
@@ -209,8 +264,48 @@ const API = {
   insert(x, y, item, count = 1) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
-    let n = 0; while (n < count && G.inv[item] > 0 && insert(e, item)) { invTake(G.inv, item); n++; }
-    return n ? { ok: true, inserted: n, building: entInfo(e) } : fail('it does not take that item, or it is full');
+    if (!ITEMS[item]) return fail('unknown item');
+    if (!(G.inv[item] > 0)) return fail(`you have no ${item}`);
+    const n = handInsert(e, item, Math.min(G.inv[item], Math.max(1, count | 0))); invTake(G.inv, item, n);
+    return n ? { ok: true, inserted: n, building: entInfo(e) } : fail(whyRefused(e, item));
+  },
+  // one item into every building within reach that takes it, shared out evenly
+  feed(item, { count, per, types } = {}) {
+    need(); if (!ITEMS[item]) return fail('unknown item');
+    if (!(G.inv[item] > 0)) return fail(`you have no ${item}`);
+    const want = types && types.length ? new Set(types) : null, seen = new Set(), list = [];
+    for (const e of G.planet.ents.values()) {
+      if (seen.has(e.id) || e.k === 'belt' || e.k === 'splitter' || e.k === 'rival') continue;
+      if (want ? !want.has(e.type) && !want.has(e.k) : FEED_SKIP.has(e.k)) continue;
+      if (reachTo(e) > REACH) continue;
+      if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
+      seen.add(e.id); list.push(e);
+    }
+    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${want ? ' among ' + [...want].join(', ') : ''}`);
+    list.sort((a, b) => a.y - b.y || a.x - b.x);
+    let total = Math.min(G.inv[item], count ? Math.max(1, count | 0) : G.inv[item]);
+    const each = per ? Math.max(1, per | 0) : Math.max(1, Math.floor(total / list.length)), fed = [];
+    for (const e of list) {
+      if (total <= 0) break;
+      const n = handInsert(e, item, Math.min(each, total)); if (!n) continue;
+      invTake(G.inv, item, n); total -= n; fed.push({ type: e.type, x: e.x, y: e.y, inserted: n });
+    }
+    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed } : fail(`every building within reach that takes ${item} is full`);
+  },
+  // take the output of every furnace, assembler and other machine within reach (chests too if asked)
+  collect({ chests = false, types } = {}) {
+    need(); const want = types && types.length ? new Set(types) : null, got = {}, from = [];
+    for (const e of G.planet.ents.values()) {
+      if (want && !want.has(e.type) && !want.has(e.k)) continue;
+      const box = e.k === 'chest' || e.k === 'hub';
+      if (box && !chests && !want) continue;
+      if (!(e.out && e.out.n > 0) && !(box && stacks(e.inv) > 0) && !(e.recv && stacks(e.recv) > 0)) continue;
+      if (reachTo(e) > REACH) continue;
+      const r = API.take(e.x, e.y); if (!r.ok || !Object.keys(r.took).length) continue;
+      for (const k in r.took) got[k] = (got[k] || 0) + r.took[k];
+      from.push({ type: e.type, x: e.x, y: e.y, took: r.took });
+    }
+    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(`nothing within reach (${REACH} tiles) has output to take`);
   },
   take(x, y) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
@@ -367,7 +462,9 @@ const TOOLS = [
   { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
   { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
   { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', enum: RECIPES.filter(r => !r.by).map(r => r.id) }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1 } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
-  { name: 'kardashev_insert', description: 'Put items from the inventory into a building within reach (fuel, ore, ingredients, science packs).', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
+  { name: 'kardashev_insert', description: 'Put items from the inventory into a building within reach (fuel, ore, ingredients, science packs). By hand an assembler takes any amount of its recipe\'s ingredients and a lab any amount of packs; furnaces, boilers and drills hold 50 fuel. To fill many buildings at once use kardashev_feed.', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
+  { name: 'kardashev_feed', description: 'Put one item into every machine within reach that takes it, shared out evenly: coal into all furnaces, boilers and burner drills, ore into furnaces, plates into the assemblers whose recipe needs them, packs into labs. count caps the total (default: all you carry), per sets how many each building gets, types limits it to some building types (e.g. ["stone-furnace"]); chests, lifts, silos, homes and other stores are filled only when named in types.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1 }, per: { type: 'integer', minimum: 1 }, types: { type: 'array', items: { type: 'string' } } }, required: ['item'] }, run: a => API.feed(a.item, a) },
+  { name: 'kardashev_collect', description: 'Take the output of every furnace, assembler and other machine within reach, and what arrived at any lift end, into the inventory. chests: true empties chests too; types limits it to some building types.', inputSchema: { type: 'object', properties: { chests: { type: 'boolean', default: false }, types: { type: 'array', items: { type: 'string' } } } }, run: a => API.collect(a || {}) },
   { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest or lift within reach, into the inventory.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.take(a.x, a.y) },
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
@@ -434,7 +531,7 @@ const runOne = (tool, input, signal) => {
   const t = TOOLS.find(t => t.name === tool);
   return t ? t.run(input, signal) : fail('unknown tool ' + tool);
 };
-TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' actions in order in one call, e.g. walk, mine, place, insert. Each step is {tool, input} with any other tool name and its input. Stops at the first step that fails and returns a short result per step (the last step, or the failed one, in full). Each step counts as one action.',
+TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' actions in order in one call, e.g. walk, mine, place, insert. Each step is {tool, input} with any other tool name and its input. Stops at the first step that fails and returns a short result per step (the last step, or the failed one, in full). In the benchmark a whole batch counts as one action.',
   inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
   run: (a, s) => runBatch(a.steps, s, runOne) });
 K.runBatch = runBatch;

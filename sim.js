@@ -41,7 +41,7 @@ function bump(map, k, n = 1) { map[k] = (map[k] || 0) + n; }
 
 const isFuel = it => !!ITEMS[it].fuel;
 function recipeIcon(r) { return Object.keys(r.out)[0] || 'fl-' + Object.keys(r.fout || r.fin || { water: 1 })[0]; }
-function isPack(item) { return item.endsWith('-science') || item === 'orbit-pack'; }
+function isPack(item) { return item.endsWith('-science') || item === 'orbit-pack' || item === 'thren-relic'; } // relics: ruins.js
 function recipeUnlocked(r) { return !r.tech || G.tech.done[r.tech]; }
 function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' && r.in[item] && recipeUnlocked(r)); }
 
@@ -162,7 +162,7 @@ function tick() {
   for (const w of G.worlds) { if (w.sleep) continue; tickPeople(w); if (w.plat) continue; tickWeather(w); tickTraits(w); }
   tickRivalPeople();
   tickAI();
-  tickRivals(); tickWar(); tickLinks();
+  tickRivals(); tickWar(); tickLinks(); tickRuins();
   G.power.now = total; G.power.cap = cap; G.power.demand = dem;
   G.power.smooth += (total - G.power.smooth) * 0.02;
   if (G.power.smooth > G.power.peak) G.power.peak = G.power.smooth;
@@ -178,11 +178,11 @@ function tickWorld(w) {
   for (const n of NETS.values()) n.demand = 0;
   const sat = e => { if (e.net < 0) return 0; return NETS.get(e.net).sat; };
   const want = (e, w) => { if (e.net >= 0) NETS.get(e.net).demand += w; };
-  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickTraitMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); if (w.plat) tickPlatform(w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
+  for (const P of G.layers) { tickCircuits(P); tickLayer(P, sat, want); tickClimateMachines(P, w, sat, want); tickTraitMachines(P, w, sat, want); tickAIMachines(P, w, sat, want); tickDefences(P, w, sat, want); tickPeopleMachines(P, w, sat, want); tickRuinMachines(P, w, sat, want); if (w.plat) tickPlatform(w, sat, want); tickFluids(P); tickTrains(P); if (P.z < 0) tickCaves(P); }
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) { n.cap = 0; n.dry = null; }
   const sun = w.plat ? platSun(w) : sunlight() * solarFactor(w) * starSun(w.id);
-  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma' || e.k === 'still') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : e.k === 'still' ? stillOut(e) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = e.type === 'hole-tap' ? holeTapW() : beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
@@ -228,7 +228,7 @@ function tickWorld(w) {
     if (use > 0) { burn(bo, use * TICK); const wa = BUILD.boiler.water * (use / BUILD.boiler.out) * TICK; flowUsed('fl-water', wa); if (!bo.pumpTouch) fluidTake(bo, 'water', wa); }
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }
-  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
+  for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma' || e.k === 'still') { const n = e.net >= 0 && NETS.get(e.net); e.load = n ? n.load : 0; }
   for (const r of reactors) reactorBurn(r, r.cap ? NETS.get(r.net).load : 0, w);
   if (shortcutOn('overclocking', w)) climateAdd(w, total * TICK * CLIMATE.heat); // waste heat
   CLIMATE_W = null;
@@ -668,17 +668,23 @@ function updatePlayer() {
     if (ent0 && !ent) { p.mining = null; return; }
     // mining that started on ground (ore, trees, rock) never picks up a building it slides onto
     if (ent && m.noEnt) { p.mining = null; return; }
-    const target = ent ? 'ent' : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
+    const ruin = !ent && ruinAt(P, m.x, m.y); // Thren ruins (ruins.js): dig for relics
+    const target = ent ? 'ent' : ruin ? (ruinDigBlock(ruin) ? null : 'ruin') : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
     if (!target) { p.mining = null; return; }
-    const dur = target === 'ent' ? 0.35 : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
+    const dur = target === 'ent' ? 0.35 : target === 'ruin' ? ruinDigTime() : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
     m.p += TICK / dur; m.kind = target;
     if (m.p >= 1 && target !== 'ent') {
-      const got = target === 'rock' ? (P.ore[k] ? { stone: 2, [ORE[P.ore[k]]]: 3 } : { stone: 2 }) : target === 'feat' ? (P.feat[k] === 2 ? { stone: 20, coal: 4 } : { wood: 4 }) : { [ORE[P.ore[k]]]: 1 };
+      const got = target === 'ruin' ? ruinDigYield(ruin) : target === 'rock' ? (P.ore[k] ? { stone: 2, [ORE[P.ore[k]]]: 3 } : { stone: 2 }) : target === 'feat' ? (P.feat[k] === 2 ? { stone: 20, coal: 4 } : { wood: 4 }) : { [ORE[P.ore[k]]]: 1 };
       if (!roomFor(got)) { m.p = 0; p.mining = null; G.events.push({ type: 'full' }); return; }
     }
     if (m.p >= 1) {
       m.p = 0; p.mined = (p.mined || 0) + 1;
       if (target === 'ent') { pickUp(ent); p.mining = null; }
+      else if (target === 'ruin') {
+        const got = ruinDig(ruin, 'you');
+        for (const it in got) { invAdd(G.inv, it, got[it]); bump(G.stats.hand, it, got[it]); flowMade(it, got[it]); G.events.push({ type: 'gain', item: it, n: got[it], x: m.x, y: m.y }); }
+        G.events.push({ type: 'dig', x: m.x, y: m.y }); if (ruinDigBlock(ruin)) p.mining = null;
+      }
       else if (target === 'rock') {
         const got = { stone: 2 }; if (P.ore[k]) got[ORE[P.ore[k]]] = 3;
         P.dig(m.x, m.y);

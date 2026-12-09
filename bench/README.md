@@ -74,6 +74,15 @@ node bench/submit.mjs bench/runs/<run>.jsonl --player "my-agent"
 
 Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/results/`.
 
+## Watching a run again
+
+Open the game with `#replay` in the address (`index.html#replay`) and drop a run log on the page, or give it a link: `index.html#replay&log=<url>` (add `&at=<call>&speed=10&play=1` to start somewhere). The leaderboard links each run that has a log. The game plays the run again on its seed through the same tools, painted as it goes: play, pause, speed (1x to max), step a call at a time (arrow keys), and a scrubber with a tick per milestone. The panel lists every call, the game's answer to it, and a ring marks the tile it was about. Stepping back replays from the start, which takes up to a minute for a four-hour run.
+
+- **Why it matches the run.** `replay-boot.js` gives the game's own rolls the harness's seeded stream and the painting (particles, shake, sounds) the browser's own, so watching changes nothing. If a call comes out differently from the log (a run on older rules, or a game that changed since), the viewer says where it parted.
+- **Rng 2.** Logs before rng 2 (all of rounds 1 to 3) drew one game roll per sound, and the warnings scan played sounds on the wall clock while the agent thought. Replays play such logs as they went by running that scan once after each call with the old sound (`replay-check.mjs` and the viewer both do). Since rng 2 sounds never draw game rolls, so new runs need no help. `replay-check.mjs` now also says whether the replay matches the logged run itself, not only a second replay.
+- **Reasons.** `play.mjs <tool> '<json>' --why "short reason"` logs the reason with the call, and `agent-claude.mjs` logs the model's text and thinking as notes; the viewer shows both beside the calls.
+- **People.** A `#bench` run in the browser records itself (`replay-snap.js`): a snapshot of the game every minute of game time (only what changed after the first), the engineer's path, and milestones and research as they happen. At the end the player can watch it, save it, and it goes to the leaderboard with the run (gzipped, `gz64:`). A person's clicks cannot be played again like an agent's calls, so their replay loads each snapshot and lets the factory run on between them.
+
 ## Results so far
 
 | date | player | scenario | score | milestones | research | actions | failed | game min |

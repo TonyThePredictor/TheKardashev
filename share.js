@@ -66,7 +66,9 @@ function tick() {
   for (const a of list) if (!said[a.key] && a.key.startsWith('fuel:')) { said[a.key] = G.time; K.toast(`${a.text}, ${where(a.x, a.y, a.z)}. Click the warning at the top left to find it.`, 5000); K.sfx('deny'); }
   for (const k of Object.keys(said)) if (!list.some(a => a.key === k) && G.time - said[k] > 60) delete said[k];
 }
-setInterval(tick, 1000);
+// a replay runs the scan itself, once after each call, as the benchmark harness's clock did (replay.js)
+setInterval(() => { if (!K.replay) tick(); }, 1000);
+K.warnTick = tick;
 $('alerts').addEventListener('click', ev => {
   const b = ev.target.closest('[data-al]'); if (!b) return; ev.stopPropagation();
   const a = list[+b.dataset.al]; if (!a || a.x === undefined || a.x === null) return;

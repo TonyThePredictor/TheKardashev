@@ -9,7 +9,8 @@ const K = window.KARDASHEV, { G, ui } = K;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // let the game run for ms: on real frames in the page, or as exact game ticks when a
 // benchmark harness holds the clock (K.manualClock), so a run replays tick for tick
-const advance = ms => K.manualClock ? (K.manualClock(ms), Promise.resolve()) : sleep(ms);
+// (a replay's clock may hand back a promise, to play the step out on screen at its own pace)
+const advance = ms => K.manualClock ? Promise.resolve(K.manualClock(ms)) : sleep(ms);
 // distance from the engineer to the nearest tile of a building
 const reachTo = e => { const p = G.player, dx = Math.max(e.x - p.x, 0, p.x - (e.x + e.w)), dy = Math.max(e.y - p.y, 0, p.y - (e.y + e.h)); return Math.hypot(dx, dy); };
 // a walking route around trees, rock, water and buildings: tile centres from here to x,y

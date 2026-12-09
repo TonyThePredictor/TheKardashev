@@ -13,7 +13,7 @@ const SAVE = 'kardashev-save', BENCH_SAVE = 'kardashev-save-bench';
 const API_URL = '/api/kardashev/runs';
 const score = m => Math.round(m.milestones * 1000 + m.research * 100 + Math.max(0, (m.kardashev ?? -1) + 1) * 1000 + Math.log10(1 + m.launches) * 500);
 
-if (/bench/.test(location.hash)) {
+if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   // keep the player's normal save untouched while the bench run plays
   const set = Storage.prototype.setItem, get = Storage.prototype.getItem, del = Storage.prototype.removeItem;
   Storage.prototype.setItem = function (k, v) { return set.call(this, k === SAVE ? BENCH_SAVE : k, v); };
@@ -34,6 +34,34 @@ if (/bench/.test(location.hash)) {
   document.body.appendChild(box);
   const curve = []; let ended = false, lastGoal = 0;
 
+  // ---------- the replay recording (replay-snap.js, watched with #replay in replay.js) ----------
+  // a snapshot of the game every minute of game time (only what changed after the first), the
+  // engineer's path, and milestones and research as they happen. About 1.5 MB for four hours.
+  const rec = { lines: [], bytes: 0, prev: null, next: 0, every: 60, path: [], last: null, goal: 0, tech: 0 };
+  const put = o => { const l = JSON.stringify(o); rec.lines.push(l); rec.bytes += l.length + 1; };
+  const runId = new Date().toISOString().replace(/[:.]/g, '-') + '_' + SCENARIO.id + '_human';
+  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 3, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
+  function snapNow() {
+    if (!window.KSNAP) return;
+    try {
+      const s = KSNAP.take();
+      if (rec.path.length) { put({ type: 'path', p: rec.path }); rec.path = []; }
+      put(rec.prev ? { type: 'snap', t: +G.time.toFixed(2), d: KSNAP.diff(rec.prev, s) } : { type: 'snap', t: +G.time.toFixed(2), full: s });
+      rec.prev = s;
+      // keep a long run under the leaderboard's log limit: fewer snapshots once it grows
+      if (rec.bytes > 1.1e6) rec.every = 180; else if (rec.bytes > 0.6e6) rec.every = 120;
+      rec.next = G.time + rec.every;
+    } catch (e) { /* a recording problem never stops the run */ }
+  }
+  function record() {
+    const p = G.player, at = [+G.time.toFixed(1), Math.round(p.x * 10), Math.round(p.y * 10), p.z || 0, p.w || 'home'];
+    const l = rec.last; if (!l || Math.abs(l[1] - at[1]) + Math.abs(l[2] - at[2]) > 2 || l[3] !== at[3] || l[4] !== at[4]) { rec.path.push(at); rec.last = at; }
+    if (G.goal > rec.goal) { for (let k = rec.goal; k < G.goal; k++) if (GOALS[k]) put({ type: 'event', t: +G.time.toFixed(1), kind: 'milestone', text: GOALS[k].name }); rec.goal = G.goal; }
+    const done = Object.keys(G.tech.done); if (done.length > rec.tech) { for (const id of done.slice(rec.tech)) put({ type: 'event', t: +G.time.toFixed(1), kind: 'research', text: (TECHS.find(t => t.id === id) || { name: id }).name }); rec.tech = done.length; }
+    if (G.time >= rec.next) snapNow();
+  }
+  K.benchRecording = () => rec.lines.join('\n') + '\n';
+
   const metrics = () => {
     const kIndex = w => w > 0 ? (Math.log10(w) - 6) / 10 : null;
     return { milestones: G.goal, research: Object.keys(G.tech.done).length, launches: launches(), kardashev: kIndex(Math.max(G.power.peak, G.power.smooth + sphereWatts())), gameSeconds: +Math.min(G.time, SCENARIO.maxGameSeconds).toFixed(1), age: AGES[G.age].name };
@@ -42,6 +70,7 @@ if (/bench/.test(location.hash)) {
   setInterval(() => {
     if (ended) return;
     const m = metrics();
+    record();
     if (G.goal !== lastGoal) { lastGoal = G.goal; curve.push({ t: m.gameSeconds, milestones: m.milestones, research: m.research }); }
     document.getElementById('bmTime').textContent = `${fmt(Math.max(0, SCENARIO.maxGameSeconds - G.time))} left`;
     document.getElementById('bmScore').textContent = `${m.milestones} of ${GOALS.length} milestones · score ${score(m).toLocaleString('en-US')}`;
@@ -49,10 +78,21 @@ if (/bench/.test(location.hash)) {
   }, 250);
   document.getElementById('bmEnd').onclick = () => finish();
 
+  // the replay, gzipped for the leaderboard (replay.js unpacks "gz64:" logs); left out if the browser cannot pack it
+  async function packedLog(text) {
+    try {
+      if (typeof CompressionStream !== 'function') return {};
+      const buf = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      const log = 'gz64:' + btoa(bin);
+      return log.length < 400 * 1024 ? { log } : {};
+    } catch (e) { return {}; }
+  }
   function finish() {
     if (ended) return; ended = true;
     K.ui.started = false; // stop the clock
     const m = metrics(), sc = score(m);
+    record(); snapNow(); put({ type: 'summary', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', score: sc, metrics: m, curve });
     const dlg = document.createElement('div');
     dlg.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:15px Barlow,system-ui,sans-serif;color:#f1e6cf';
     dlg.innerHTML = `<div style="background:#1d1810;border:1px solid #c9973f;border-radius:10px;padding:20px;max-width:420px;width:calc(100% - 32px)">
@@ -63,11 +103,17 @@ if (/bench/.test(location.hash)) {
       <input id="bmName" maxlength="32" placeholder="Display name" style="font:inherit;width:100%;box-sizing:border-box;padding:6px 8px;margin:4px 0 10px;border-radius:6px;border:1px solid #6b5a3a;background:#120f0a;color:inherit">
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button id="bmSend" style="font:inherit;background:#c9973f;color:#211b0e;border:0;border-radius:6px;padding:6px 14px;cursor:pointer">Submit</button>
       <button id="bmShare" style="font:inherit;background:transparent;color:inherit;border:1px solid #c9973f;border-radius:6px;padding:6px 14px;cursor:pointer">Share</button>
+      <button id="bmWatch" style="font:inherit;background:transparent;color:inherit;border:1px solid #c9973f;border-radius:6px;padding:6px 14px;cursor:pointer" title="Watch this run again, a minute at a time">Watch replay</button>
+      <button id="bmSave" style="font:inherit;background:transparent;color:inherit;border:1px solid #6b5a3a;border-radius:6px;padding:6px 14px;cursor:pointer" title="Save the replay as a file">Save replay</button>
       <button id="bmSkip" style="font:inherit;background:transparent;color:inherit;border:1px solid #6b5a3a;border-radius:6px;padding:6px 14px;cursor:pointer">Don't submit</button></div>
       <p id="bmMsg" style="margin:10px 0 0;font-size:13px;color:#d4c6aa"></p></div>`;
     document.body.appendChild(dlg);
     const msg = t => { document.getElementById('bmMsg').innerHTML = t; };
     document.getElementById('bmSkip').onclick = () => { dlg.remove(); };
+    const replayText = K.benchRecording();
+    document.getElementById('bmSave').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([replayText], { type: 'application/x-ndjson' })); a.download = runId + '.jsonl'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    // a new tab gets a copy of this tab's session storage, so the replay opens there with the log
+    document.getElementById('bmWatch').onclick = () => { try { sessionStorage.setItem('kardashev-replay-log', replayText); } catch (e) { return msg('The replay is too big to open here: save it as a file and drop it on the replay page.'); } window.open(location.pathname + '#replay&src=file', '_blank'); };
     // you against the bots: the best AI run of the current round on the leaderboard
     let best = null;
     const shareIt = () => K.share && K.share({ url: location.origin + location.pathname + '#bench',
@@ -84,7 +130,7 @@ if (/bench/.test(location.hash)) {
       if (!player) return msg('Type a display name first.');
       msg('Sending…');
       try {
-        const res = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: SCENARIO.id, player, kind: 'human', metrics: m, curve }) });
+        const res = await fetch(API_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ scenario: SCENARIO.id, player, kind: 'human', metrics: m, curve, ...(await packedLog(replayText)) }) });
         const out = await res.json();
         if (!res.ok) throw new Error(out.error || res.status);
         msg(`Submitted. <a style="color:#e8b765" href="/kardashev-leaderboard.html">See the leaderboard</a>.<br>Delete code (keep it if you may want the run removed): <code style="user-select:all">${out.id}:${out.deleteToken}</code>`);

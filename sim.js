@@ -903,8 +903,9 @@ function applyDiffs(layersOut, diffs) {
 function applyWater(layersOut, diffs) {
   diffs.forEach((L, i) => { const P = layersOut[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
 }
-function saveGame() {
-  try {
+// the whole game as plain data: saveGame stores it, a #bench run's replay snapshots it (replay-snap.js)
+function saveData() {
+  {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
@@ -919,12 +920,15 @@ function saveGame() {
     const data = { v: 3, seed: G.seed, player: { ...G.player, mining: null }, inv: G.inv, queue: G.queue, tech: G.tech, stats: G.stats, peak: G.power.peak, goalId, time: G.time, age: G.age,
       worlds, ents, flight };
     for (const k in EXT) data[k] = G[k];
-    localStorage.setItem('kardashev-save', JSON.stringify(data));
-    return true;
-  } catch (err) { return false; }
+    return data;
+  }
 }
-function loadGame() {
-  let d; try { d = JSON.parse(localStorage.getItem('kardashev-save')); } catch (e) { return false; }
+function saveGame() {
+  try { localStorage.setItem('kardashev-save', JSON.stringify(saveData())); return true; } catch (err) { return false; }
+}
+// data: a saveData() object to load instead of the stored save (a replay snapshot)
+function loadGame(data) {
+  let d = data; if (!d) try { d = JSON.parse(localStorage.getItem('kardashev-save')); } catch (e) { return false; }
   if (!d || ![1, 2, 3].includes(d.v)) return false;
   newGame(d.seed);
   Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0; G.player.w = G.player.w || 'home';

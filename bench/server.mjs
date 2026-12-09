@@ -25,7 +25,7 @@ async function handle(body) {
   if (body.op === 'finish' || done) { if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) }); return done; }
   const m0 = await game.metrics(), left = log.budgetLeft(m0);
   if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20) }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
-  const out = await act(game, log, body.tool, body.input || {}), m = out.metrics;
+  const out = await act(game, log, body.tool, body.input || {}, body.why), m = out.metrics;
   // a failed call shows the tool's arguments, so an agent need not guess them
   if (out.result && out.result.ok === false && body.tool !== 'kardashev_batch') {
     const t = (await tools()).find(t => t.name === body.tool);

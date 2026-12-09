@@ -51,7 +51,11 @@ loop: while (true) {
     throw e;
   }
   usage.input += r.usage.input_tokens; usage.output += r.usage.output_tokens; usage.cacheRead += r.usage.cache_read_input_tokens || 0;
-  for (const b of r.content) if (b.type === 'text' && b.text.trim()) log.note(b.text.trim().slice(0, 2000));
+  // the model's words and its (summarized) thinking go in the log, so a replay can show why it acted
+  for (const b of r.content) {
+    if (b.type === 'text' && b.text.trim()) log.note(b.text.trim().slice(0, 2000));
+    else if (b.type === 'thinking' && b.thinking && b.thinking.trim()) log.note('(thinking) ' + b.thinking.trim().slice(0, 2000));
+  }
   messages.push({ role: 'assistant', content: r.content });
   // no model fallback: a refusal ends the run, so a score always belongs to one model
   if (r.stop_reason === 'refusal') { end = 'refusal'; break; }

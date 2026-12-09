@@ -16,7 +16,11 @@ let AC = null;
 function sfx(kind) {
   try {
     if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
-    const t = AC.currentTime, notes = { place: [[180, .06, 'square', .05]], pick: [[420, .05, 'triangle', .06]], mine: [[300 + Math.random() * 80, .03, 'triangle', .035]], craft: [[660, .05, 'sine', .05]],
+    // the mining click's pitch wobble must not draw from the game's dice: a benchmark run would then depend
+    // on when sounds play (the warnings scan runs on the wall clock). Runs logged before this fix drew one
+    // roll per sound; replays of them set window.__sfxLegacy to draw it again (bench/replay-check.mjs, replay.js).
+    const wob = window.__sfxLegacy ? Math.random() : (AC.currentTime * 7.31) % 1;
+    const t = AC.currentTime, notes = { place: [[180, .06, 'square', .05]], pick: [[420, .05, 'triangle', .06]], mine: [[300 + wob * 80, .03, 'triangle', .035]], craft: [[660, .05, 'sine', .05]],
       creak: [[70, .5, 'sawtooth', .03], [55, .7, 'sawtooth', .025, .3]], cavein: [[45, 1.2, 'sawtooth', .09], [38, 1.4, 'square', .05, .1], [90, .3, 'triangle', .06, .05]],
       launch: [[48, 2.6, 'sawtooth', .07], [72, 2.2, 'square', .03, .2], [110, 1.6, 'triangle', .05, .5]], goal: [[523, .12, 'triangle', .07], [659, .12, 'triangle', .07, .1], [784, .25, 'triangle', .07, .2]], research: [[392, .1, 'sine', .07], [523, .1, 'sine', .07, .09], [659, .1, 'sine', .07, .18], [1046, .35, 'sine', .06, .27]], deny: [[110, .08, 'sawtooth', .04]] }[kind] || [];
     for (const [f, d, type, v, delay = 0] of notes) {

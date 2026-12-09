@@ -30,17 +30,18 @@ export class RunLog {
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${scenario}_${String(player).replace(/[^\w.-]+/g, '-')}`;
     fs.mkdirSync(dir, { recursive: true });
     Object.assign(this, { id, scenario, player, kind, model, effort, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, curve: [], started: Date.now() });
-    this.write({ type: 'start', id, scenario, player, kind, model, effort, gameVersion, config: SCENARIOS[scenario], at: new Date().toISOString() });
+    // rng 2: the game's dice no longer move with sounds (ui.js sfx), so a replay needs no help to match (replay.js)
+    this.write({ type: 'start', id, scenario, player, kind, model, effort, gameVersion, rng: 2, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
   write(o) { fs.appendFileSync(this.file, JSON.stringify(o) + '\n'); }
   // count: false for the second and later steps of a batch, which rides on the batch's one action
-  action(tool, input, out, metrics, { count = true, step } = {}) {
+  action(tool, input, out, metrics, { count = true, step, why } = {}) {
     const call = this.calls;
     if (count) this.actions++; if (out.result && out.result.ok === false) this.errors++;
     const last = this.curve[this.curve.length - 1];
     if (!last || last.milestones !== metrics.milestones || last.research !== metrics.research || this.actions % 10 === 0)
       this.curve.push({ action: this.actions, t: metrics.gameSeconds, milestones: metrics.milestones, research: metrics.research, k: metrics.kardashev });
-    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones });
+    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ...(why ? { why: String(why).slice(0, 2000) } : {}) });
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {
@@ -68,7 +69,8 @@ const compact = (r, full) => {
   return j.length <= 400 ? r : { ok: r.ok, ...(r.error ? { error: r.error } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
-export async function act(game, log, tool, input = {}) {
+// why: the player's own words on what this call is for, kept in the log for replays (optional)
+export async function act(game, log, tool, input = {}, why) {
   log.calls++;
   // needAction: this step takes an action from the budget (false for later steps of a batch)
   const one = async (name, inp, needAction, step) => {
@@ -77,7 +79,7 @@ export async function act(game, log, tool, input = {}) {
     // a wait never runs past the end of the game-time budget
     if (name === 'kardashev_wait' && inp && inp.seconds > left.gameSeconds) inp = { ...inp, seconds: Math.max(1, left.gameSeconds) };
     const out = await game.call(name, inp);
-    const m = await game.metrics(); log.action(name, inp, out, m, { count: needAction, step });
+    const m = await game.metrics(); log.action(name, inp, out, m, { count: needAction, step, why: needAction ? why : null });
     return { ...out, m };
   };
   if (tool !== 'kardashev_batch') {

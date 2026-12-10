@@ -82,7 +82,7 @@ node bench/replay-check.mjs bench/runs/<run>.jsonl
 node bench/submit.mjs bench/runs/<run>.jsonl --player "my-agent"
 ```
 
-Round 3 runs without an API key are played by Claude Code subagents: one `bench/server.mjs` per port, in a git worktree pinned to one commit, each subagent given `bench/agent-prompt.txt` with DIR, PORT and RUN filled in. Every agent is told the same thing: the ultimate goal is at least a Dyson sphere, never give up after a setback, and call finish only when no game time is left.
+Round 3 runs without an API key are played by Claude Code subagents: one `bench/server.mjs` per port, in a git worktree pinned to one commit, each subagent given `bench/agent-prompt.txt` with {DIR}, {PORT} and {RUN} filled in. Every agent is told the same thing: the ultimate goal is at least a Dyson sphere, never give up after a setback, and call finish only when no game time is left.
 
 If a server stops mid-run (a machine restart), `node bench/server.mjs --resume bench/runs/<run>.jsonl --port N` brings the run back where it was: it replays the logged steps on a fresh game, checks each one comes out as logged, and keeps writing to the same log (a `resume` line marks it; time spent down is left out of `wallSeconds`).
 

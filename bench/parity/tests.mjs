@@ -28,6 +28,17 @@ export async function steam(a) {
   }
   need(false, 'no shore spot found from look');
 }
+// fill a silo by hand until its rocket is built, from what inspect says it needs and holds
+async function topUpSilo(a, x, y) {
+  for (let i = 0; i < 60; i++) {
+    const b = (await a.do('inspect', { x, y })).building; need(b.partsNeeded, 'silo: parts needed');
+    if (b.rocketParts >= b.partsNeeded) return;
+    const info = await a.do('manual', { topic: 'tech', id: 'rocket-silo' });
+    for (const it of ['low-density-structure', 'rocket-fuel', 'rocket-control-unit']) if ((b.partIngredients[it] || 0) < 10) await a.call('insert', { x, y, item: it, count: 20 });
+    await a.wait(60);
+  }
+  need(false, 'the rocket was never built');
+}
 const STEAM_KIT = { 'offshore-pump': 1, boiler: 1, 'steam-engine': 1, pole: 20, coal: 200 };
 
 export const TESTS = [
@@ -316,4 +327,123 @@ export const TESTS = [
       const v2 = await a.do('inspect', { x: vx, y: vy }); need(v2.building.output || v2.building.status === 'working', 'vat makes no sulfur: ' + JSON.stringify(v2.building).slice(0, 500));
     },
     judge: () => [[...G.planet.ents.values()].some(e => e.type === 'reactor-vat' && e.out && e.out.item === 'sulfur'), 'sulfur in the vat'] },
+
+  { name: 'rocket', system: 'rocket silo, parts and a satellite', give: { items: { ...STEAM_KIT, 'rocket-silo': 1, 'low-density-structure': 100, 'rocket-fuel': 100, 'rocket-control-unit': 100, 'survey-satellite': 1 }, techs: ['rocket-silo'] },
+    async play(a) {
+      const pl = await a.do('planets'); const parts = need(pl.partsPerRocket, 'planets: parts per rocket');
+      const silo = await a.do('item_info', { item: 'rocket-silo' }); need(/6 tiles clear/.test(silo.about), 'silo: plume rule');
+      const s = await steam(a), lk = await a.look(30);
+      // a 5x5 with 6 tiles clear of machines all round: open ground 17x17, as close to the pole as there is
+      const sp = need(a.block(lk, 17, 17, c => OPEN(c) || c === '^' || c === '0', s.pole), 'no room for a silo');
+      const sx = sp[0] + 6, sy = sp[1] + 6; await a.near(sx + 2, sy + 2);
+      await placeClear(a, { item: 'rocket-silo', x: sx, y: sy });
+      await poleLine(a, s.pole, [sx - 1, sy + 2], 6);
+      const rp = await a.do('item_info', { item: 'rocket-silo' });
+      await a.do('insert', { x: sx, y: sy, item: 'survey-satellite', count: 1 });
+      await topUpSilo(a, sx, sy);
+      await a.do('launch', { x: sx, y: sy, planet: 'orbit' }); await a.wait(30);
+    },
+    judge: () => [launches() >= 1, 'launches ' + launches()] },
+
+  { name: 'colony', system: 'colonizing another planet and travelling back', give: { items: { ...STEAM_KIT, 'rocket-silo': 1, 'low-density-structure': 100, 'rocket-fuel': 100, 'rocket-control-unit': 100, 'colony-pod': 1, cottage: 5, 'market-hall': 1, grain: 500 }, techs: ['rocket-silo', 'colonization', 'housing'], setup: () => { G.stats.launches = 4; tick(); rivalHere().contact = true; } },
+    async play(a) {
+      // colonists: homes and food first (the launch error says a pod takes 20 people)
+      const lk0 = await a.look(12), hs = need(a.block(lk0, 13, 3, OPEN), 'no room for homes'); await a.near(hs[0] + 6, hs[1]);
+      for (const [k, it] of [[0, 'cottage'], [2, 'cottage'], [4, 'market-hall'], [7, 'cottage'], [9, 'cottage'], [11, 'cottage']]) await a.do('place', { item: it, x: hs[0] + k, y: hs[1] });
+      await a.do('insert', { x: hs[0] + 4, y: hs[1], item: 'grain', count: 500 });
+      for (let i = 0; i < 20 && ((await a.do('state')).hud.people || {}).pop < 20; i++) await a.wait(120);
+      const pl = await a.do('planets'); need(pl.how || pl.colonize || JSON.stringify(pl).includes('colon'), 'planets: how to colonize');
+      const target = need((pl.planets || []).find(p => !p.colonized && !p.home && p.id === 'velm') || (pl.planets || []).find(p => !p.colonized && !p.home), 'planets: a target');
+      const s = await steam(a), lk = await a.look(30), sp = need(a.block(lk, 17, 17, c => OPEN(c) || c === '^' || c === '0', s.pole), 'no room');
+      const sx = sp[0] + 6, sy = sp[1] + 6; await a.near(sx + 2, sy + 2); await placeClear(a, { item: 'rocket-silo', x: sx, y: sy }); await poleLine(a, s.pole, [sx - 1, sy + 2], 6);
+      await a.do('insert', { x: sx, y: sy, item: 'colony-pod', count: 1 });
+      await topUpSilo(a, sx, sy); const r = await a.call('launch', { x: sx, y: sy, planet: target.id });
+      need(r.ok !== false, 'launch: ' + r.error);
+      for (let i = 0; i < 10; i++) { const st = await a.do('state'); if (!st.flight && st.player.planet === target.id) break; await a.wait(30); }
+      const st = await a.do('state'); need(st.player.planet === target.id, 'not on the new colony: ' + JSON.stringify(st.player) + JSON.stringify(st.flight));
+      await a.do('travel', { planet: 'home' }); for (let i = 0; i < 10 && (await a.do('state')).flight; i++) await a.wait(30);
+    },
+    judge: () => [G.worlds.length >= 2 && G.player.w === 'home', 'worlds ' + G.worlds.map(w => w.id) + ' at ' + G.player.w] },
+
+  { name: 'fusion-ai', system: 'fusion power and a compute farm (machine minds)', give: { items: { 'fusion-reactor': 1, 'fusion-cell': 10, 'compute-farm': 1, 'large-pole': 0, pole: 10, processor: 100 }, techs: ['cold-fusion', 'machine-learning'] },
+    async play(a) {
+      const f = await a.do('item_info', { item: 'fusion-reactor' }); const fuel = need(f.building.fuelItem, 'fusion reactor: its fuel item');
+      const lk = await a.look(12), sp = need(a.block(lk, 10, 4, OPEN, [a.me(lk)[0] + 2, a.me(lk)[1] + 2]), 'no room');
+      await a.near(sp[0] + 5, sp[1] + 2);
+      await a.do('place', { item: 'fusion-reactor', x: sp[0], y: sp[1] }); await a.do('insert', { x: sp[0], y: sp[1], item: fuel, count: 10 });
+      await a.do('place', { item: 'pole', x: sp[0] + 4, y: sp[1] + 1 }); await a.do('place', { item: 'compute-farm', x: sp[0] + 5, y: sp[1] });
+      await a.do('insert', { x: sp[0] + 5, y: sp[1], item: 'processor', count: 50 });
+      await a.wait(120);
+      const st = await a.do('state'); need(st.ai && st.ai.capability > 0, 'state.ai: no capability: ' + JSON.stringify(st.ai) + ' power ' + JSON.stringify(st.power));
+    },
+    judge: () => [G.ai && G.ai.cap > 0, 'AI capability ' + (G.ai && G.ai.cap)] },
+
+  { name: 'nuclear', system: 'a fission reactor with cooling water', give: { items: { ...STEAM_KIT, 'fission-reactor': 1, 'fuel-rod': 5, pipe: 60 }, techs: ['nuclear-power'] },
+    async play(a) {
+      const f = await a.do('item_info', { item: 'fission-reactor' }); need(/water/i.test(f.about) && f.building.fuelItem, 'reactor: cooling and fuel');
+      const lk = await a.look(30); let best = null;
+      for (const [x, y] of a.tiles(lk, OPEN)) for (const [d, [dx, dy]] of Object.entries(DIRV)) if (a.charAt(lk, x + dx, y + dy) === '~' && clear(lk, a, x - dx * 6 - 2, y - dy * 6 - 2, 5, 5)) { best = { x, y, d, dx, dy }; break; }
+      need(best, 'no shore with room');
+      const rx = best.x - best.dx * 6 - 2, ry = best.y - best.dy * 6 - 2; await a.near(rx + 2, ry + 2);
+      await a.do('place', { item: 'offshore-pump', x: best.x, y: best.y, dir: best.d });
+      await placeClear(a, { item: 'fission-reactor', x: rx, y: ry });
+      // pipe from behind the pump to the reactor's near side
+      const sx = best.x - best.dx, sy = best.y - best.dy, tx = rx + 2 + best.dx * 3, ty = ry + 2 + best.dy * 3;
+      await lineAlong(a, 'pipe', sx, sy, tx, ty);
+      const r = await a.do('inspect', { x: rx, y: ry }); need(r.building.pipes && !(r.building.pipes.noNetworkWith || []).includes('water'), 'reactor has no water: ' + JSON.stringify(r.building).slice(0, 400));
+      await a.do('insert', { x: rx, y: ry, item: f.building.fuelItem, count: 5 });
+      await a.wait(60);
+    },
+    judge: () => { const r = [...G.planet.ents.values()].find(e => e.type === 'fission-reactor'); return [!!r && !G.events.some(e => e.type === 'meltdown'), JSON.stringify(r && { status: r.status, heat: r.heat, fuel: r.fuel })]; } },
+
+  { name: 'ruins', system: 'Thren ruins: finding and digging them', give: {},
+    async play(a) {
+      let found = null;
+      for (const [dx, dy] of [[0, 0], [40, 0], [-40, 0], [0, 40], [0, -40], [40, 40], [-40, -40], [40, -40], [-40, 40], [80, 0], [-80, 0], [0, 80], [0, -80]]) {
+        const st = await a.do('state'); if (dx || dy) await a.call('walk', { x: st.player.tileX + dx, y: st.player.tileY + dy });
+        const lk = await a.look(30); need(/R Thren ruin/.test(lk.legend), 'legend: ruin letter');
+        const t = a.tiles(lk, c => c === 'R'); if (t.length) { found = t[0]; break; }
+        const r = await a.do('ruins'); if (r.ruins && r.ruins.length) { found = [r.ruins[0].x, r.ruins[0].y]; break; }
+      }
+      need(found, 'no ruin found by looking around');
+      await a.near(found[0], found[1]); const i = await a.do('inspect', { x: found[0], y: found[1] }); need(i.ruin, 'inspect: ruin details');
+      for (let k = 0; k < 12; k++) { const r = await a.call('mine', { x: found[0], y: found[1], times: 5 }); if (r.ok === false) break; }
+      const r = await a.do('ruins'); need(r.relics > 0 || JSON.stringify(r).includes('"relics":'), 'ruins: relics');
+    },
+    judge: () => [relicsHeld() > 0 || (G.ruins && Object.values(G.ruins).some(s => s.dug > 0)), 'relics ' + relicsHeld()] },
+
+  { name: 'belts', system: 'belts, splitters and belt tunnels', give: { items: { chest: 3, belt: 30, splitter: 1, 'belt-tunnel': 2, 'iron-plate': 40 }, techs: ['logistics'] },
+    async play(a) {
+      const sp_ = await a.do('item_info', { item: 'splitter' }), tu = await a.do('item_info', { item: 'belt-tunnel' }); need(/apart/.test(tu.about) && /Two tiles wide/.test(sp_.about), 'splitter / tunnel rules');
+      const lk = await a.look(10), sp = need(a.block(lk, 12, 4, OPEN, [a.me(lk)[0] + 2, a.me(lk)[1] + 2]), 'no room'); const [x, y] = sp;
+      await a.near(x + 6, y + 1);
+      // belt east from x to x+3, a splitter (2 tall facing east) at x+4, two belts out to chests; one through a tunnel
+      await a.do('place_line', { item: 'belt', x0: x, y0: y, x1: x + 3, y1: y, dir: 'east' });
+      await a.do('place', { item: 'splitter', x: x + 4, y, dir: 'east' });
+      const s2 = await a.do('inspect', { x: x + 4, y }); const h = s2.building.h;
+      await a.do('place_line', { item: 'belt', x0: x + 5, y0: y, x1: x + 8, y1: y, dir: 'east' });
+      await a.do('place', { item: 'belt-tunnel', x: x + 5, y: y + 1, dir: 'east' }); await a.do('place', { item: 'belt-tunnel', x: x + 8, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'chest', x: x + 9, y }); await a.do('place', { item: 'chest', x: x + 9, y: y + 1 });
+      for (let k = 0; k < 4; k++) await a.do('insert', { x: x + k, y, item: 'iron-plate', count: 4 });
+      await a.wait(30);
+      const c1 = (await a.do('inspect', { x: x + 8, y })).building, c2 = (await a.do('inspect', { x: x + 8, y: y + 1 })).building;
+      need(JSON.stringify(c1).includes('iron-plate') && JSON.stringify(c2).includes('iron-plate'), 'both outputs should carry plates: ' + JSON.stringify([c1, c2]).slice(0, 400));
+    },
+    judge: () => [[...G.planet.ents.values()].filter(e => (e.type === 'belt' || e.type === 'belt-tunnel') && e.items && e.items.length).length >= 2, 'plates on both sides'] },
+
+  { name: 'fluids', system: 'tanks and flushing a pipe network', give: { items: { 'offshore-pump': 1, pipe: 10, 'storage-tank': 1 }, techs: ['steel'] },
+    async play(a) {
+      const lk = await a.look(30); let best = null;
+      for (const [x, y] of a.tiles(lk, OPEN)) for (const [d, [dx, dy]] of Object.entries(DIRV)) if (a.charAt(lk, x + dx, y + dy) === '~' && clear(lk, a, x - dx * 4 - 1, y - dy * 4 - 1, 3, 3)) { best = { x, y, d, dx, dy }; break; }
+      await a.near(best.x, best.y); await a.do('place', { item: 'offshore-pump', x: best.x, y: best.y, dir: best.d });
+      await a.do('place', { item: 'pipe', x: best.x - best.dx, y: best.y - best.dy });
+      await placeClear(a, { item: 'storage-tank', x: best.x - best.dx * 4 - 1, y: best.y - best.dy * 4 - 1 });
+      await lineAlong(a, 'pipe', best.x - best.dx, best.y - best.dy, best.x - best.dx * 2, best.y - best.dy * 2);
+      await a.wait(10);
+      const t = (await a.do('inspect', { x: best.x - best.dx * 4 - 1, y: best.y - best.dy * 4 - 1 })).building; need(t.fluidNetwork && t.fluidNetwork.fluid === 'water', 'tank holds no water: ' + JSON.stringify(t));
+      await a.do('pick_up', { x: best.x, y: best.y });
+      await a.do('flush', { x: best.x - best.dx, y: best.y - best.dy });
+      const t2 = (await a.do('inspect', { x: best.x - best.dx * 4 - 1, y: best.y - best.dy * 4 - 1 })).building; need(!t2.fluidNetwork.fluid, 'flush left fluid: ' + JSON.stringify(t2.fluidNetwork));
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'storage-tank' && e.fnet && !e.fnet.fluid), 'the tank is empty after a flush'] },
 ];

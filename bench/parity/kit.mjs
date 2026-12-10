@@ -45,9 +45,9 @@ export const OPEN = c => c === '.' || c === ',' || c === ':';
 export async function placeClear(a, input, tries = 6) {
   for (let i = 0; i < tries; i++) {
     const r = await a.call('place', input); if (r && r.ok !== false) return r;
-    const m = /\((\d+), (\d+)\) has a (tree|boulder)/.exec(r.error || '');
-    if (!m) need(false, `place ${JSON.stringify(input)}: ${r.error}`);
-    await a.do('mine', { x: +m[1], y: +m[2], times: 3 });
+    const all = [...(r.error || '').matchAll(/(?:tree|boulder) \((\d+), (\d+)\)|\((\d+), (\d+)\) has a (?:tree|boulder)/g)];
+    if (!all.length) need(false, `place ${JSON.stringify(input)}: ${r.error}`);
+    for (const m of all) { const x = +(m[1] ?? m[3]), y = +(m[2] ?? m[4]); const q = await a.call('mine', { x, y, times: 3 }); if (q.ok === false) { await a.near(x, y); await a.do('mine', { x, y, times: 3 }); } }
   }
   need(false, 'place kept failing: ' + JSON.stringify(input));
 }

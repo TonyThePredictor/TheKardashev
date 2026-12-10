@@ -71,6 +71,7 @@ function entInfo(e) {
   const o = { type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, dir: ['north', 'east', 'south', 'west'][e.dir], status: e.status || '' };
   { const st = e.status && K.statusText ? K.statusText(e.status) : ''; if (st && st !== e.status) o.statusText = st; }
   if (BUILD[e.type] && BUILD[e.type].fluid && e.fnets) o.pipes = fluidPorts(e);
+  if ((e.k === 'belt' || e.k === 'splitter') && e.items && e.items.length) { const c = {}; for (const it of e.items) c[it.item] = (c[it.item] || 0) + 1; o.carrying = c; }
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
@@ -87,7 +88,7 @@ function entInfo(e) {
   if (e.k === 'sema') { const P = G.layers[-e.z]; o.state = semaState(P, e); o.guards = semaRail(P, e); }
   if (e.k === 'lamp') o.lit = !!e.lit;
   if (WIREABLE.has(e.k) && G.layers[-e.z]) { const P = G.layers[-e.z], w = wiresOf(e); if (w.length) { o.wires = w.length; o.signals = { ...netSignals(P, e, 0) }; if (e.k === 'combi') o.signalsFront = { ...netSignals(P, e, 1) }; } }
-  if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; o.autoLaunch = !!e.auto; o.cargoRoute = e.route || null; if (e.cargo && Object.keys(e.cargo).length) o.cargo = e.cargo; if (e.store && Object.keys(e.store).length) o.broughtBack = e.store; }
+  if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = partsNeeded(); o.partIngredients = { ...(e.inv || {}) }; o.holdsAtMost = '20 of each part ingredient at a time: top it up, or feed it with inserters'; o.payload = e.payload; o.autoLaunch = !!e.auto; o.cargoRoute = e.route || null; if (e.cargo && Object.keys(e.cargo).length) o.cargo = e.cargo; if (e.store && Object.keys(e.store).length) o.broughtBack = e.store; }
   if (e.k === 'chest' && BUILD[e.type].logi === 'requester') o.request = e.req || null;
   if ((e.k === 'pipe' || e.k === 'tank') && e.fnet) o.fluidNetwork = { fluid: e.fnet.fluid || null, amount: Math.round(e.fnet.amt), capacity: e.fnet.cap, pieces: e.fnet.members.length };
   if (e.k === 'stop' && G.layers[-e.z]) o.trains = trainsOn(G.layers[-e.z]).map(t => ({ id: t.id, state: t.state, headingFor: t.stop + 1, fuel: t.fuel || null, cargoStacks: t.invs.map(i => stacks(i)), wagonSlots: BUILD['cargo-wagon'].slots }));
@@ -98,14 +99,18 @@ function entInfo(e) {
 // agent need not guess (the same checks as World.canPlace, in the same order).
 function blockedWhy(P, item, x, y, d) {
   const b = BUILD[item], [w, h] = P.dims(item, d), at = (tx, ty) => `(${tx}, ${ty})`;
+  const feats = [];
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const tx = x + i, ty = y + j;
     if (!P.inb(tx, ty)) return `${at(tx, ty)} is off the map`;
     const k = P.idx(tx, ty);
     if (P.grid[k]) { const e = P.ents.get(P.grid[k] - 1); return `${at(tx, ty)} is taken by ${e ? `a ${e.type} at ${at(e.x, e.y)}${e.w > 1 || e.h > 1 ? ` (${e.w}x${e.h})` : ''}` : 'a building'}`; }
     if (SOLID[P.tile[k]]) return `${at(tx, ty)} is ${tileName(P.tile[k])}${P.tile[k] === 5 ? ': fill it with landfill' : ''}`;
-    if (P.feat[k]) return `${at(tx, ty)} has a ${P.feat[k] === 2 ? 'boulder' : 'tree'}: clear it with kardashev_mine first`;
+    if (P.feat[k]) feats.push(`${P.feat[k] === 2 ? 'boulder' : 'tree'} ${at(tx, ty)}`);
   }
+  // every tree and boulder under the footprint at once, so one look at the error clears them all
+  if (feats.length === 1) return `${feats[0].replace(/^(\w+) (.*)$/, '$2 has a $1')}: clear it with kardashev_mine first`;
+  if (feats.length) return `${feats.length} trees or boulders are in the way: ${feats.join(', ')}. Clear them with kardashev_mine first`;
   if (b.link) {
     const B = P.below; if (!B) return 'there is no layer below this one';
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = B.idx(x + i, y + j); if (B.grid[k]) { const e = B.ents.get(B.grid[k] - 1); return `the layer below has ${e ? `a ${e.type} at (${e.x}, ${e.y})` : 'a building'} under ${at(x + i, y + j)}`; } }

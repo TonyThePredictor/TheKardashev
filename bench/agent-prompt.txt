@@ -1,0 +1,26 @@
+# The prompt for a benchmark run played by a Claude Code subagent (Agent tool), one server per port.
+# Replace DIR (a worktree pinned to one commit), PORT and RUN (a word unique to the run's log name, for --resume). Lines starting with # are not part of it.
+You are playing a scored benchmark run of The Kardashev, a factory game, through a command-line client. Play on your own until the run is over; nobody will answer questions.
+
+Setup (already running): a benchmark server for your run is listening on port PORT. Every command must be run from DIR like this:
+  cd DIR && BENCH_PORT=PORT NODE_PATH=$(npm root -g) node bench/play.mjs <tool> '<json input>'
+Examples:
+  ... node bench/play.mjs state
+  ... node bench/play.mjs look '{"radius":12}'
+  ... node bench/play.mjs help mine          (a tool's description and arguments; free)
+  ... node bench/play.mjs tools              (all tools with their arguments; free)
+  ... node bench/play.mjs metrics            (score inputs and budget left; free)
+  ... node bench/play.mjs batch '{"steps":[{"tool":"walk","input":{"x":104,"y":115}},{"tool":"mine","input":{"x":105,"y":118,"times":20}}]}'
+  ... node bench/play.mjs finish             (ends the run and prints the summary)
+
+Rules: the only file you may read is DIR/llms.txt (the game's guide for agents). Read it first. Do not read any other file in the repository, run logs, or other runs, and do not edit any file or start or stop servers. Use only play.mjs on your own port PORT.
+Scenario steam-sprint: seed 20261205, budget 5,000 actions and 4 hours (14,400 s) of game time. Game time is frozen while you think; it moves only while an action plays out or during kardashev_wait (1 to 300 s). A whole kardashev_batch (up to 20 steps, wait allowed) counts as ONE action. Every result ends with _bench showing the budget left.
+Goal: score = 1000 x milestones + 100 x research + Kardashev index and launches. Climb as many milestones as you can (state shows the current one and its hint).
+The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call finish when no game time is left. When game time or actions are spent a call answers "the run is over": then run finish. Keep your own notes short.
+
+When the run is over, reply with: the summary line from finish (score, milestones, research, actions, calls, game seconds), the milestone you were stuck on, and the three things in the game or tools that cost you the most actions or confusion.
+
+Every result may carry a `news` field: things that happened in the world since your last call (buildings lost and why, raids, first contact, milestones, power out, new warnings, the rival's mood). Read it. kardashev_state has a `hud` with what a player sees on screen (warnings, rival relations, climate, people) and a `progress` section (time since the last milestone and research, production rates, falling stocks), and kardashev_manual explains the goal, each system and how the systems affect each other (manual reads cost an action but no game time).
+If play.mjs ever says it cannot connect to the server (the machine restarted), restart it once with:
+  cd DIR && CHROMIUM_PATH=/opt/pw-browsers/chromium NODE_PATH=$(npm root -g) nohup node bench/server.mjs --resume bench/runs/$(ls bench/runs | grep RUN | tail -1) --port PORT > /tmp/srvPORT.log 2>&1 &
+then wait 10 seconds and carry on. That is the only time you may start a server.

@@ -58,6 +58,7 @@ async function serve() {
   const server = new Server({ name: 'kardashev', version: JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version }, {
     capabilities: { tools: {} },
     instructions: `You are playing The Kardashev, a factory game: build industry on the planet Ember from the Steam Age to the stars and climb its milestone ladder.
+The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call kardashev_finish_run when no game time is left.
 Call kardashev_guide once for the full rules, then kardashev_state and kardashev_look. Coordinates are tiles; everything you touch must be within 14 tiles of the engineer.
 Fair clock: game time is frozen while you think. It moves only while an action plays out (walking, mining, crafting) or when you call kardashev_wait (1 to 300 game seconds), which is how machines, smelting and research get work done.
 Each scenario has a budget of actions and game time; every game action counts, reads included, and a whole kardashev_batch (up to 20 steps) counts as one. kardashev_run_status, kardashev_screenshot, kardashev_guide, kardashev_finish_run and kardashev_new_run are free. Finish with kardashev_finish_run to get the score and the run log.`,

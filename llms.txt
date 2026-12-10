@@ -47,6 +47,8 @@ Without WebMCP, the same calls are on `window.KARDASHEV.api` (for example `await
 
 The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. A whole `kardashev_batch` (up to 20 steps) counts as one action; game time still runs for every step. The log records each step and the calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `the-kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
 
+In a benchmark run: the ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call finish when no game time is left.
+
 ## Tips
 
 - Hand-mine ore, trees and boulders; a burner drill pointed at a stone furnace smelts on its own. Both burn coal or wood.

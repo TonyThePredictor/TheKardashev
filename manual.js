@@ -3,7 +3,7 @@
 const MANUAL_TIPS = {
  "basics": [
   "Hand-mine ore, trees and boulders; a burner drill pointed at a stone furnace smelts on its own. Both burn coal or wood.",
-  "Machines: a furnace smelts one kind of ore at a time; it takes another kind only once its plates are taken out, and stops when 100 plates wait in it. An assembler stops when one full stack of its product waits in it. Speeds against hand crafting: assembling machine 0.5x, assembling machine 2 0.75x, fabricator 1.25x; steel and electric furnaces smelt twice as fast as stone ones. Hand crafting works through its queue one recipe at a time; every machine runs at the same time as the others and as you.",
+  "Machines: a furnace smelts one kind of ore at a time; it takes another kind only once its plates are taken out, and stops when 100 plates wait in it. An assembler stops when one full stack of its product waits in it. Speeds against hand crafting: assembling machine 0.5x, assembling machine 2 0.75x, fabricator 1.25x; steel and electric furnaces smelt twice as fast as stone ones. Hand crafting works through its queue one recipe at a time (`kardashev_craft` count is how many times a recipe runs, not how many items); every machine runs at the same time as the others and as you.",
   "Pockets hold 60 stacks; hand-mining stops when they are full, so automate early.",
   "Paved roads (stone bricks) let you walk half again as fast and tie distant sites together. Trains skip stops on other lines, so separate lines can share a planet."
  ],

@@ -618,7 +618,7 @@ function researchUnit(id) {
   if (CLIMATE_W && CLIMATE_W.led) ledAdd(CLIMATE_W, 'r', id, 1); // farworlds.js keeps the books of far worlds
   const t = TECH[id];
   if (G.tech.prog[id] >= t.units && !G.tech.done[id]) {
-    G.tech.done[id] = true; G.tech.cur = null;
+    G.tech.done[id] = true; G.tech.cur = null; G.techAt = G.time;
     G.events.push({ type: 'research', id });
     if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
   }
@@ -878,7 +878,7 @@ function checkGoals() {
     if (c < t) break;
     for (const k in g.reward) invAdd(G.inv, k, g.reward[k]);
     G.events.push({ type: 'goal', goal: g });
-    G.goal++;
+    G.goal++; G.goalAt = G.time; // when the last milestone was reached (kardashev_state progress)
   }
 }
 

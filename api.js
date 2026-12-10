@@ -160,6 +160,18 @@ function manual(topic, id) {
   const panel = { rivals: () => API.rivals().how, climate: () => API.climate().how, people: () => API.people().how }[topic];
   return { ok: true, topic, text: tips[topic], panel: panel ? panel() : undefined, related: topic === 'rivals' || topic === 'climate' || topic === 'people' || topic === 'caves' || topic === 'power' ? 'kardashev_manual {"topic":"links"}' : undefined };
 }
+// How the run is going, as plain facts: how long since the last milestone and research, and the
+// busiest items over the last 10 minutes (the production window, O), with what is falling.
+function progressFacts() {
+  const ago = t => t === undefined ? null : Math.round(G.time - t);
+  const out = { gameSeconds: Math.round(G.time), sinceLastMilestone: ago(G.goal ? G.goalAt : 0), sinceLastResearch: ago(G.techAt ?? (Object.keys(G.tech.done).length ? undefined : 0)) };
+  try {
+    const t = flowTable('10m', null), r2 = v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
+    out.production10m = t.rows.slice(0, 12).map(r => ({ item: r.item, madePerMin: r2(r.made), usedPerMin: r2(r.used) }));
+    out.falling = t.rows.filter(r => r.used > r.made + 0.05).slice(0, 6).map(r => ({ item: r.item, netPerMin: r2(r.made - r.used), inPockets: G.inv[r.item] || 0 }));
+  } catch (e) { /* no production yet */ }
+  return out;
+}
 // The step list beside the milestone (the guided first hour), with counters, as people see it
 function goalSteps(g) {
   const gd = typeof guideFor === 'function' && guideFor(g); if (!gd) return {};
@@ -176,6 +188,7 @@ const API = {
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G), ...goalSteps(g) } : null,
       research: { current: G.tech.cur, progress: G.tech.cur && TECH[G.tech.cur] ? +((G.tech.prog[G.tech.cur] || 0) / TECH[G.tech.cur].units).toFixed(2) : null, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
       hud: hud(),
+      progress: progressFacts(),
       ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
       power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap), problems: powerTrouble() }, age: AGES[G.age].name, ruins: ruinsBrief(),
       cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };

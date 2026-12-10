@@ -39,7 +39,7 @@ Game time, not actions, will almost surely end a run. In round 2 each call moved
 An agent gets the same picture a person has on screen, and decides for itself what to do with it:
 
 - `news` on every result: raids and the buildings they destroyed (with the cause), cave-ins, storms, contact, milestones, research, and what changed on screen meanwhile (power out or back, a new warning, the rival's mood, a storm, a strike). A long `wait` samples the screen every 10 game seconds.
-- `kardashev_state` carries `hud` (the warnings card with where each one is, the rival's relations and mood and their change per minute, climate, people, AI, Kardashev rating), the milestone's guide steps with counters, and research progress.
+- `kardashev_state` carries `hud` (the warnings card with where each one is, the rival's relations and mood and their change per minute, climate, people, AI, Kardashev rating), the milestone's guide steps with counters, and research progress, and `progress` (seconds since the last milestone and research, the busiest items over 10 minutes and what is falling).
 - `kardashev_manual`: the goal and every milestone, how the systems feed each other, all research, and one topic per system. Its system topics are built from the Tips in `llms.txt` by `node bench/build-manual.mjs` (run it after editing the Tips; `--check` says whether `manual.js` is stale).
 
 Runs played before this see less, so their scores are not strictly comparable with runs after it.

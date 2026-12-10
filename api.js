@@ -796,6 +796,56 @@ K.changes = (a, b) => {
   if (b.strike && !a.strike) out.push({ type: 'strike', note: 'morale below 25: workers slow machines down (kardashev_people)' });
   return out;
 };
+// Reminders (benchmark rules v4): now and then, mostly when nothing moves, a question that asks the
+// player to look into why: no milestone or research for a long time, a machine that has stood still,
+// a building fed by hand over and over, the same failure again and again. Questions, never advice.
+// Worked out from the game state and the calls alone, so a run replays exactly; not saved.
+const REMIND = { gap: 900, kindGap: 1800, still: 1800, idle: 600, handN: 20, handWin: 1200, failN: 5 };
+let RM = null;
+const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0 }, t: G.time }; };
+K.onHandFed = (e, item) => {
+  if (!RM || G.time < RM.t) rmReset(); RM.t = G.time;
+  const key = e.id + ':' + item, l = RM.hand.get(key) || [];
+  l.push(G.time); while (l.length && l[0] < G.time - REMIND.handWin) l.shift();
+  RM.hand.set(key, l); RM.handEnt = RM.handEnt || new Map(); RM.handEnt.set(key, { e, item });
+};
+const IDLE_WHY = { noinput: 'has had no input', blocked: 'has had its output full', nopower: 'has had no power', nofuel: 'has had no fuel', norecipe: 'has had no recipe' };
+// sample machines that stand still (call this often: every call, and every 10 s of a wait)
+K.remindSample = () => {
+  if (!RM || G.time < RM.t) rmReset(); RM.t = G.time;
+  const seen = new Set();
+  for (const P of [G.planet]) for (const e of P.ents.values()) {
+    seen.add(e.id);
+    if (!(e.k === 'assembler' || e.k === 'chem' || e.k === 'lab' || e.k === 'furnace')) continue;
+    const why = IDLE_WHY[e.status] && !(e.k === 'lab' && !G.tech.cur) && !(e.k === 'furnace' && e.status === 'noinput' && !e.inp && !e.out) ? e.status : null;
+    const was = RM.idle.get(e.id);
+    if (!why) RM.idle.delete(e.id); else if (!was || was.why !== why) RM.idle.set(e.id, { why, since: G.time });
+  }
+  for (const id of [...RM.idle.keys()]) if (!seen.has(id)) RM.idle.delete(id);
+};
+const nm = it => (ITEMS[it] && ITEMS[it].name) || it;
+const where = e => `${nm(e.type)} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furnace' ? ` (${nm(RECIPE[e.recipe] && Object.keys(RECIPE[e.recipe].out)[0] || e.recipe)})` : '');
+// one call's reminder, or null. ctx: { tool, ok, error } of the call just made (none for a person)
+K.reminder = (ctx = {}) => {
+  if (!RM || G.time < RM.t) rmReset(); RM.t = G.time; // a new game starts afresh
+  if (ctx.tool) { const sig = ctx.ok === false ? ctx.tool + '|' + String(ctx.error || '').slice(0, 80) : ''; if (sig && sig === RM.fail.sig) RM.fail.n++; else RM.fail = { sig, n: sig ? 1 : 0 }; }
+  K.remindSample();
+  const t = G.time, can = k => t - RM.at >= REMIND.gap && t - (RM.kind[k] ?? -1e9) >= REMIND.kindGap, say = (k, text) => { RM.at = t; RM.kind[k] = t; return { kind: k, text }; };
+  const mins = s => Math.floor(s / 60);
+  // the same failure again and again
+  if (RM.fail.n >= REMIND.failN && can('repeated-failure')) { const n = RM.fail.n; RM.fail.n = 0; return say('repeated-failure', `This call has failed the same way ${n} times in a row. Why?`); }
+  // nothing moves
+  const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
+  if (t - last >= REMIND.still && GOALS[G.goal] && can('no-progress')) return say('no-progress', `No milestone and no research finished for ${mins(t - last)} minutes. Why is ${GOALS[G.goal].name} not moving? kardashev_state shows its steps and progress, and kardashev_manual explains the systems it needs.`);
+  // fed by hand over and over
+  let hb = null; for (const [k, l] of RM.hand) { const r = l.filter(x => x >= t - REMIND.handWin).length; if (r >= REMIND.handN && (!hb || r > hb.n)) hb = { k, n: r }; }
+  if (hb && can('hand-fed')) { const { e, item } = RM.handEnt.get(hb.k); RM.hand.delete(hb.k); return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes. Why is it not fed automatically?`); }
+  // a machine that has stood still
+  let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && (!still || w.since < still.w.since)) still = { e, w }; }
+  if (still && can('not-producing')) { RM.idle.delete(still.e.id); return say('not-producing', `The ${where(still.e)} ${IDLE_WHY[still.w.why]} for ${mins(t - still.w.since)} minutes. Why is it not producing?`); }
+  return null;
+};
+K.remindReset = rmReset;
 // every tool takes an optional note: the agent's reason for the call, kept in the run log, ignored by the game
 for (const t of TOOLS) {
   t.inputSchema = t.inputSchema || { type: 'object', properties: {} };

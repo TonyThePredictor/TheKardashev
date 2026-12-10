@@ -77,6 +77,12 @@ function accepts(e, item) {
 // of their recipe and labs any amount of science packs (inserters keep the small
 // buffer in accepts()); burner inserters hold 10 fuel. Returns how many went in.
 function handInsert(e, item, n) {
+  const moved = handInsert0(e, item, n);
+  // the reminders count hand-feeding by building and item (api.js)
+  if (moved > 0 && window.KARDASHEV && window.KARDASHEV.onHandFed) window.KARDASHEV.onHandFed(e, item, moved);
+  return moved;
+}
+function handInsert0(e, item, n) {
   let moved = 0;
   if (e.k === 'inserter') {
     if (!BUILD[e.type].burner || !isFuel(item) || (e.fuel && e.fuel.item !== item)) return 0;

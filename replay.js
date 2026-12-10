@@ -23,7 +23,8 @@ if (/^#replay/.test(location.hash)) {
   const fmtT = t => { t = Math.max(0, t); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = Math.floor(t % 60); return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
   const short = n => String(n || '').replace(/^kardashev_/, '');
   const score = m => Math.round(m.milestones * 1000 + m.research * 100 + Math.max(0, (m.kardashev ?? -1) + 1) * 1000 + Math.log10(1 + m.launches) * 500);
-  const RULES = 3; // the steam-sprint rules this game plays (bench/run-log.mjs SCENARIOS)
+  const RULES = 4; // the steam-sprint rules this game plays (bench/run-log.mjs SCENARIOS)
+  const sameRules = r => r === RULES || (r === 3 && RULES === 4); // v4 only adds reminders: v3 runs replay the same
   const SEEDS = { 'steam-sprint': 20261205, playtest: 20261207, sandbox: 20261205, smoke: 20261205 };
 
   // ---------- hands off: a replay is watched, not played ----------
@@ -391,7 +392,7 @@ if (/^#replay/.test(location.hash)) {
       $('rpList').onscroll = () => { follow = false; clearTimeout(render.ft); render.ft = setTimeout(() => { follow = true; }, 6000); };
       const who = esc(st.player || 'unknown player'), kind = st.kind === 'human' ? 'person' : 'AI';
       const logged = sm ? `Logged score <b>${sm.score.toLocaleString('en-US')}</b> · ${sm.metrics.milestones} milestones · ${sm.metrics.research} research${sm.actions ? ` · ${sm.actions} actions` : ''} · ${fmtT(sm.metrics.gameSeconds)} game time` : 'No summary line: the run did not finish.';
-      const rulesNote = st.config && st.config.rules !== RULES && st.scenario === 'steam-sprint' ? `<div class="warn">This run was played under older rules (v${st.config.rules || 1}); this game plays v${RULES}, so the replay may part from the run.</div>` : '';
+      const rulesNote = st.config && !sameRules(st.config.rules) && st.scenario === 'steam-sprint' ? `<div class="warn">This run was played under older rules (v${st.config.rules || 1}); this game plays v${RULES}, so the replay may part from the run.</div>` : '';
       $('rpHead').innerHTML = `<div class="row" style="justify-content:space-between"><h2>Replay</h2><a class="dim" href="#replay" id="rpOther">Open another log</a></div>
         <div class="who">${who}</div><div class="dim">${esc(st.scenario)} · ${kind}${st.model ? ' · ' + esc(st.model) : ''}${st.effort ? ' · effort ' + esc(st.effort) : ''} · ${esc((st.at || '').slice(0, 10))}${st.gameVersion ? ' · game ' + esc(st.gameVersion.slice(0, 7)) : ''}</div>
         <div class="dim" style="margin-top:4px">${logged}</div>${rulesNote}
@@ -403,7 +404,7 @@ if (/^#replay/.test(location.hash)) {
     $('rpBar').value = String(target !== null ? target : cur);
     $('rpPos').textContent = run.human ? `minute ${Math.min(cur + 1, n)} of ${n}` : target !== null ? `seeking: call ${cur} of ${target}` : `call ${cur} of ${n}`;
     if (drift && !$('rpDrift').firstChild) {
-      $('rpDrift').innerHTML = `<div class="warn">The replay parted from the run at call ${drift.call + 1} (${esc(short(drift.tool))}): the run got ${drift.logOk ? 'ok' : 'a failure'} at ${fmtT(drift.logT)}, the replay ${drift.ok ? 'ok' : esc('"' + (drift.err || 'failed') + '"')} at ${fmtT(drift.t)}. From there on it shows what these calls would do now, not the run itself${run.start.config && run.start.config.rules !== RULES ? ' (older rules)' : ' (the game may have changed since this run)'}.</div>`;
+      $('rpDrift').innerHTML = `<div class="warn">The replay parted from the run at call ${drift.call + 1} (${esc(short(drift.tool))}): the run got ${drift.logOk ? 'ok' : 'a failure'} at ${fmtT(drift.logT)}, the replay ${drift.ok ? 'ok' : esc('"' + (drift.err || 'failed') + '"')} at ${fmtT(drift.t)}. From there on it shows what these calls would do now, not the run itself${run.start.config && !sameRules(run.start.config.rules) ? ' (older rules)' : ' (the game may have changed since this run)'}.</div>`;
     }
     // the call just played (or the next one)
     const k = busy ? cur : last, c = run.calls[k ?? 0];

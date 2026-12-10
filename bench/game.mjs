@@ -96,6 +96,12 @@ export class Game {
       const news = K.news ? K.news(G.events.slice(i0)) : [];
       if (st0) news.push(...K.changes(st0, K.status()));
       if (news.length && result && typeof result === 'object') result.news = news;
+      // rules v4: now and then a question when nothing moves (api.js K.reminder)
+      if (K.reminder && result && typeof result === 'object') {
+        const bad = result.ok === false ? (Array.isArray(result.results) && result.results.length ? result.results[result.results.length - 1] : result) : null;
+        const rem = K.reminder({ tool: bad && bad.tool || name, ok: !bad, error: bad && bad.error });
+        if (rem) result.reminder = rem.text;
+      }
       if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       if (result && result.entity) { const { entity, ...rest } = result; result = rest; }
       return { result, gameSeconds: +(G.time - t0).toFixed(2) };
@@ -113,13 +119,15 @@ export class Game {
       // what changed on screen is sampled every 10 s, so power that went out and came back is still told
       let st = st0; const seen = [];
       for (let i = 0; i < n && !G.lost; i++) { tick(); if (G.events.length > 500) { read(); G.events.splice(0, G.events.length - 100); i0 = G.events.length; }
+        if (K.remindSample && i % 600 === 599) K.remindSample();
         if (st && i % 600 === 599) { const s2 = K.status(); seen.push(...K.changes(st, s2).map(c => ({ ...c, at: +G.time.toFixed(0) }))); st = s2; } }
       read(); if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       const told = K.news ? K.news(news.flat()) : [];
       if (st) told.push(...seen, ...K.changes(st, K.status()));
       told.splice(30);
       const g = GOALS[G.goal];
-      return { result: { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
+      const rem = K.reminder ? K.reminder({ tool: 'kardashev_wait', ok: true }) : null;
+      return { result: { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}), ...(rem ? { reminder: rem.text } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
     }, s);
   }
 

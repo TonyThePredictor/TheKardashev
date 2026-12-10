@@ -594,4 +594,37 @@ export const TESTS = [
       }
       return [!missing.length && !bad.length, (missing.length ? 'not in any topic: ' + missing.join(' ') + '. ' : '') + bad.join('; ')];
     } },
+  // Rules v4 reminders: a question in a result now and then. Each test makes one happen and reads it.
+  { name: 'reminder-progress', system: 'reminder: no milestone or research for 30 minutes', give: { items: {} },
+    async play(a) {
+      let r = null; for (let k = 0; k < 7 && !r; k++) { const w = await a.wait(300); r = w.reminder; }
+      need(r && /No milestone and no research finished for \d+ minutes\. Why is .+ not moving\?/.test(r), 'no reminder after 35 idle minutes: ' + r);
+      const w2 = await a.wait(300); need(!w2.reminder, 'a second reminder came too soon: ' + w2.reminder);
+    },
+    judge: () => [true, 'reminder'] },
+  { name: 'reminder-hand-fed', system: 'reminder: the same building fed by hand over and over', give: { items: { 'stone-furnace': 1, coal: 40 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
+      let r = null; for (let k = 0; k < 25 && !r; k++) r = (await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 1 })).reminder;
+      need(r && /by hand 20 times in the last 20 minutes\. Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
+    },
+    judge: () => [true, 'reminder'] },
+  { name: 'reminder-idle', system: 'reminder: a machine that has stood still for 10 minutes', give: { items: { 'stone-furnace': 1, 'iron-ore': 10 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
+      await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 10 });
+      const w = await a.wait(300); need(!w.reminder, 'reminder too early: ' + w.reminder);
+      await a.wait(300); const w2 = await a.wait(60);
+      need(w2.reminder && /has had no fuel for 1\d minutes\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
+    },
+    judge: () => [true, 'reminder'] },
+  { name: 'reminder-failures', system: 'reminder: the same failure again and again', give: { items: {} },
+    async play(a) {
+      const st = await a.do('state'); let r = null;
+      for (let k = 0; k < 5; k++) r = (await a.call('take', { x: st.player.tileX + 3, y: st.player.tileY + 3 })).reminder || r;
+      need(r && /failed the same way 5 times in a row\. Why\?/.test(r), 'no repeated-failure reminder: ' + r);
+    },
+    judge: () => [true, 'reminder'] },
 ];

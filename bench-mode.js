@@ -1,7 +1,7 @@
 // ============================================================
 // Benchmark mode for people: open the game with #bench in the address.
 // Same world and time limit as the agent benchmark (bench/ in the repo):
-// seed 20261205, four hours of game time (rules v3; one hour before), scored the same way. At the end the
+// seed 20261205, four hours of game time (rules v4, with reminders; v3 had none; one hour before v3), scored the same way. At the end the
 // player may submit the run to the Tiny Games Lab leaderboard under a display name.
 // The player's own save is left alone: the bench run saves under its own key.
 // ============================================================
@@ -32,7 +32,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   box.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,16,10,.88);color:#f1e6cf;border:1px solid #c9973f;border-radius:8px;padding:6px 12px;font:500 14px Barlow,system-ui,sans-serif;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 16px);box-sizing:border-box' + (innerWidth < 520 ? ';font-size:12px;gap:6px;padding:4px 8px;top:4px' : '');
   box.innerHTML = '<b>Benchmark</b><span id="bmTime"></span><span id="bmScore"></span><button id="bmEnd" style="font:inherit;background:#c9973f;color:#211b0e;border:0;border-radius:6px;padding:2px 10px;cursor:pointer">Finish</button>';
   document.body.appendChild(box);
-  const curve = []; let ended = false, lastGoal = 0;
+  const curve = []; let ended = false, lastGoal = 0, nextRem = 0;
 
   // ---------- the replay recording (replay-snap.js, watched with #replay in replay.js) ----------
   // a snapshot of the game every minute of game time (only what changed after the first), the
@@ -40,7 +40,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   const rec = { lines: [], bytes: 0, prev: null, next: 0, every: 60, path: [], last: null, goal: 0, tech: 0 };
   const put = o => { const l = JSON.stringify(o); rec.lines.push(l); rec.bytes += l.length + 1; };
   const runId = new Date().toISOString().replace(/[:.]/g, '-') + '_' + SCENARIO.id + '_human';
-  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 3, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
+  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 4, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
   function snapNow() {
     if (!window.KSNAP) return;
     try {
@@ -74,6 +74,8 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
     if (G.goal !== lastGoal) { lastGoal = G.goal; curve.push({ t: m.gameSeconds, milestones: m.milestones, research: m.research }); }
     document.getElementById('bmTime').textContent = `${fmt(Math.max(0, SCENARIO.maxGameSeconds - G.time))} left`;
     document.getElementById('bmScore').textContent = `${m.milestones} of ${GOALS.length} milestones · score ${score(m).toLocaleString('en-US')}`;
+    // rules v4: the same reminders an agent gets, as a toast, checked every 10 s of game time
+    if (K.reminder && G.time >= nextRem) { nextRem = G.time + 10; const r = K.reminder(); if (r && typeof toast === 'function') { toast('<b>Reminder</b> ' + r.text.replace(/[<>&]/g, ''), 9000); put({ type: 'event', t: +G.time.toFixed(1), kind: 'reminder', text: r.text }); } }
     if (G.time >= SCENARIO.maxGameSeconds || G.lost) finish();
   }, 250);
   document.getElementById('bmEnd').onclick = () => finish();

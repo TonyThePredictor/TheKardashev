@@ -209,7 +209,7 @@ const API = {
     if (ITEMS[item].tile) return tileItemCheck(P, item, x, y);
     if (!BUILD[item]) return 'not placeable';
     if (!(G.inv[item] > 0)) return 'none in inventory: craft it first';
-    if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return 'out of reach';
+    { const d = Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y); if (d > REACH) return `out of reach: the top-left tile (${x}, ${y}) is ${d.toFixed(1)} tiles from the engineer at (${G.player.x.toFixed(1)}, ${G.player.y.toFixed(1)}); reach is ${REACH}, measured to that tile's centre`; }
     if (ITEMS[item].train) return !railAt(P, x, y) ? 'trains go on a rail' : trainOnTile(P, x, y) ? 'a train is already there' : '';
     const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
     if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) return 'the engineer is standing there';
@@ -277,15 +277,15 @@ const API = {
   feed(item, { count, per, types } = {}) {
     need(); if (!ITEMS[item]) return fail('unknown item');
     if (!(G.inv[item] > 0)) return fail(`you have no ${item}`);
-    const want = types && types.length ? new Set(types) : null, seen = new Set(), list = [];
+    const want = types && types.length ? new Set(types) : null, seen = new Set(), list = []; let far = 0;
     for (const e of G.planet.ents.values()) {
       if (seen.has(e.id) || e.k === 'belt' || e.k === 'splitter' || e.k === 'rival') continue;
       if (want ? !want.has(e.type) && !want.has(e.k) : FEED_SKIP.has(e.k)) continue;
-      if (reachTo(e) > REACH) continue;
       if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
+      if (reachTo(e) > REACH) { far++; continue; }
       seen.add(e.id); list.push(e);
     }
-    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${want ? ' among ' + [...want].join(', ') : ''}`);
+    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${want ? ' among ' + [...want].join(', ') : ''}${far ? ` (${far} beyond reach do: walk closer)` : ''}`);
     list.sort((a, b) => a.y - b.y || a.x - b.x);
     let total = Math.min(G.inv[item], count ? Math.max(1, count | 0) : G.inv[item]);
     const each = per ? Math.max(1, per | 0) : Math.max(1, Math.floor(total / list.length)), fed = [];
@@ -294,7 +294,7 @@ const API = {
       const n = handInsert(e, item, Math.min(each, total)); if (!n) continue;
       invTake(G.inv, item, n); total -= n; fed.push({ type: e.type, x: e.x, y: e.y, inserted: n });
     }
-    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed } : fail(`every building within reach that takes ${item} is full`);
+    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed, ...(far ? { outOfReach: `${far} more building(s) of those types are beyond reach: walk closer to feed them` } : {}) } : fail(`every building within reach that takes ${item} is full`);
   },
   // take the output of every furnace, assembler and other machine within reach (chests too if asked)
   collect({ chests = false, types } = {}) {
@@ -309,7 +309,8 @@ const API = {
       for (const k in r.took) got[k] = (got[k] || 0) + r.took[k];
       from.push({ type: e.type, x: e.x, y: e.y, took: r.took });
     }
-    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(`nothing within reach (${REACH} tiles) has output to take`);
+    const itemTypes = want && [...want].filter(k => ITEMS[k] && !BUILD[k]);
+    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(itemTypes && itemTypes.length ? `types are building types (e.g. stone-furnace, assembler, iron-chest), not items: ${itemTypes.join(', ')}` : `nothing within reach (${REACH} tiles) has output to take`);
   },
   // what: leave out for the output (and a chest's, lift's or silo's contents); or 'fuel', 'input',
   // 'payload' or an item id to take that back out of a machine, as its panel allows
@@ -613,6 +614,27 @@ async function registerWebMCP() {
   }
   return true;
 }
+// What happened while a call played out, in words an agent can act on: the game shows people
+// these as toasts and sounds, which an agent never sees. Losses are summed up by building type.
+const NEWS_SKIP = new Set(['gain', 'crafted', 'dig', 'dust', 'creak', 'closewin', 'pickup', 'layer', 'wet', 'sapling', 'dronebuilt', 'rockhit', 'stormhit', 'strike', 'warhit', 'full', 'collector', 'miner']);
+const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+K.news = evs => {
+  const out = [], lost = {}, where = new Set(); let raidHits = 0;
+  for (const ev of evs) {
+    if (ev.type === 'warhit' && !ev.rival) raidHits++;
+    if (ev.type === 'fall' && ev.e) { lost[ev.e.type] = (lost[ev.e.type] || 0) + 1; where.add(`${ev.e.x},${ev.e.y}`); continue; }
+    if (NEWS_SKIP.has(ev.type)) continue;
+    const o = { type: ev.type };
+    for (const k in ev) if (k !== 'type' && k !== 'e' && k !== 'ms' && k !== 'cols' && typeof ev[k] !== 'object') o[k] = k === 'html' ? plain(ev[k]) : typeof ev[k] === 'number' ? Math.round(ev[k] * 10) / 10 : ev[k];
+    if (ev.type === 'goal' && ev.goal && ev.goal.name) o.milestone = ev.goal.name;
+    if (ev.type === 'contact') o.note = 'a rival people has met you: see kardashev_rivals';
+    if (ev.type === 'raid') o.note = `raiders are coming for your buildings near ${Math.round(ev.x)}, ${Math.round(ev.y)}: see kardashev_rivals (relations, diplomacy, turrets and walls)`;
+    out.push(o);
+  }
+  const n = Object.values(lost).reduce((a, b) => a + b, 0);
+  if (n) out.unshift({ type: 'buildings-lost', n, byType: lost, cause: raidHits ? 'raiders destroyed them (see kardashev_rivals)' : 'cave-ins, storms, eruptions or sagging decks (see the other news)', near: [...where].slice(0, 6) });
+  return out.slice(0, 20);
+};
 K.tools = TOOLS;
 registerWebMCP().then(ok => { K.webmcp = ok; });
 }

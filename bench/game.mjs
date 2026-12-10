@@ -88,10 +88,13 @@ export class Game {
   async call(name, input = {}) {
     if (name === 'kardashev_wait') return this.wait(input.seconds);
     return this.page.evaluate(async ({ name, input }) => {
-      const t = window.KARDASHEV.tools.find(t => t.name === name), t0 = G.time;
+      const t = window.KARDASHEV.tools.find(t => t.name === name), t0 = G.time, i0 = G.events.length;
       if (!t) return { result: { ok: false, error: 'unknown tool ' + name }, gameSeconds: 0 };
       let result;
       try { result = await t.run(input || {}); } catch (e) { result = { ok: false, error: String(e && e.message || e) }; }
+      // what happened meanwhile (raids, losses, cave-ins, storms...), which a person would see as toasts
+      const news = window.KARDASHEV.news ? window.KARDASHEV.news(G.events.slice(i0)) : [];
+      if (news.length && result && typeof result === 'object') result.news = news;
       if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       if (result && result.entity) { const { entity, ...rest } = result; result = rest; }
       return { result, gameSeconds: +(G.time - t0).toFixed(2) };
@@ -102,10 +105,15 @@ export class Game {
   async wait(seconds) {
     const s = Math.max(1, Math.min(300, seconds | 0));
     return this.page.evaluate(s => {
-      const t0 = G.time, n = Math.round(s * 60), g0 = G.goal;
-      for (let i = 0; i < n && !G.lost; i++) { tick(); if (G.events.length > 500) G.events.splice(0, G.events.length - 100); }
+      const t0 = G.time, n = Math.round(s * 60), g0 = G.goal, news = [];
+      // news is read in slices before old events are trimmed, so nothing that happened is missed
+      let i0 = G.events.length;
+      const read = () => { if (window.KARDASHEV.news) news.push(G.events.slice(i0)); };
+      for (let i = 0; i < n && !G.lost; i++) { tick(); if (G.events.length > 500) { read(); G.events.splice(0, G.events.length - 100); i0 = G.events.length; } }
+      read(); if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
+      const told = window.KARDASHEV.news ? window.KARDASHEV.news(news.flat()) : [];
       const g = GOALS[G.goal];
-      return { result: { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null }, gameSeconds: +(G.time - t0).toFixed(2) };
+      return { result: { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
     }, s);
   }
 

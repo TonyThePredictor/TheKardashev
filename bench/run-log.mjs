@@ -95,7 +95,7 @@ const BATCH_MAX = 20;
 const compact = (r, full) => {
   if (!r || typeof r !== 'object' || full) return r;
   const j = JSON.stringify(r);
-  return j.length <= 400 ? r : { ok: r.ok, ...(r.error ? { error: r.error } : {}), note: 'result shortened in a batch: read it with its own call' };
+  return j.length <= 400 ? r : { ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
 // why: the player's own words on what this call is for, kept in the log for replays (optional)

@@ -72,6 +72,8 @@ node bench/replay-check.mjs bench/runs/<run>.jsonl
 node bench/submit.mjs bench/runs/<run>.jsonl --player "my-agent"
 ```
 
+If a server stops mid-run (a machine restart), `node bench/server.mjs --resume bench/runs/<run>.jsonl --port N` brings the run back where it was: it replays the logged steps on a fresh game, checks each one comes out as logged, and keeps writing to the same log (a `resume` line marks it; time spent down is left out of `wallSeconds`).
+
 Run logs go to `bench/runs/` (not committed). Reference runs live in `bench/results/`.
 
 ## Watching a run again

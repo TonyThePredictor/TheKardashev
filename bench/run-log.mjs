@@ -33,6 +33,35 @@ export class RunLog {
     // rng 2: the game's dice no longer move with sounds (ui.js sfx), so a replay needs no help to match (replay.js)
     this.write({ type: 'start', id, scenario, player, kind, model, effort, gameVersion, rng: 2, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
+  // Picks up a run whose server stopped (a machine restart): replays every logged step on a
+  // fresh game, rebuilds the counters and the curve exactly as they were, and goes on
+  // writing to the same file. Wall-clock time spent down is not counted.
+  static async resume(file, game) {
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    const st = lines[0]; if (st.type !== 'start') throw new Error('not a run log: ' + file);
+    if (lines.some(l => l.type === 'summary')) throw new Error('that run is already finished');
+    const log = Object.create(RunLog.prototype);
+    Object.assign(log, { id: st.id, scenario: st.scenario, player: st.player, kind: st.kind, model: st.model, effort: st.effort ?? null, file, actions: 0, calls: 0, errors: 0, curve: [] });
+    await game.start(SCENARIOS[st.scenario].seed);
+    let lastTs = Date.parse(st.at), parted = null;
+    for (const l of lines.filter(l => l.type === 'action')) {
+      const out = await game.call(l.tool, l.input || {}), m = await game.metrics();
+      log.calls = l.call;
+      if (!l.step || l.step === 1) log.actions = l.n - 1;
+      // the same counting as action(), without writing the line again
+      if (!l.step || l.step === 1) log.actions++; if (out.result && out.result.ok === false) log.errors++;
+      const last = log.curve[log.curve.length - 1];
+      if (!last || last.milestones !== m.milestones || last.research !== m.research || log.actions % 10 === 0)
+        log.curve.push({ action: log.actions, t: m.gameSeconds, milestones: m.milestones, research: m.research, k: m.kardashev });
+      if (!parted && ((out.result ? out.result.ok !== false : true) !== l.ok || Math.abs(m.gameSeconds - l.t) > 0.15)) parted = `action line n=${l.n} step=${l.step || 0} (${l.tool})`;
+      if (l.ts) lastTs = l.ts;
+    }
+    // wallSeconds counts only time the server was up: earlier outages are taken out too
+    const down = lines.filter(l => l.type === 'resume').reduce((a, l) => a + (l.downMs || 0), 0);
+    log.started = Date.now() - Math.max(0, lastTs - Date.parse(st.at) - down);
+    log.write({ type: 'resume', at: new Date().toISOString(), afterAction: log.actions, calls: log.calls, downMs: Date.now() - lastTs, ...(parted ? { parted } : {}) });
+    return { log, parted };
+  }
   write(o) { fs.appendFileSync(this.file, JSON.stringify(o) + '\n'); }
   // count: false for the second and later steps of a batch, which rides on the batch's one action
   action(tool, input, out, metrics, { count = true, step, why } = {}) {
@@ -41,7 +70,7 @@ export class RunLog {
     const last = this.curve[this.curve.length - 1];
     if (!last || last.milestones !== metrics.milestones || last.research !== metrics.research || this.actions % 10 === 0)
       this.curve.push({ action: this.actions, t: metrics.gameSeconds, milestones: metrics.milestones, research: metrics.research, k: metrics.kardashev });
-    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ...(why ? { why: String(why).slice(0, 2000) } : {}) });
+    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ts: Date.now(), ...(why ? { why: String(why).slice(0, 2000) } : {}) });
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {

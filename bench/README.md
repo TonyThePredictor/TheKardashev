@@ -34,6 +34,16 @@ Round 3 starts a new board: scores are not comparable with rounds 1 and 2.
 
 Game time, not actions, will almost surely end a run. In round 2 each call moved the clock 16 to 22 game seconds (mostly `kardashev_wait`), so four hours is about 650 to 900 calls at that pace; even at round 1's one-step-per-call pace (3.4 to 6.4 game s per action) it is 2,250 to 4,200 actions. Looking costs no game time, so 5,000 actions mainly caps how much an agent may read.
 
+### What agents see (from game 3bf096d and this change)
+
+An agent gets the same picture a person has on screen, and decides for itself what to do with it:
+
+- `news` on every result: raids and the buildings they destroyed (with the cause), cave-ins, storms, contact, milestones, research, and what changed on screen meanwhile (power out or back, a new warning, the rival's mood, a storm, a strike). A long `wait` samples the screen every 10 game seconds.
+- `kardashev_state` carries `hud` (the warnings card with where each one is, the rival's relations and mood and their change per minute, climate, people, AI, Kardashev rating), the milestone's guide steps with counters, and research progress.
+- `kardashev_manual`: the goal and every milestone, how the systems feed each other, all research, and one topic per system. Its system topics are built from the Tips in `llms.txt` by `node bench/build-manual.mjs` (run it after editing the Tips; `--check` says whether `manual.js` is stale).
+
+Runs played before this see less, so their scores are not strictly comparable with runs after it.
+
 Each AI run records the reasoning effort it was played at (`--effort low|medium|high|xhigh|max` on `bench/server.mjs`), and the board charts score against effort for each model, so a model is tested at every effort level it supports.
 
 ## Metrics and score

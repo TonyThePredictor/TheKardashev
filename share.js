@@ -69,6 +69,8 @@ function tick() {
 // a replay runs the scan itself, once after each call, as the benchmark harness's clock did (replay.js)
 setInterval(() => { if (!K.replay) tick(); }, 1000);
 K.warnTick = tick;
+// the same warnings for agents (kardashev_state's hud): a fresh scan, as plain text with where they are
+K.warnings = () => scan().map(a => ({ warning: a.text.replace(/<[^>]+>/g, ''), ...(a.x !== undefined && a.x !== null ? { x: Math.floor(a.x), y: Math.floor(a.y), depth: -(a.z || 0), where: where(a.x, a.y, a.z) } : {}), fix: a.tip }));
 $('alerts').addEventListener('click', ev => {
   const b = ev.target.closest('[data-al]'); if (!b) return; ev.stopPropagation();
   const a = list[+b.dataset.al]; if (!a || a.x === undefined || a.x === null) return;

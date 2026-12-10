@@ -22,5 +22,5 @@ When the run is over, reply with: the summary line from finish (score, milestone
 
 Every result may carry a `news` field: things that happened in the world since your last call (buildings lost and why, raids, first contact, milestones, power out, new warnings, the rival's mood). Read it. kardashev_state has a `hud` with what a player sees on screen (warnings, rival relations, climate, people) and a `progress` section (time since the last milestone and research, production rates, falling stocks), and kardashev_manual explains the goal, each system and how the systems affect each other (manual reads cost an action but no game time).
 If play.mjs ever says it cannot connect to the server (the machine restarted), restart it once with:
-  cd {DIR} && CHROMIUM_PATH=/opt/pw-browsers/chromium NODE_PATH=$(npm root -g) nohup node bench/server.mjs --resume bench/runs/$(ls bench/runs | grep {RUN} | tail -1) --port {PORT} > /tmp/srv-{{PORT}}.log 2>&1 &
+  cd {DIR} && CHROMIUM_PATH=/opt/pw-browsers/chromium NODE_PATH=$(npm root -g) nohup node bench/server.mjs --resume bench/runs/$(ls bench/runs | grep {RUN} | tail -1) --port {PORT} > /tmp/srv-{PORT}.log 2>&1 &
 then wait 10 seconds and carry on. That is the only time you may start a server.

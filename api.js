@@ -72,6 +72,7 @@ function entInfo(e) {
   { const st = e.status && K.statusText ? K.statusText(e.status) : ''; if (st && st !== e.status) o.statusText = st; }
   if (BUILD[e.type] && BUILD[e.type].fluid && e.fnets) o.pipes = fluidPorts(e);
   if ((e.k === 'belt' || e.k === 'splitter') && e.items && e.items.length) { const c = {}; for (const it of e.items) c[it.item] = (c[it.item] || 0) + 1; o.carrying = c; }
+  if (typeof boostOf === 'function' && BUILD[e.type] && (BUILD[e.type].elec || e.k === 'furnace')) { const bo = boostOf(e); if (bo && (bo.speed || bo.power || bo.prod)) o.boostedBy = { speed: bo.speed, power: bo.power, extraOutput: bo.prod }; }
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';

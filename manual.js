@@ -26,7 +26,7 @@ const MANUAL_TIPS = {
   "Research packs: Brass (red), Mechanism (green), Chemistry (blue), Logic (purple), Orbit (white, only from satellites). Later techs cost more per age."
  ],
  "trains": [
-  "Trains: lay rails, place stations, build a freight train (two locomotives, two wagons) on a station, fuel it, and set its route. Inserters load wagons while it waits. Trains reverse at dead ends.",
+  "Trains: lay rails, place stations, place a freight train (two locomotives, two wagons) on a run of at least 4 rails and fuel it (`kardashev_train`; inspect a station for train ids). A train visits every station on its line in turn (no route to set), waiting while inserters load or unload its wagons. Trains reverse at dead ends.",
   "Rail semaphores (research Rail semaphores) stand beside a rail and guard the rail they face. They cut the track into blocks: a train only rolls into a block no other train holds or has claimed. Junction semaphores also need the next gate along the train's way to be clear. Put semaphores at both ends of each track of a passing loop so two trains can share a single line; trains route round blocks other trains hold, and two trains that hold each other up for several seconds turn round."
  ],
  "signals": [

@@ -36,8 +36,41 @@ const layerOf = z => G.layers[-(z ?? G.player.z)];
 const DIRN = { north: 0, east: 1, south: 2, west: 3, n: 0, e: 1, s: 2, w: 3 };
 const dirOf = d => typeof d === 'number' ? d & 3 : DIRN[String(d || 'north').toLowerCase()] ?? 0;
 const tileName = t => ['grass', 'dry grass', 'sand', 'water', 'deep water', 'sinkhole', 'rock', 'floor', 'empty space', 'deck'][t];
+// What a hand craft lacks, in raw terms: walks the recipe down through intermediates the way craft() does
+function craftShort(id, n) {
+  const have = { ...G.inv }, short = {};
+  const need = (item, k, depth) => {
+    const got = Math.min(have[item] || 0, k); have[item] = (have[item] || 0) - got; k -= got; if (k <= 0) return;
+    const r = depth < 6 && RECIPES.find(q => q.out[item] && !q.by && recipeUnlocked(q));
+    if (!r) { short[item] = (short[item] || 0) + k; return; }
+    const times = Math.ceil(k / r.out[item]);
+    for (const [i, c] of Object.entries(r.in)) need(i, c * times, depth + 1);
+  };
+  const r = RECIPE[id]; if (!r) return '';
+  for (const [i, c] of Object.entries(r.in)) need(i, c * n, 0);
+  const miss = Object.entries(short).map(([k, v]) => `${v} ${k}`);
+  return miss.length ? ': short of ' + miss.join(', ') : '';
+}
+// A fluid machine's pipe networks: any pipe touching any edge tile joins it. Each network holds one fluid;
+// a machine fills an output into a network already holding it, else into an empty one it does not draw from.
+function fluidPorts(e) {
+  const r = e.recipe && RECIPE[e.recipe], fin = Object.keys((r && r.fin) || {}), fout = Object.keys((r && r.fout) || {});
+  const wants = { boiler: ['water'], engine: ['steam'], reactor: ['water'] }[e.k] || fin;
+  const makes = { boiler: ['steam'], pump: ['water'], well: ['crude'] }[e.k] || fout;
+  const P = G.planet, at = n => { for (const [x, y] of edgeTiles(e)) { const o = P.entAt(x, y); if (o && o.fnet === n) return { x: o.x, y: o.y }; } return null; };
+  const nets = (e.fnets || []).map(n => ({ fluid: n.fluid || 'empty', amount: Math.round(n.amt), capacity: n.cap, pipeAt: at(n) || undefined }));
+  const out = { networks: nets, drawsFrom: wants, fillsInto: makes };
+  const has = new Set((e.fnets || []).map(n => n.fluid).filter(Boolean)), missing = wants.filter(f => !has.has(f));
+  if (missing.length) out.noNetworkWith = missing;
+  const lacking = makes.filter(f => fluidRoom(e, f) <= 0);
+  if (lacking.length) out.noRoomFor = lacking;
+  out.how = 'A pipe touching any side tile joins this machine to that pipe network. Every fluid needs its own network: give each fluid it draws or makes a separate pipe network (pipes of different networks must not touch each other).';
+  return out;
+}
 function entInfo(e) {
   const o = { type: e.type, x: e.x, y: e.y, w: e.w, h: e.h, dir: ['north', 'east', 'south', 'west'][e.dir], status: e.status || '' };
+  { const st = e.status && K.statusText ? K.statusText(e.status) : ''; if (st && st !== e.status) o.statusText = st; }
+  if (BUILD[e.type] && BUILD[e.type].fluid && e.fnets) o.pipes = fluidPorts(e);
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
@@ -110,6 +143,9 @@ function freeSpotNear(P, item, x, y, d) {
   return null;
 }
 
+// Links between buildings (pipe networks, power, caves) are worked out at the start of the next tick;
+// a read right after a build does that work first, so it answers about what is there now.
+function fresh() { if (World.dirty || G.worlds.some(w => w.layers.some(L => L.dirty))) rebuildAll(); }
 // What the HUD shows a person at a glance, as data: the warnings card, the rival, climate,
 // people, the AI and the Kardashev rating. Read-only, so it never touches the game's dice.
 function hud() {
@@ -181,6 +217,7 @@ function goalSteps(g) {
 const API = {
   state() {
     need();
+    fresh();
     const p = G.player, P = G.planet, g = GOALS[G.goal], cave = P.z < 0 && P.caveAt(Math.floor(p.x), Math.floor(p.y));
     return { ok: true, player: { planet: p.w, x: +p.x.toFixed(2), y: +p.y.toFixed(2), tileX: Math.floor(p.x), tileY: Math.floor(p.y), depth: -p.z, reach: REACH },
       colonies: G.worlds.map(w => w.id), flight: G.flight ? { kind: G.flight.kind, from: G.flight.from, to: G.flight.dest, secondsLeft: +(FLIGHT.land - G.flight.t).toFixed(1) } : null,
@@ -191,7 +228,7 @@ const API = {
       progress: progressFacts(),
       ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
       power: { inUseW: Math.round(G.power.now), capacityW: Math.round(G.power.cap), problems: powerTrouble() }, age: AGES[G.age].name, ruins: ruinsBrief(),
-      cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length } : null };
+      cave: cave ? { water: +cave.level.toFixed(3), strain: +(cave.strain / STRAIN_MAX).toFixed(3), unsupportedTiles: cave.unsup.length, unsupportedAt: cave.unsup.slice(0, 12).map(i => [i % P.W, (i / P.W) | 0]), rule: 'a cave floor tile is supported when rock or a timber prop is within 2 tiles of it' } : null };
   },
   // a text map around the engineer: one character per tile
   look(radius = 12) {
@@ -218,7 +255,7 @@ const API = {
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
-    need(); const P = G.planet; if (!P.inb(x, y)) return fail('off the map');
+    need(); fresh(); const P = G.planet; if (!P.inb(x, y)) return fail('off the map');
     const k = P.idx(x, y), e = P.entAt(x, y), c = P.z < 0 && P.caveAt(x, y);
     return { ok: true, tile: tileName(P.tile[k]), ore: P.ore[k] ? { type: ORE[P.ore[k]], amount: Math.round(P.amt[k]) } : null,
       feature: P.feat[k] ? (P.feat[k] === 1 ? 'tree' : 'boulder') : null, building: e ? entInfo(e) : null,
@@ -305,7 +342,7 @@ const API = {
     const o = { ok: true, id: item, name: it.name, stack: it.stack, about: DESC[item] || null };
     if (it.fuel) o.fuelJoules = it.fuel;
     if (b) { o.building = { kind: b.kind, width: b.w || 1, height: b.h || 1, rotates: !!b.rot, onePerTile: (b.w || 1) === 1 && (b.h || 1) === 1 };
-      for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
+      for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range', 'ammo', 'fuelItem', 'spent', 'cool', 'hp', 'dmg', 'surface', 'tunnel', 'water', 'store', 'fluid']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
     if (ITEMS[item].tile) o.placedOn = item === 'hull-plate' ? 'empty space next to the deck of an orbital platform' : ITEMS[item].tile === 'deck' ? 'open cloud on a gas giant, next to an existing deck' : 'sinkholes, water or lava at the surface';
     if (r) o.recipe = { needs: r.in, makes: r.out, seconds: r.t, in: r.by || 'hand or assembler', research: r.tech ? (TECH[r.tech] ? TECH[r.tech].name : r.tech) : null, unlocked: recipeUnlocked(r) };
     return o;
@@ -331,7 +368,7 @@ const API = {
     need(); const r = RECIPE[recipe]; if (!r) return fail('unknown recipe');
     if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');
     if (!recipeUnlocked(r)) return fail('needs research: ' + r.tech);
-    const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials (missing parts are made automatically if the raw plates are there)');
+    const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
     return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
   },
   recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, seconds: r.t, in: r.by || 'hand or assembler', canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },

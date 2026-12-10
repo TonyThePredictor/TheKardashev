@@ -56,7 +56,7 @@ function accepts(e, item) {
       if (!b.elec && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50))) return true;
       if (furnaceRecipeFor(item)) { if (!e.inp) return !e.out || e.out.item === furnaceRecipeFor(item).id; return e.inp.item === item && e.inp.n < 50; }
       return false;
-    case 'drill': case 'boiler': case 'thruster': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
+    case 'drill': case 'boiler': case 'thruster': case 'mpump': return !!(b.burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 50)));
     case 'inserter': return !!(BUILD[e.type].burner && isFuel(item) && (!e.fuel || (e.fuel.item === item && e.fuel.n < 5)));
     case 'reactor': return item === b.fuelItem && (!e.fuel || e.fuel.n < 10);
     case 'booster': return !!ITEMS[item].chip && Object.values(e.inv).reduce((a, b) => a + b, 0) < b.slots;
@@ -100,7 +100,7 @@ function insert(e, item) {
       if (isFuel(item) && (!e.fuel || e.fuel.item === item) && !(furnaceRecipeFor(item))) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; }
       if (furnaceRecipeFor(item)) { e.inp ? e.inp.n++ : e.inp = { item, n: 1 }; return true; }
       return false;
-    case 'drill': case 'boiler': case 'thruster': case 'inserter': e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
+    case 'drill': case 'boiler': case 'thruster': case 'mpump': case 'inserter': e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
     case 'reactor': if (!accepts(e, item)) return false; e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true;
   }
   return false;

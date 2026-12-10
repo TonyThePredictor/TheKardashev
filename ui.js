@@ -1165,6 +1165,7 @@ $('bBots').onclick = () => { sfx('place'); location.hash = 'bench'; location.rel
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
-window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx };
+window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx,
+  statusText: s => ((STATUS[s] || [])[0] || '') }; // the words a building's panel shows for its status (api.js)
 requestAnimationFrame(frame);
 }

@@ -54,7 +54,10 @@ function entInfo(e) {
   if (e.k === 'sema') { const P = G.layers[-e.z]; o.state = semaState(P, e); o.guards = semaRail(P, e); }
   if (e.k === 'lamp') o.lit = !!e.lit;
   if (WIREABLE.has(e.k) && G.layers[-e.z]) { const P = G.layers[-e.z], w = wiresOf(e); if (w.length) { o.wires = w.length; o.signals = { ...netSignals(P, e, 0) }; if (e.k === 'combi') o.signalsFront = { ...netSignals(P, e, 1) }; } }
-  if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; }
+  if (e.k === 'silo') { o.rocketParts = e.parts; o.partsNeeded = ROCKET_PARTS; o.payload = e.payload; o.autoLaunch = !!e.auto; o.cargoRoute = e.route || null; if (e.cargo && Object.keys(e.cargo).length) o.cargo = e.cargo; if (e.store && Object.keys(e.store).length) o.broughtBack = e.store; }
+  if (e.k === 'chest' && BUILD[e.type].logi === 'requester') o.request = e.req || null;
+  if ((e.k === 'pipe' || e.k === 'tank') && e.fnet) o.fluidNetwork = { fluid: e.fnet.fluid || null, amount: Math.round(e.fnet.amt), capacity: e.fnet.cap, pieces: e.fnet.members.length };
+  if (e.k === 'stop' && G.layers[-e.z]) o.trains = trainsOn(G.layers[-e.z]).map(t => ({ id: t.id, state: t.state, headingFor: t.stop + 1, fuel: t.fuel || null, cargoStacks: t.invs.map(i => stacks(i)), wagonSlots: BUILD['cargo-wagon'].slots }));
   return o;
 }
 
@@ -308,19 +311,71 @@ const API = {
     }
     return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(`nothing within reach (${REACH} tiles) has output to take`);
   },
-  take(x, y) {
+  // what: leave out for the output (and a chest's, lift's or silo's contents); or 'fuel', 'input',
+  // 'payload' or an item id to take that back out of a machine, as its panel allows
+  take(x, y, what) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
     const got = {}, give = (it, n) => { if (it && n > 0) { invAdd(G.inv, it, n); got[it] = (got[it] || 0) + n; } };
+    if (what) {
+      if (what === 'fuel') { if (e.fuel) give(e.fuel.item, e.fuel.n); e.fuel = null; }
+      else if (what === 'input') { if (e.inp) give(e.inp.item, e.inp.n); e.inp = null; }
+      else if (what === 'payload') { if (e.payload) give(e.payload, 1); e.payload = null; }
+      else if (ITEMS[what]) { for (const inv of [e.inv, e.recv, e.store, e.cargo]) if (inv && inv[what]) { give(what, inv[what]); delete inv[what]; } }
+      else return fail('what: fuel, input, payload, or an item id');
+      return Object.keys(got).length ? { ok: true, took: got } : fail(`it holds no ${what}`);
+    }
     if (e.out) { give(e.out.item, e.out.n); e.out = null; }
+    if (e.k === 'silo' && e.store) { for (const k in e.store) give(k, e.store[k]); e.store = {}; }
     if (e.k === 'chest' || e.k === 'hub' || e.k === 'farm') { for (const k in e.inv) give(k, e.inv[k]); e.inv = {}; }
     if (e.recv) { for (const k in e.recv) give(k, e.recv[k]); e.recv = {}; }
     return { ok: true, took: got };
   },
+  // a rocket silo's switches: launch by itself when ready, and the planet or platform its cargo hold flies to
+  siloSettings(x, y, { auto, route } = {}) {
+    need(); const e = G.planet.entAt(x, y); if (!e || e.k !== 'silo') return fail('no rocket silo there');
+    if (route !== undefined) {
+      if (route && !G.worlds.some(w => w.id === route)) return fail('route: the id of a colonized planet or platform (see kardashev_planets), or "" for none');
+      if (route && !(G.tech.done['interplanetary-trade'] || G.plats.length)) return fail('cargo routes need Interplanetary trade research (or an orbital platform)');
+      e.route = route || null; if (!e.cargo) e.cargo = {};
+    }
+    if (auto !== undefined) e.auto = !!auto;
+    return { ok: true, building: entInfo(e) };
+  },
+  // what a requester chest asks the drones to bring (a stack of it)
+  request(x, y, item) {
+    need(); const e = G.planet.entAt(x, y); if (!e || e.k !== 'chest' || BUILD[e.type].logi !== 'requester') return fail('no requester chest there');
+    if (!item) { e.req = null; return { ok: true, building: entInfo(e) }; }
+    if (!ITEMS[item] || ITEMS[item].fluidOnly || ITEMS[item].payload) return fail('not an item drones can carry');
+    e.req = { item, n: ITEMS[item].stack }; return { ok: true, building: entInfo(e) };
+  },
+  // empty a pipe network of its fluid, so another fluid can use it
+  flush(x, y) {
+    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'pipe' && e.k !== 'tank') || !e.fnet) return fail('no pipe or tank there');
+    if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
+    const was = e.fnet.fluid; flushNet(e.fnet); return { ok: true, emptied: was || 'nothing' };
+  },
+  // refuel a freight train from the inventory, or pick it back up with its cargo (ids: inspect a station)
+  train(id, action) {
+    need(); const i = G.trains.findIndex(q => q.id === +id); if (i < 0) return fail('no train with that id: inspect a station to see its trains');
+    const t = G.trains[i];
+    if (action === 'fuel') {
+      const f = ['solid-fuel', 'coal', 'wood'].find(k => G.inv[k] > 0 && (!t.fuel || t.fuel.item === k)); if (!f) return fail('you carry no solid fuel, coal or wood it can burn');
+      const n = Math.min(G.inv[f], 50 - (t.fuel ? t.fuel.n : 0)); if (n <= 0) return fail('its tank is full (50)');
+      invTake(G.inv, f, n); t.fuel ? t.fuel.n += n : t.fuel = { item: f, n }; return { ok: true, fuel: t.fuel };
+    }
+    if (action === 'pick_up') {
+      for (const inv of t.invs) for (const k in inv) invAdd(G.inv, k, inv[k]); if (t.fuel) invAdd(G.inv, t.fuel.item, t.fuel.n);
+      invAdd(G.inv, 'freight-train', 1); G.trains.splice(i, 1); return { ok: true, pickedUp: t.id };
+    }
+    return fail('action: fuel or pick_up');
+  },
   setRecipe(x, y, recipe) {
-    need(); const e = G.planet.entAt(x, y); if (!e || e.k !== 'assembler') return fail('no assembling machine there');
-    const r = RECIPE[recipe]; if (!r || r.by || !recipeUnlocked(r)) return fail('recipe not available');
-    for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.recipe = recipe;
+    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail('no assembling machine, distiller, reactor vat or centrifuge there');
+    // chemical machines (distiller, reactor vat, centrifuge) take the recipes made in them, as their panel does
+    const by = e.k === 'chem' ? BUILD[e.type].makes : undefined, r = RECIPE[recipe];
+    if (!r || r.by !== by || !recipeUnlocked(r)) return fail(e.k === 'chem' ? `not a recipe for this machine: it makes ${RECIPES.filter(q => q.by === by && recipeUnlocked(q)).map(q => q.id).join(', ') || 'nothing unlocked yet'}` : 'recipe not available');
+    if (e.recipe !== recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.fbuf = {}; e.recipe = recipe; }
     return { ok: true, building: entInfo(e) };
   },
   research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
@@ -473,8 +528,12 @@ const TOOLS = [
   { name: 'kardashev_insert', description: 'Put items from the inventory into a building within reach (fuel, ore, ingredients, science packs). By hand an assembler takes any amount of its recipe\'s ingredients and a lab any amount of packs; furnaces, boilers and drills hold 50 fuel. To fill many buildings at once use kardashev_feed.', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
   { name: 'kardashev_feed', description: 'Put one item into every machine within reach that takes it, shared out evenly: coal into all furnaces, boilers and burner drills, ore into furnaces, plates into the assemblers whose recipe needs them, packs into labs. count caps the total (default: all you carry), per sets how many each building gets, types limits it to some building types (e.g. ["stone-furnace"]); chests, lifts, silos, homes and other stores are filled only when named in types.', inputSchema: { type: 'object', properties: { item: { type: 'string', enum: Object.keys(ITEMS) }, count: { type: 'integer', minimum: 1 }, per: { type: 'integer', minimum: 1 }, types: { type: 'array', items: { type: 'string' } } }, required: ['item'] }, run: a => API.feed(a.item, a) },
   { name: 'kardashev_collect', description: 'Take the output of every furnace, assembler and other machine within reach, and what arrived at any lift end, into the inventory. chests: true empties chests too; types limits it to some building types.', inputSchema: { type: 'object', properties: { chests: { type: 'boolean', default: false }, types: { type: 'array', items: { type: 'string' } } } }, run: a => API.collect(a || {}) },
-  { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest or lift within reach, into the inventory.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.take(a.x, a.y) },
-  { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
+  { name: 'kardashev_take', description: 'Take the output of a furnace or assembler, or everything in a chest, lift or silo store within reach, into the inventory. what takes something else back out instead: "fuel", "input" (a furnace\'s ore), "payload", or an item id (from an assembler, lab or other machine).', inputSchema: { type: 'object', properties: { ...xy, what: { type: 'string', description: 'optional: fuel, input, payload, or an item id to take back out' } }, required: ['x', 'y'] }, run: a => API.take(a.x, a.y, a.what) },
+  { name: 'kardashev_silo_settings', description: 'Set a rocket silo\'s switches: auto (true: launch by itself whenever a rocket is ready with an orbit payload or cargo for its route) and route (the planet or platform id its cargo hold flies to, "" for none; needs Interplanetary trade research or a platform).', inputSchema: { type: 'object', properties: { ...xy, auto: { type: 'boolean' }, route: { type: 'string' } }, required: ['x', 'y'] }, run: a => API.siloSettings(a.x, a.y, a) },
+  { name: 'kardashev_request', description: 'Choose what a requester chest asks logistics drones to bring (a stack of that item). Leave item out to clear the request.', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) } }, required: ['x', 'y'] }, run: a => API.request(a.x, a.y, a.item) },
+  { name: 'kardashev_flush', description: 'Empty the pipe network through the pipe or tank at x,y of its fluid, so it can carry another fluid.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.flush(a.x, a.y) },
+  { name: 'kardashev_train', description: 'Refuel a freight train from your inventory (action "fuel": solid fuel, coal or wood, up to 50) or pick it back up with its cargo and fuel (action "pick_up"). kardashev_inspect on a station lists the trains on that layer with their ids.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, action: { type: 'string', enum: ['fuel', 'pick_up'] } }, required: ['id', 'action'] }, run: a => API.train(a.id, a.action) },
+  { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine, distiller, reactor vat or centrifuge makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
   { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, how to colonize the others, and the rules of the strange worlds (Ashen is a lava world, Nix an ice world, Moru a gas giant with no ground).', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
   { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector, mining ship or platform keel, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },

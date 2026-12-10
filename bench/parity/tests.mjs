@@ -527,4 +527,71 @@ export const TESTS = [
       const f = await a.do('item_info', { item: 'force-field' }); need(f.building.power && f.building.range, 'force field: power and range');
     },
     judge: () => [G.power.cap > 0, 'capacity ' + G.power.cap] },
+  // Learned from the manual only: inserters take from behind and feed what the building in front accepts,
+  // machines never put their output out by themselves. Chest > burner inserter > furnace > inserter > assembler > inserter > chest.
+  { name: 'machine-chain', system: 'inserters chaining machines (manual belts topic)', give: { items: { ...STEAM_KIT, assembler: 1, inserter: 2, 'burner-inserter': 1, 'stone-furnace': 1, chest: 2, 'iron-ore': 100, coal: 150 }, techs: ['automation'] },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'belts' }), t = m.text.join(' ');
+      need(/takes from the tile behind it and drops on the tile it faces/.test(t), 'manual: which way an inserter moves items');
+      need(/only picks up what the building in front accepts/.test(t), 'manual: what an inserter picks up');
+      need(/output of furnaces, assemblers/.test(t) && /never put their output out by themselves/.test(t), 'manual: who takes a machine\'s output');
+      need(m.buildings && m.buildings.some(b => b.id === 'inserter'), 'manual belts: inserter tooltip');
+      const b = await a.do('manual', { topic: 'basics' }); need(/stops when 100 plates/.test(b.text.join(' ')), 'manual: furnace output limit');
+      const s = await steam(a), lk = await a.look(14);
+      const spot = a.block(lk, 10, 4, OPEN, s.pole); need(spot, 'no room for a chain');
+      const [x, y] = spot;
+      await a.near(x + 4, y + 1);
+      await a.do('place', { item: 'chest', x, y: y + 1 }); await a.do('place', { item: 'burner-inserter', x: x + 1, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'stone-furnace', x: x + 2, y }); await a.do('place', { item: 'inserter', x: x + 4, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'assembler', x: x + 5, y }); await a.do('set_recipe', { x: x + 5, y, recipe: 'iron-gear' });
+      await a.do('place', { item: 'inserter', x: x + 8, y: y + 1, dir: 'east' }); await a.do('place', { item: 'chest', x: x + 9, y: y + 1 });
+      await a.do('insert', { x, y: y + 1, item: 'iron-ore', count: 100 }); await a.do('insert', { x, y: y + 1, item: 'coal', count: 30 });
+      await a.do('insert', { x: x + 1, y: y + 1, item: 'coal', count: 2 });
+      await poleLine(a, s.pole, [x + 4, y + 3], 6); await a.near(x + 8, y + 3); await a.do('place', { item: 'pole', x: x + 8, y: y + 3 });
+      await a.wait(120);
+      const c = await a.do('inspect', { x: x + 9, y: y + 1 });
+      need(c.building.contents && c.building.contents['iron-gear'] > 0, 'no gears at the end: furnace ' + JSON.stringify((await a.do('inspect', { x: x + 2, y })).building).slice(0, 200) + ' assembler ' + JSON.stringify((await a.do('inspect', { x: x + 5, y })).building).slice(0, 200));
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'chest' && e.inv && e.inv['iron-gear'] > 0), 'a chest holds gears made from ore'] },
+
+  // A pack the research does not use waits in the lab; take without what says what it holds and how to get it.
+  { name: 'lab-packs', system: 'packs stranded in a lab, research progress kept per research', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 20, 'green-science': 10 } },
+    async play(a) {
+      const r = await a.do('manual', { topic: 'research' }), t = r.text.join(' ');
+      need(/Progress is kept per research/.test(t), 'manual: does switching research lose progress');
+      need(/inserters cannot take them out/.test(t), 'manual: getting packs back out of a lab');
+      const lk = await a.look(10), spot = a.block(lk, 3, 3, OPEN); await a.near(spot[0], spot[1]);
+      await a.do('place', { item: 'lab', x: spot[0], y: spot[1] });
+      await a.do('insert', { x: spot[0], y: spot[1], item: 'green-science', count: 10 });
+      const tk = await a.do('take', { x: spot[0], y: spot[1] });
+      need(tk.holds && tk.holds['green-science'] === 10 && /what/.test(tk.note || ''), 'take on a lab: what it holds: ' + JSON.stringify(tk));
+      const t2 = await a.do('take', { x: spot[0], y: spot[1], what: 'green-science' }); need(t2.took['green-science'] === 10, 'take what: ' + JSON.stringify(t2));
+    },
+    judge: () => [(G.inv['green-science'] || 0) === 10, 'packs back in pockets: ' + (G.inv['green-science'] || 0)] },
+
+  // The manual names what a distiller makes as the recipes and pipes name it, and says each output needs its own pipe.
+  { name: 'manual-oil', system: 'distiller outputs in the manual and recipes', give: { items: {}, techs: ['automation', 'logistic-science', 'industrial-revolution', 'oil-processing'] },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'oil' }), t = m.text.join(' ');
+      const rc = (await a.do('recipes')).recipes.find(r => r.id === 'crude-distill'); need(rc && rc.fluidsOut, 'recipes: distiller fluids');
+      for (const f of Object.keys(rc.fluidsOut)) need(new RegExp('\\b' + f + '\\b', 'i').test(t), 'manual oil does not name ' + f);
+      need(/its own pipe/.test(t), 'manual: distiller outputs need their own pipes');
+      need(m.buildings && m.buildings.some(b => b.id === 'distiller'), 'manual oil: distiller tooltip');
+    },
+    judge: () => [true, 'docs'] },
+
+  // Every building with a tooltip shows up in a manual topic, every tool a manual tip names exists, and every key
+  // or click the manual mentions comes with the tool that does the same.
+  { name: 'manual-coverage', system: 'the manual covers every building and names tools, not only keys', give: { items: {} },
+    async play(a) { const m = await a.do('manual'); need(m.topics && m.topics.belts, 'manual topics'); },
+    judge: () => {
+      const seen = new Set(); for (const t of Object.keys(MANUAL_TIPS)) for (const b of window.KARDASHEV.tools.find(x => x.name === 'kardashev_manual').run({ topic: t }).buildings || []) seen.add(b.id);
+      const missing = Object.keys(ITEMS).filter(k => ITEMS[k].place && DESC[k] && !seen.has(k));
+      const names = new Set(window.KARDASHEV.tools.map(t => t.name)), bad = [];
+      for (const tips of Object.values(MANUAL_TIPS)) for (const tip of tips) {
+        for (const m of tip.match(/kardashev_[a-z_]+/g) || []) if (!names.has(m)) bad.push('no tool ' + m);
+        for (const sent of tip.split(/(?<=[.)])\s/)) if (/\b(press|click|Ctrl\+)/i.test(sent) && !/kardashev_/.test(sent)) bad.push('key without tool: ' + sent.slice(0, 60));
+      }
+      return [!missing.length && !bad.length, (missing.length ? 'not in any topic: ' + missing.join(' ') + '. ' : '') + bad.join('; ')];
+    } },
 ];

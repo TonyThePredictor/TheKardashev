@@ -710,4 +710,14 @@ export const TESTS = [
       const p2 = (await a.do('state')).power.problems; need(!p2.length, 'still unpowered: ' + JSON.stringify(p2));
     },
     judge: () => [[...G.planet.ents.values()].some(e => e.type === 'lab' && e.net >= 0 && curWorld().nets.get(e.net).cap > 0), 'lab powered'] },
+  { name: 'reminder-waits', system: 'reminder: an idle machine and where what it lacks waits', give: { items: { assembler: 1, chest: 1, 'iron-plate': 40 }, techs: ['automation'] },
+    async play(a) {
+      const lk = await a.look(10), sp = a.block(lk, 5, 3, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'assembler', x: sp[0], y: sp[1] }); await a.do('set_recipe', { x: sp[0], y: sp[1], recipe: 'iron-gear' });
+      await a.do('place', { item: 'chest', x: sp[0] + 4, y: sp[1] + 1 }); await a.do('insert', { x: sp[0] + 4, y: sp[1] + 1, item: 'iron-plate', count: 40 });
+      await a.wait(240); const w = await a.wait(90);
+      const m = /It lacks Iron plate\. (\d+) Iron plate wait in the Wooden chest at (\d+),(\d+)\./.exec(w.reminder || ''); need(m, 'reminder: where the plates wait: ' + w.reminder);
+      await a.do('take', { x: +m[2], y: +m[3] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-plate', count: 20 });
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'assembler' && (e.inv['iron-plate'] || 0) + (e.out ? 1 : 0) + (e.prog > 0 ? 1 : 0) > 0), 'assembler fed'] },
 ];

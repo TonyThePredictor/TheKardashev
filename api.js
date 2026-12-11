@@ -891,6 +891,15 @@ K.remindSample = () => {
   for (const id of [...RM.idle.keys()]) if (!seen.has(id)) RM.idle.delete(id);
 };
 const nm = it => (ITEMS[it] && ITEMS[it].name) || it;
+// where an item waits on this layer (machine outputs, chests, lift ends), nearest to a building first; or who makes it
+const waitsFor = (item, near) => {
+  const d = b => Math.hypot(b.x - near.x, b.y - near.y), got = [];
+  for (const b of G.planet.ents.values()) { if (b === near || b.k === 'rival') continue; const n = (b.out && b.out.item === item ? b.out.n : 0) + ((b.k === 'chest' || b.k === 'hub') && b.inv ? b.inv[item] || 0 : 0) + (b.recv ? b.recv[item] || 0 : 0); if (n >= 1) got.push({ b, n: Math.floor(n) }); }
+  got.sort((p, q) => d(p.b) - d(q.b));
+  if (got.length) return ` ${got.slice(0, 2).map(g => `${g.n} ${nm(item)} wait in the ${where(g.b)}`).join('; ')}.`;
+  const mk = [...G.planet.ents.values()].filter(m => m !== near && ((m.k === 'assembler' || m.k === 'chem') && m.recipe && RECIPE[m.recipe] && RECIPE[m.recipe].out[item] || m.k === 'furnace' && m.recipe && RECIPE[m.recipe] && RECIPE[m.recipe].out[item])).slice(0, 2);
+  return mk.length ? ` None waits on this layer; ${mk.map(m => 'the ' + where(m)).join(' and ')} make${mk.length === 1 ? 's' : ''} it.` : ` None waits on this layer and nothing here makes it.`;
+};
 const where = e => `${nm(e.type)} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furnace' ? ` (${nm(RECIPE[e.recipe] && Object.keys(RECIPE[e.recipe].out)[0] || e.recipe)})` : '');
 // one call's reminder, or null. ctx: { tool, ok, error } of the call just made (none for a person)
 K.reminder = (ctx = {}) => {
@@ -916,9 +925,9 @@ K.reminder = (ctx = {}) => {
   let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && (!still || w.since < still.w.since)) still = { e, w }; }
   if (still && can('not-producing')) { RM.idle.delete(still.e.id); const e = still.e, w = still.w.why; let fact = '';
     if (w === 'blocked' && e.out) fact = ` ${Math.floor(e.out.n)} ${nm(e.out.item)} wait in it and nothing takes them out.`;
-    else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.`; }
+    else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.` + miss.slice(0, 2).map(k => waitsFor(k, e)).join(''); }
     else if (w === 'nofuel') fact = ' Its fuel slot is empty.';
-    else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.`; }
+    else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.` + miss.slice(0, 2).map(k => waitsFor(k, e)).join(''); }
     return say('not-producing', `The ${where(e)} ${IDLE_WHY[w]} for ${mins(t - still.w.since)} minutes.${fact} Why is it not producing?`); }
   return null;
 };

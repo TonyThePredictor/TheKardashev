@@ -99,7 +99,7 @@ export class Game {
       // rules v4: now and then a question when nothing moves (api.js K.reminder)
       if (K.reminder && result && typeof result === 'object') {
         const bad = result.ok === false ? (Array.isArray(result.results) && result.results.length ? result.results[result.results.length - 1] : result) : null;
-        const rem = K.reminder({ tool: bad && bad.tool || name, ok: !bad, error: bad && bad.error });
+        const rem = K.reminder({ tool: bad && bad.tool || name, ok: !bad, error: bad && bad.error, input: bad && bad.tool ? bad.input : input });
         if (rem) result = { reminder: rem.text, ...result }; // first, so it is read
       }
       if (G.events.length > 500) G.events.splice(0, G.events.length - 100);

@@ -72,7 +72,7 @@ export class RunLog {
     const last = this.curve[this.curve.length - 1];
     if (!last || last.milestones !== metrics.milestones || last.research !== metrics.research || this.actions % 10 === 0)
       this.curve.push({ action: this.actions, t: metrics.gameSeconds, milestones: metrics.milestones, research: metrics.research, k: metrics.kardashev });
-    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ts: Date.now(), ...(why ? { why: String(why).slice(0, 2000) } : {}) });
+    this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ts: Date.now(), ...(out.result && out.result.reminder ? { reminder: out.result.reminder } : {}), ...(why ? { why: String(why).slice(0, 2000) } : {}) });
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
   finish(metrics, extra = {}) {
@@ -110,7 +110,10 @@ export async function act(game, log, tool, input = {}, why) {
     // a wait never runs past the end of the game-time budget
     if (name === 'kardashev_wait' && inp && inp.seconds > left.gameSeconds) inp = { ...inp, seconds: Math.max(1, left.gameSeconds) };
     const out = await game.call(name, inp);
-    const m = await game.metrics(); log.action(name, inp, out, m, { count: needAction, step, why: needAction ? why : null });
+    const m = await game.metrics();
+    // no question once the run is over: there is no next call to act on it
+    if (out.result && out.result.reminder && spent(log.budgetLeft(m), false)) { out.result = { ...out.result }; delete out.result.reminder; }
+    log.action(name, inp, out, m, { count: needAction, step, why: needAction ? why : null });
     return { ...out, m };
   };
   if (tool !== 'kardashev_batch') {

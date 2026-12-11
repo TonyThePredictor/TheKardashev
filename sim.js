@@ -246,7 +246,7 @@ function tickWorld(w) {
   // boilers burn fuel only for the share of the load that steam carries (solar goes first)
   for (const bo of boilers) {
     let use = 0; for (const [net, g] of bo.split) use += g * NETS.get(net).load;
-    bo.load = bo.cap ? use / bo.cap : 0;
+    bo.load = bo.cap ? use / bo.cap : 0; bo.useW = use; // watts drawn now (fuel-left warnings)
     if (use > 0) { burn(bo, use * TICK); const wa = BUILD.boiler.water * (use / BUILD.boiler.out) * TICK; flowUsed('fl-water', wa); if (!bo.pumpTouch) fluidTake(bo, 'water', wa); }
     for (const en of bo.engines) en.load = en.net >= 0 ? NETS.get(en.net).load : 0;
   }

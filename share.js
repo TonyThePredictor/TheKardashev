@@ -42,6 +42,12 @@ function scan() {
   }
   for (const [t, f] of Object.entries(fuel)) out.push({ key: 'fuel:' + t, cls: '', n: f.n, x: f.x, y: f.y, z: f.z,
     text: `<b>${f.n > 1 ? f.n + ' ' : ''}${esc(nm(t))}${f.n > 1 ? 's' : ''}</b> out of fuel`, tip: 'Put coal or wood in, or feed it with an inserter from a fuel chest or belt.' });
+  // boilers that will run dry soon at what they burn now
+  for (const L of w.layers) for (const e of L.ents.values()) {
+    if (e.k !== 'boiler' || !(e.useW > 0)) continue;
+    const f = e.fuel && ITEMS[e.fuel.item] && ITEMS[e.fuel.item].fuel ? e.fuel : null, mins = ((f ? f.n * ITEMS[f.item].fuel : 0) + (e.energy || 0)) / e.useW / 60;
+    if (mins > 0 && mins < 5) out.push({ key: 'fuelsoon:' + e.id, cls: 'warn', x: e.x + 1, y: e.y + 1, z: L.z, text: `<b>${esc(nm(e.type))}</b> fuel for ${Math.max(1, Math.round(mins))} min`, tip: (f ? `${f.n} ${nm(f.item)} left in its fuel slot` : 'Its fuel slot is empty; only what it already burns is left') + ` at the rate it burns now (${Math.round(e.useW / 1000)} kW).` });
+  }
   const pt = typeof powerTrouble === 'function' ? powerTrouble(w) : [];
   if (pt.length) {
     let at = null; for (const L of w.layers) for (const e of L.ents.values()) if (!at && (e.k === 'boiler' || e.k === 'engine') && e.status !== 'working') at = { x: e.x + 1, y: e.y + 1, z: L.z };

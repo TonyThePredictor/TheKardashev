@@ -603,11 +603,11 @@ export const TESTS = [
       need(got.length <= 6, 'more than one reminder per 5 minutes: ' + got.length);
     },
     judge: () => [true, 'reminder'] },
-  { name: 'reminder-hand-fed', system: 'reminder: the same building fed by hand over and over', give: { items: { 'stone-furnace': 1, coal: 40 } },
+  { name: 'reminder-hand-fed', system: 'reminder: the same building fed by hand over and over', give: { items: { 'stone-furnace': 1, 'iron-ore': 40 } },
     async play(a) {
       const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
       await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
-      let r = null; for (let k = 0; k < 25 && !r; k++) r = (await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 1 })).reminder;
+      let r = null; for (let k = 0; k < 25 && !r; k++) r = (await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 1 })).reminder;
       need(r && /by hand 8 times in the last 30 minutes\..* Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
     },
     judge: () => [true, 'reminder'] },
@@ -625,7 +625,10 @@ export const TESTS = [
     async play(a) {
       const st = await a.do('state'); let r = null;
       for (let k = 0; k < 3; k++) r = (await a.call('take', { x: st.player.tileX + 3, y: st.player.tileY + 3 })).reminder || r;
-      need(r && /failed the same way 3 times in a row\. Why\?/.test(r), 'no repeated-failure reminder: ' + r);
+      need(r && /^take at -?\d+,-?\d+ has failed 3 times in a row: ".+"\. Why\?$/.test(r), 'no repeated-failure reminder naming the call and its error: ' + r);
+      // counted in calls: 3 more failures take no game time and ask again at 6
+      let r2 = null; for (let k = 0; k < 3; k++) r2 = (await a.call('take', { x: st.player.tileX + 3, y: st.player.tileY + 3 })).reminder || r2;
+      need(r2 && /failed 6 times in a row/.test(r2), 'no second repeated-failure reminder at 6: ' + r2);
     },
     judge: () => [true, 'reminder'] },
   // ---------- error recovery: hit an error, recover using only what its message says ----------
@@ -720,4 +723,80 @@ export const TESTS = [
       await a.do('take', { x: +m[2], y: +m[3] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-plate', count: 20 });
     },
     judge: () => [[...G.planet.ents.values()].some(e => e.type === 'assembler' && (e.inv['iron-plate'] || 0) + (e.out ? 1 : 0) + (e.prog > 0 ? 1 : 0) > 0), 'assembler fed'] },
+  // The same building is not asked about again and again: after a question, it waits 30 minutes (then 60...).
+  { name: 'reminder-backoff', system: 'reminder: one building is not asked about over and over', give: { items: { 'stone-furnace': 1, 'iron-ore': 10 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 10 });
+      const got = []; for (let k = 0; k < 9; k++) { const w = await a.wait(200); if (w.reminder && /no fuel/.test(w.reminder)) got.push(w.reminder); }
+      need(got.length === 1, 'same idle furnace asked about ' + got.length + ' times in 30 minutes: ' + JSON.stringify(got));
+    },
+    judge: () => [true, 'reminder'] },
+  // Hand-feeding coal while a drill on coal already makes it: the reminder says where coal is made.
+  { name: 'reminder-coal-maker', system: 'reminder: hand-fed fuel names the drill that makes it', give: { items: { 'burner-drill': 1, chest: 1, 'stone-furnace': 1, coal: 40 } },
+    async play(a) {
+      const lk = await a.look(30), me = a.me(lk), cs = a.tiles(lk, c => c === 'c').filter(([x, y]) => ['c'].includes(a.charAt(lk, x + 1, y)) && a.charAt(lk, x, y + 1) === 'c' && a.charAt(lk, x + 1, y + 1) === 'c' && OPEN(a.charAt(lk, x + 2, y) || '#'))
+        .sort((p, q) => Math.hypot(p[0] - me[0], p[1] - me[1]) - Math.hypot(q[0] - me[0], q[1] - me[1]));
+      need(cs.length, 'no 2x2 coal patch in view'); const [cx, cy] = cs[0]; await a.near(cx, cy);
+      await a.do('place', { item: 'burner-drill', x: cx, y: cy, dir: 'east' }); await a.do('place', { item: 'chest', x: cx + 2, y: cy });
+      await a.do('insert', { x: cx, y: cy, item: 'coal', count: 5 });
+      const lk2 = await a.look(10), sp = a.block(lk2, 2, 2, OPEN, [cx - 4, cy - 4]); await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
+      await a.wait(300); await a.wait(300); await a.wait(100); // past the first ten minutes, when hand-fed fuel is not asked about
+      let r = null; for (let k = 0; k < 25 && !(r && /by hand/.test(r)); k++) { const i = await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 1 }); if (i.reminder) r = i.reminder; const w = await a.wait(30); if (w.reminder) r = w.reminder; }
+      need(r && /by hand/.test(r) && /(burner mining drill|chest)/i.test(r) && !/nothing makes/i.test(r), 'hand-fed coal reminder does not say where coal is made: ' + r);
+    },
+    judge: () => [true, 'reminder'] },
+  // Before a raid: relations fall toward -40 and the forecast says how fast and why.
+  { name: 'reminder-raid', system: 'reminder: relations with the rival falling toward raids', give: { items: {}, setup: () => { const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time; r.rel = -20; curWorld().climate = 95; } },
+    async play(a) {
+      let r = null; for (let k = 0; k < 8 && !r; k++) { const w = await a.wait(20); if (w.reminder && /raids begin/.test(w.reminder)) r = w.reminder; }
+      const m = /Relations with the .+ are (-?\d+) and fall ([\d.]+) a minute: they reach -40, where raids begin, in about (\d+) minutes\. Per minute: .*Climate damage -[\d.]+.*\. Why are they falling\?/.exec(r || '');
+      need(m, 'no raid forecast naming the rate and causes: ' + r);
+      const rv = await a.do('rivals'); need(rv.rivals.some(x => x.relationsPerMinute && x.relationsPerMinute['Climate damage'] < 0), 'rivals: the same cause');
+    },
+    judge: () => [true, 'reminder'] },
+  // A boiler about to run dry shows a warning with how long its fuel lasts.
+  { name: 'warn-fuel', system: 'warning: boiler fuel running out', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 10 } },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(12);
+      const spot = a.block(lk, 3, 3, OPEN, [s.pole[0] + 2, s.pole[1] + 2]); need(spot, 'no room for a lab');
+      await a.do('place', { item: 'lab', x: spot[0], y: spot[1] }); await placeClear(a, { item: 'pole', x: spot[0] + 3, y: spot[1] + 1 });
+      const st = await a.do('state'); await a.do('research', { tech: st.research.available[0] }); await a.do('insert', { x: spot[0], y: spot[1], item: 'red-science', count: 10 });
+      await a.do('take', { x: s.boiler[0], y: s.boiler[1], what: 'coal' }); await a.do('insert', { x: s.boiler[0], y: s.boiler[1], item: 'coal', count: 1 }); await a.wait(3);
+      const w = (await a.do('state')).hud.warnings.find(x => /fuel for \d+ min/.test(x.warning));
+      need(w && w.x !== undefined && /fuel slot is empty|Coal left/i.test(w.fix), 'no fuel-left warning at the boiler: ' + JSON.stringify((await a.do('state')).hud.warnings));
+      await a.do('insert', { x: s.boiler[0], y: s.boiler[1], item: 'coal', count: 40 }); await a.wait(2);
+      need(!(await a.do('state')).hud.warnings.some(x => /fuel for/.test(x.warning)), 'warning stays after refuelling');
+    },
+    judge: () => [true, 'warning'] },
+  // Out of reach: the error gives the distance, where the engineer is and a tile to walk to.
+  { name: 'err-reach', system: 'error: a building out of reach', give: { items: { chest: 1, coal: 10 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 1, 1, OPEN, [a.me(lk)[0] + 2, a.me(lk)[1]]);
+      await a.do('place', { item: 'chest', x: sp[0], y: sp[1] }); await a.near(sp[0] + 20, sp[1]); await a.near(sp[0] + 20, sp[1]);
+      const r = await a.call('insert', { x: sp[0], y: sp[1], item: 'coal', count: 10 }); need(r.ok === false, 'reached from far away?');
+      const m = /out of reach: .* is [\d.]+ tiles from the engineer at [\d.]+,[\d.]+; reach is \d+\. kardashev_walk to (-?\d+),(-?\d+) first\./.exec(r.error); need(m, 'reach error: where to walk: ' + r.error);
+      await a.do('walk', { x: +m[1], y: +m[2] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 10 });
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'chest' && e.inv.coal === 10), 'chest filled'] },
+  // Placing on your own feet names a tile to step to.
+  { name: 'err-standing', system: 'error: placing a building where the engineer stands', give: { items: { 'stone-furnace': 1 } },
+    async play(a) {
+      const st = await a.do('state'), x = st.player.tileX, y = st.player.tileY;
+      const r = await a.call('place', { item: 'stone-furnace', x, y }); need(r.ok === false, 'placed on the engineer?');
+      const m = /standing inside that 2x2 footprint: kardashev_walk to (-?\d+),(-?\d+)/.exec(r.error || ''); if (!m && /tree|boulder|taken|water/.test(r.error)) return; // the start tile was not open
+      need(m, 'standing error: where to step: ' + r.error);
+      await a.do('walk', { x: +m[1], y: +m[2] }); await a.do('place', { item: 'stone-furnace', x, y });
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'stone-furnace'), 'furnace placed'] },
+  // Boxed in by rock: the walk error says so, names what is on each side, and the agent digs out.
+  { name: 'err-route', system: 'error: no open route out (boxed in by trees)', give: { items: {}, setup: () => { const P = G.planet, x = Math.floor(G.player.x), y = Math.floor(G.player.y); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) { const k = P.idx(x + i, y + j); P.tile[k] = T_GRASS; P.feat[k] = 1; P.ore[k] = 0; const e = P.entAt(x + i, y + j); if (e) P.remove(e); } } },
+    async play(a) {
+      const st = await a.do('state'), x = st.player.tileX, y = st.player.tileY;
+      const r = await a.call('walk', { x: x + 6, y }); need(r.ok === false, 'walked through rock?');
+      need(/boxed in \(east (.+), west/.test(r.error) && /kardashev_mine/.test(r.error), 'route error: boxed in and what is around: ' + r.error);
+      await a.do('mine', { x: x + 1, y, times: 3 }); await a.near(x + 1, y);
+      const f = await a.call('walk', { x: x + 200, y }); need(f.ok === false && /more than 90 tiles/.test(f.error), 'far walk error: ' + f.error);
+    },
+    judge: () => [Math.floor(G.player.x) > 0, 'out of the box'] },
 ];

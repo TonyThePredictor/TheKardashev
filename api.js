@@ -127,6 +127,51 @@ function blockedWhy(P, item, x, y, d) {
 }
 // stores and carriers that kardashev_feed fills only when named in types
 const FEED_SKIP = new Set(['chest', 'hub', 'wagon', 'lift', 'tradepost', 'pad', 'chute', 'silo', 'barracks', 'turret', 'booster', 'dock', 'compute', 'house', 'market']);
+// ---------- error messages that say what is there and how to go on (bench/parity error tests) ----------
+// what stands on or covers a tile, in words
+function tileSays(P, x, y) {
+  if (!P.inb(x, y)) return 'off the map';
+  const k = P.idx(x, y), e = P.entAt(x, y);
+  if (e) return `a ${(ITEMS[e.type] ? ITEMS[e.type].name : e.type).toLowerCase()} (top-left at ${e.x},${e.y})`;
+  if (P.feat[k]) return P.feat[k] === 1 ? 'a tree' : 'a boulder';
+  const t = P.tile[k], ore = P.ore[k] ? ORE[P.ore[k]] : null;
+  if (t === T_ROCK) return ore ? `${ore} inside rock (dig it out from open floor next to it)` : 'rock';
+  return tileName(t) + (ore ? ` with ${ore}` : '');
+}
+// the building nearest a tile, within d tiles (agents often aim one tile off a building's top-left)
+function nearBuilding(x, y, d = 3, test = () => true) {
+  let best = null, bd = 1e9;
+  for (const e of G.planet.ents.values()) { if (e.k === 'rival' || !test(e)) continue; const dx = Math.max(e.x - x, 0, x - (e.x + e.w - 1)), dy = Math.max(e.y - y, 0, y - (e.y + e.h - 1)), dd = Math.max(dx, dy); if (dd <= d && dd < bd) { bd = dd; best = e; } }
+  return best ? ` Nearest: a ${ITEMS[best.type].name.toLowerCase()} with its top-left at ${best.x},${best.y} (${best.w}x${best.h}).` : '';
+}
+// the nearest open tile the engineer can stand on
+function standNear(P, x, y) {
+  for (let r = 1; r <= 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && P.inb(x + i, y + j) && walkable(P, x + i + 0.5, y + j + 0.5)) return [x + i, y + j];
+  return null;
+}
+// the nearest tiles of each ore the engineer can hand-mine (on open ground, not inside rock)
+function oreNear(P, x, y, R = 30) {
+  const best = {};
+  for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const tx = x + i, ty = y + j; if (!P.inb(tx, ty)) continue; const k = P.idx(tx, ty); if (!P.ore[k] || P.tile[k] === T_ROCK || P.entAt(tx, ty)) continue;
+    const o = ORE[P.ore[k]], d = Math.hypot(i, j); if (o === 'crude-oil') continue; if (!best[o] || d < best[o].d) best[o] = { d, x: tx, y: ty }; }
+  return Object.entries(best).sort((a, b) => a[1].d - b[1].d).slice(0, 5).map(([o, b]) => `${o} at ${b.x},${b.y}`).join(', ');
+}
+// close matches for an unknown id
+function idHint(id, ids) {
+  const w = String(id || '').toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2);
+  const m = ids.filter(k => w.some(x => k.includes(x) || x.includes(k))).slice(0, 6);
+  return m.length ? `; did you mean ${m.join(', ')}?` : '';
+}
+// where an item you lack can be had: queued in crafting, or held by a building within reach
+function whereToGet(item) {
+  const q = G.queue.filter(q => q.id === item || (RECIPE[q.id] && RECIPE[q.id].out[item] && q.final));
+  let out = '';
+  if (q.length) { let secs = 0; for (const e of G.queue) { secs += (e.left - (e.p || 0)) * (RECIPE[e.id] ? RECIPE[e.id].t : 0); if (q.includes(e)) break; } out += ` ${q.reduce((a, e) => a + e.left, 0)} are queued in hand crafting, ready in about ${Math.ceil(secs)} s (kardashev_state shows the queue).`; }
+  const has = [];
+  for (const e of G.planet.ents.values()) { if (e.k === 'rival' || reachTo(e) > REACH) continue; const n = (e.out && e.out.item === item ? e.out.n : 0) + ((e.k === 'chest' || e.k === 'hub' || e.k === 'lift') && e.inv ? e.inv[item] || 0 : 0) + (e.recv ? e.recv[item] || 0 : 0); if (n >= 1) has.push(`${ITEMS[e.type].name.toLowerCase()} at ${e.x},${e.y} holds ${Math.floor(n)}`); }
+  if (has.length) out += ` Within reach: ${has.slice(0, 4).join('; ')} (kardashev_take or kardashev_collect).`;
+  return out;
+}
 // why a building refused an item put in by hand
 function whyRefused(e, item) {
   if (e.k === 'assembler' || e.k === 'chem') return !e.recipe ? 'it has no recipe yet: kardashev_set_recipe first' : `${item} is not an ingredient of ${e.recipe} (it needs ${Object.keys(RECIPE[e.recipe].in).join(', ')})`;
@@ -134,7 +179,13 @@ function whyRefused(e, item) {
   if (e.k === 'inserter') return BUILD[e.type].burner ? (isFuel(item) ? 'its fuel slot is full (10) or holds another fuel' : 'it burns fuel only') : 'electric inserters take no items';
   if (e.k === 'furnace') return isFuel(item) ? 'its fuel slot is full (50) or holds another fuel' : furnaceRecipeFor(item) ? 'its input is full (50) or holds another ore, or its output must be taken first' : `${item} is not fuel and cannot be smelted`;
   if (e.k === 'lift') return 'the lift is full (8 stacks): wait for it to carry them';
-  return 'it does not take that item, or it is full';
+  const nmE = ITEMS[e.type].name.toLowerCase();
+  if (e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'thruster') return isFuel(item) && BUILD[e.type].burner ? 'its fuel slot is full (50) or holds another fuel' : `a ${nmE} takes only fuel` + (BUILD[e.type].burner ? ' (coal, wood, solid fuel)' : ': it runs on electricity and takes nothing by hand');
+  if (e.k === 'chest' || e.k === 'hub' || e.k === 'wagon' || e.k === 'pad' || e.k === 'chute') return `it is full (${BUILD[e.type].slots || ''} stacks)`;
+  if (e.k === 'reactor') return `it takes only ${BUILD[e.type].fuelItem}, at most 10`;
+  if (e.k === 'turret') return BUILD[e.type].elec ? 'a laser tower takes nothing: it runs on power' : 'it takes only rounds, at most 200';
+  if (e.k === 'silo') return 'a silo takes rocket part ingredients (inspect it: partIngredients) and one payload, or cargo once it has a route';
+  return `a ${nmE} does not take ${item} by hand (kardashev_item_info ${e.type} says what it is for)`;
 }
 // the nearest top-left corner within reach where the building fits as it faces
 function freeSpotNear(P, item, x, y, d) {
@@ -305,7 +356,7 @@ const API = {
     }
     analog.x = analog.y = 0;
     const arrived = Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) < 0.8;
-    return { ok: arrived, x: +G.player.x.toFixed(2), y: +G.player.y.toFixed(2), ...(arrived ? {} : { error: P.inb(x, y) && !walkable(P, x + 0.5, y + 0.5) ? 'that tile cannot be stood on (tree, rock, water or a building): walk next to it instead' : 'could not get there: no open route within 90 tiles (trees, rock, water or buildings in the way); mine a way through or pick another tile' }) };
+    return { ok: arrived, x: +G.player.x.toFixed(2), y: +G.player.y.toFixed(2), ...(arrived ? {} : { error: P.inb(x, y) && !walkable(P, x + 0.5, y + 0.5) ? `${x},${y} cannot be stood on: it is ${tileSays(P, x, y)}.` + (standNear(P, x, y) ? ` Nearest tile you can stand on: ${standNear(P, x, y).join(',')}.` : ' Walk next to it instead.') : 'could not get there: no open route within 90 tiles (trees, rock, water or buildings in the way); mine a way through or pick another tile' }) };
   },
   // hold "mine" on a tile: ore, tree, boulder, diggable rock, or a building (picks it up)
   async mine(x, y, times = 1, { signal } = {}) {
@@ -324,12 +375,13 @@ const API = {
     p.mining = null;
     const done = (p.mined || 0) - start;
     const rs = !done && ruinAt(G.planet, x, y);
-    return done ? { ok: true, mined: done, inventory: G.inv } : fail(rs ? (ruinDigBlock(rs) || 'could not dig the ruin') : 'nothing to mine there (rock can only be dug next to open floor)');
+    return done ? { ok: true, mined: done, inventory: G.inv } : fail(rs ? (ruinDigBlock(rs) || 'could not dig the ruin') : (() => { const P = G.planet, here = tileSays(P, x, y), near = oreNear(P, Math.floor(G.player.x), Math.floor(G.player.y));
+      return `nothing to mine at ${x},${y}: it is ${here}${P.tile[P.idx(x, y)] === T_ROCK && !canDig(P, x, y) ? ', and rock can only be dug next to open floor' : ''}.` + (near ? ` Nearest ore on open ground: ${near}.` : ' No ore on open ground within 30 tiles.'); })());
   },
   // pick a building back up, with whatever it holds
   async pickUp(x, y, { signal } = {}) {
     need(); const p = G.player, e = G.planet.entAt(x, y);
-    if (!e || e.k === 'rival') return fail('no building of yours there');
+    if (!e || e.k === 'rival') return fail(`no building of yours at ${x},${y}.` + nearBuilding(x, y));
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
     p.mining = { x, y, p: 0 }; const t0 = G.time;
     while (!(signal && signal.aborted) && G.planet.ents.has(e.id) && p.mining && G.time - t0 < 2) await advance(10);
@@ -338,10 +390,10 @@ const API = {
   },
   canPlace(item, x, y, dir) {
     const P = G.planet, d = dirOf(dir);
-    if (!ITEMS[item]) return 'unknown item';
+    if (!ITEMS[item]) return `unknown item ${item}` + idHint(item, Object.keys(ITEMS).filter(k => ITEMS[k].place || ITEMS[k].tile));
     if (ITEMS[item].tile) return tileItemCheck(P, item, x, y);
     if (!BUILD[item]) return 'not placeable';
-    if (!(G.inv[item] > 0)) return 'none in inventory: craft it first';
+    if (!(G.inv[item] > 0)) return 'none in inventory: craft it first.' + whereToGet(item);
     { const d = Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y); if (d > REACH) return `out of reach: the top-left tile (${x}, ${y}) is ${d.toFixed(1)} tiles from the engineer at (${G.player.x.toFixed(1)}, ${G.player.y.toFixed(1)}); reach is ${REACH}, measured to that tile's centre`; }
     if (ITEMS[item].train) return !railAt(P, x, y) ? 'trains go on a rail' : trainOnTile(P, x, y) ? 'a train is already there' : '';
     const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
@@ -356,14 +408,14 @@ const API = {
     need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
     const P = G.planet, d = dirOf(dir);
     if (ITEMS[item].tile) { tileItemApply(P, item, x, y); invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
-    if (ITEMS[item].train) { const t = placeTrain(P, x, y, d); if (!t) return fail('a train needs at least 4 tiles of connected rail'); invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id }; }
+    if (ITEMS[item].train) { const t = placeTrain(P, x, y, d); if (!t) { let n = 0; const seen = new Set(), st = [[x, y]]; while (st.length && n < 50) { const [cx, cy] = st.pop(), k = cx + ',' + cy; if (seen.has(k) || !railAt(P, cx, cy)) continue; seen.add(k); n++; for (const nb of railNbrs(P, cx, cy)) st.push(nb); } return fail(`a train needs a run of at least 4 connected rails: the rail at ${x},${y} joins ${n} rail tile${n === 1 ? '' : 's'}`); } invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id }; }
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
     return { ok: true, building: entInfo(e), entity: e };
   },
   // everything the game's tooltips tell a person about an item or building
   itemInfo(item) {
-    const it = ITEMS[item]; if (!it) return fail('unknown item');
+    const it = ITEMS[item]; if (!it) return fail(`unknown item ${item}` + idHint(item, Object.keys(ITEMS)));
     const b = BUILD[item], r = RECIPES.find(r => r.out && r.out[item]);
     const o = { ok: true, id: item, name: it.name, stack: it.stack, about: DESC[item] || null };
     if (it.fuel) o.fuelJoules = it.fuel;
@@ -376,7 +428,7 @@ const API = {
   // a straight row of one-tile buildings (belts, pipes, rails, roads, walls...) in one go
   placeLine(item, x0, y0, x1, y1, dir) {
     need(); const b = BUILD[item];
-    if (!ITEMS[item]) return fail('unknown item');
+    if (!ITEMS[item]) return fail(`unknown item ${item}` + idHint(item, Object.keys(ITEMS)));
     if (![x0, y0, x1, y1].every(Number.isInteger)) return fail('give both ends as integers: x0, y0 (start) and x1, y1 (end)');
     if (b && ((b.w || 1) !== 1 || (b.h || 1) !== 1)) return fail('only one-tile buildings go in a line');
     if (x0 !== x1 && y0 !== y1) return fail('the line must be straight: same x or same y at both ends');
@@ -391,7 +443,7 @@ const API = {
   },
   rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; return { ok: true, building: entInfo(e) }; },
   craft(recipe, count = 1) {
-    need(); const r = RECIPE[recipe]; if (!r) return fail('unknown recipe');
+    need(); const r = RECIPE[recipe]; if (!r) return fail(`unknown recipe ${recipe}` + idHint(recipe, RECIPES.map(q => q.id)) + ' (kardashev_recipes lists the unlocked ones)');
     if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');
     if (!recipeUnlocked(r)) return fail('needs research: ' + r.tech);
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
@@ -399,17 +451,17 @@ const API = {
   },
   recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || 'hand or assembler', canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },
   insert(x, y, item, count = 1) {
-    need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
+    need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
-    if (!ITEMS[item]) return fail('unknown item');
-    if (!(G.inv[item] > 0)) return fail(`you have no ${item}`);
+    if (!ITEMS[item]) return fail(`unknown item ${item}` + idHint(item, Object.keys(ITEMS)));
+    if (!(G.inv[item] > 0)) return fail(`you have no ${item}.` + whereToGet(item));
     const n = handInsert(e, item, Math.min(G.inv[item], Math.max(1, count | 0))); invTake(G.inv, item, n);
     return n ? { ok: true, inserted: n, building: entInfo(e) } : fail(whyRefused(e, item));
   },
   // one item into every building within reach that takes it, shared out evenly
   feed(item, { count, per, types } = {}) {
-    need(); if (!ITEMS[item]) return fail('unknown item');
-    if (!(G.inv[item] > 0)) return fail(`you have no ${item}`);
+    need(); if (!ITEMS[item]) return fail(`unknown item ${item}` + idHint(item, Object.keys(ITEMS)));
+    if (!(G.inv[item] > 0)) return fail(`you have no ${item}.` + whereToGet(item));
     const want = types && types.length ? new Set(types) : null, seen = new Set(), list = []; let far = 0;
     for (const e of G.planet.ents.values()) {
       if (seen.has(e.id) || e.k === 'belt' || e.k === 'splitter' || e.k === 'rival') continue;
@@ -443,12 +495,12 @@ const API = {
       from.push({ type: e.type, x: e.x, y: e.y, took: r.took });
     }
     const itemTypes = want && [...want].filter(k => ITEMS[k] && !BUILD[k]);
-    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(itemTypes && itemTypes.length ? `types are building types (e.g. stone-furnace, assembler, iron-chest), not items: ${itemTypes.join(', ')}` : `nothing within reach (${REACH} tiles) has output to take`);
+    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(itemTypes && itemTypes.length ? `types are building types (e.g. stone-furnace, assembler, iron-chest), not items: ${itemTypes.join(', ')}` : `nothing within reach (${REACH} tiles) has output to take` + (() => { let b = null, bd = 1e9; for (const e of G.planet.ents.values()) { if (e.k === 'rival' || !(e.out && e.out.n >= 1 || e.recv && Object.keys(e.recv).length)) continue; const d = reachTo(e); if (d < bd) { bd = d; b = e; } } return b ? `: the nearest output waits in the ${ITEMS[b.type].name.toLowerCase()} at ${b.x},${b.y}, ${bd.toFixed(0)} tiles away` : ': no machine on this layer has output waiting'; })());
   },
   // what: leave out for the output (and a chest's, lift's or silo's contents); or 'fuel', 'input',
   // 'payload' or an item id to take that back out of a machine, as its panel allows
   take(x, y, what, count) {
-    need(); const e = G.planet.entAt(x, y); if (!e) return fail('no building there');
+    need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
     if (reachTo(e) > REACH) return fail(`out of reach (${REACH} tiles): walk closer`);
     // count caps how many items in all are taken (default: everything)
     let left = count > 0 ? Math.floor(count) : Infinity;
@@ -461,7 +513,10 @@ const API = {
       else if (what === 'payload') { if (e.payload) give(e.payload, 1); e.payload = null; }
       else if (ITEMS[what]) { for (const inv of [e.inv, e.recv, e.store, e.cargo]) fromInv(inv, what); }
       else return fail('what: fuel, input, payload, or an item id');
-      return Object.keys(got).length ? { ok: true, took: got } : fail(`it holds no ${what}`);
+      if (Object.keys(got).length) return { ok: true, took: got };
+      const hold = {}; for (const inv of [e.inv, e.store, e.cargo, e.recv]) if (inv) for (const k in inv) if (inv[k] > 0) hold[k] = (hold[k] || 0) + Math.floor(inv[k]);
+      if (e.out) hold[e.out.item] = (hold[e.out.item] || 0) + Math.floor(e.out.n); if (e.fuel) hold[e.fuel.item + ' (fuel)'] = e.fuel.n; if (e.inp) hold[e.inp.item + ' (input)'] = e.inp.n;
+      return fail(`it holds no ${what}: it holds ${Object.entries(hold).map(([k, n]) => n + ' ' + k).join(', ') || 'nothing'}`);
     }
     fromSlot('out');
     if (e.k === 'silo' && e.store) fromInv(e.store);
@@ -515,14 +570,23 @@ const API = {
     return fail('action: fuel or pick_up');
   },
   setRecipe(x, y, recipe) {
-    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail('no assembling machine, distiller, reactor vat or centrifuge there');
+    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail(`no assembling machine, distiller, reactor vat or centrifuge at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '.' + nearBuilding(x, y, 3, b => b.k === 'assembler' || b.k === 'chem'));
     // chemical machines (distiller, reactor vat, centrifuge) take the recipes made in them, as their panel does
     const by = e.k === 'chem' ? BUILD[e.type].makes : undefined, r = RECIPE[recipe];
-    if (!r || r.by !== by || !recipeUnlocked(r)) return fail(e.k === 'chem' ? `not a recipe for this machine: it makes ${RECIPES.filter(q => q.by === by && recipeUnlocked(q)).map(q => q.id).join(', ') || 'nothing unlocked yet'}` : 'recipe not available');
+    if (!r || r.by !== by || !recipeUnlocked(r)) return fail(e.k === 'chem' ? `not a recipe for this machine: it makes ${RECIPES.filter(q => q.by === by && recipeUnlocked(q)).map(q => q.id).join(', ') || 'nothing unlocked yet'}` : !r ? `unknown recipe ${recipe}` + idHint(recipe, RECIPES.filter(q => !q.by).map(q => q.id)) : r.by ? `${recipe} is made in a ${r.by === 'vat' ? 'reactor vat' : r.by}, not an assembling machine` : `${recipe} needs research: ${r.tech}`);
     if (e.recipe !== recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.fbuf = {}; e.recipe = recipe; }
     return { ok: true, building: entInfo(e) };
   },
-  research(tech) { need(); const t = TECH[tech]; if (!t) return fail('unknown technology'); if (!techAvailable(t)) return fail('already done or prerequisites missing: ' + t.needs.join(', ')); G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
+  research(tech) { need(); const t = TECH[tech]; if (!t) return fail(`unknown technology ${tech}` + idHint(tech, TECHS.map(q => q.id)));
+    if (!techAvailable(t)) {
+      if (G.tech.done[t.id]) return fail(`${t.id} is already researched`);
+      const miss = t.needs.filter(n => !G.tech.done[n]), why = [];
+      if (miss.length) why.push('first research ' + miss.join(', '));
+      if (t.excl && G.tech.done[t.excl]) why.push(`it excludes ${t.excl}, which you chose`);
+      if (launches() < (t.launches || 0)) why.push(`it needs ${t.launches} rocket launches (you have ${launches()})`);
+      if (t.minAge && G.age < AGES.findIndex(a => a.id === t.minAge)) why.push(`it needs the ${t.minAge} age`);
+      return fail(`${t.id} is not available yet: ${why.join('; ') || 'its condition is not met (kardashev_manual tech says more)'}`);
+    } G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
   planets() {
     return { ok: true, here: G.player.w, launches: launches(), partsPerRocket: partsNeeded(), dysonSphere: Math.round(sphereDone() * 1000) / 10 + '%',
       planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id), character: traitSummary(p.id) })),
@@ -615,7 +679,7 @@ const API = {
   wire(ax, ay, bx, by) {
     need(); const P = G.planet, a = P.entAt(ax, ay), b = P.entAt(bx, by);
     if (!G.tech.done['signal-wiring'] && !(G.inv['signal-wire'] > 0)) return fail('research Signal wiring first');
-    for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return fail('out of reach');
+    for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return fail(`out of reach: ${x},${y} is ${Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y).toFixed(1)} tiles from the engineer; reach is ${REACH}`);
     const r = wireToggle(P, a, a ? portAt(a, ax, ay) : 0, b, b ? portAt(b, bx, by) : 0);
     return r.ok ? { ok: true, cut: r.cut, a: entInfo(a), b: entInfo(b) } : fail(r.error);
   },
@@ -649,7 +713,8 @@ const API = {
       foodPoints: PEOPLE.food, eatsPerPersonPerMinute: 60 / PEOPLE.eatEvery,
       how: `Research Housing. Homes (cottage 6, row houses 24, tower block 120, arcology 1000) fill with people while they are fed and morale is 40 or more. Each person eats 1 food point a minute: grain 1, bread 4 (2 grain in a furnace), meal pack 6. Feed homes by inserter, or put food in a market hall: it supplies every home within 12 tiles (a colony hub feeds homes within 10). Farms grow grain (slower on harsh worlds and with climate damage); greenhouses grow anywhere with power. Morale starts at 50: fed +10, varied food +5 a kind, taverns (+12, 9 tiles) and broadcast towers (+15, 20 tiles), trees nearby; hunger -35, smoke from burner drills, stone furnaces and boilers within ${PEOPLE.smokeR} tiles -4 each, no power, climate damage, storms, war and mourning hurt. Workers speed up assemblers, furnaces, drills, labs and silos within a home's reach, up to +${PEOPLE.maxBoost * 100}% a machine; below morale 25 they strike and slow them down. A colony pod takes ${PEOPLE.colonists} people from the planet it launches from. Assimilated rivals keep their town and join your workforce.` };
   },
-  stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : fail('stand within one tile of mine stairs first'); },
+  stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : (() => { let b = null, bd = 1e9; for (const e of G.planet.ents.values()) if (e.k === 'stairs') { const d = Math.hypot(e.x + 0.5 - G.player.x, e.y + 0.5 - G.player.y); if (d < bd) { bd = d; b = e; } }
+    return fail('stand within one tile of mine stairs first: ' + (b ? `the nearest stairs on this layer are at ${b.x},${b.y}, ${bd.toFixed(1)} tiles away${b.pair ? '' : ' (not linked yet)'}` : 'there are none on this layer (craft and place mine-stairs)')); })(); },
 };
 K.api = API;
 
@@ -800,9 +865,11 @@ K.changes = (a, b) => {
 // player to look into why: no milestone or research for a long time, a machine that has stood still,
 // a building fed by hand over and over, the same failure again and again. Questions, never advice.
 // Worked out from the game state and the calls alone, so a run replays exactly; not saved.
-const REMIND = { gap: 900, kindGap: 1800, still: 1800, idle: 600, handN: 20, handWin: 1200, failN: 5 };
+const REMIND = { gap: 300, kindGap: 600, still: 1200, idle: 300, handN: 8, handWin: 1800, failN: 3, waiting: 600 };
+// calls that only read or let time pass: 10 minutes of nothing else is 'only waiting'
+const RM_PASSIVE = new Set(['wait', 'state', 'look', 'inspect', 'manual', 'item_info', 'recipes', 'rivals', 'planets', 'galaxy', 'production', 'production_history', 'climate', 'people', 'blueprints', 'platforms', 'megaprojects', 'ruins'].map(n => 'kardashev_' + n));
 let RM = null;
-const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0 }, t: G.time }; };
+const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0 }, t: G.time, act: G.time }; };
 K.onHandFed = (e, item) => {
   if (!RM || G.time < RM.t) rmReset(); RM.t = G.time;
   const key = e.id + ':' + item, l = RM.hand.get(key) || [];
@@ -828,12 +895,16 @@ const where = e => `${nm(e.type)} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furn
 // one call's reminder, or null. ctx: { tool, ok, error } of the call just made (none for a person)
 K.reminder = (ctx = {}) => {
   if (!RM || G.time < RM.t) rmReset(); RM.t = G.time; // a new game starts afresh
+  const t0 = G.time;
+  if (ctx.tool && ctx.ok !== false && !RM_PASSIVE.has(ctx.tool)) RM.act = t0;
   if (ctx.tool) { const sig = ctx.ok === false ? ctx.tool + '|' + String(ctx.error || '').slice(0, 80) : ''; if (sig && sig === RM.fail.sig) RM.fail.n++; else RM.fail = { sig, n: sig ? 1 : 0 }; }
   K.remindSample();
   const t = G.time, can = k => t - RM.at >= REMIND.gap && t - (RM.kind[k] ?? -1e9) >= REMIND.kindGap, say = (k, text) => { RM.at = t; RM.kind[k] = t; return { kind: k, text }; };
   const mins = s => Math.floor(s / 60);
   // the same failure again and again
   if (RM.fail.n >= REMIND.failN && can('repeated-failure')) { const n = RM.fail.n; RM.fail.n = 0; return say('repeated-failure', `This call has failed the same way ${n} times in a row. Why?`); }
+  // only waiting: nothing but waits and reads for a while (an agent only)
+  if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
   if (t - last >= REMIND.still && GOALS[G.goal] && can('no-progress')) return say('no-progress', `No milestone and no research finished for ${mins(t - last)} minutes. Why is ${GOALS[G.goal].name} not moving? kardashev_state shows its steps and progress, and kardashev_manual explains the systems it needs.`);

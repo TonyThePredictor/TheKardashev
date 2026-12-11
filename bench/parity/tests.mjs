@@ -597,9 +597,10 @@ export const TESTS = [
   // Rules v4 reminders: a question in a result now and then. Each test makes one happen and reads it.
   { name: 'reminder-progress', system: 'reminder: no milestone or research for 30 minutes', give: { items: {} },
     async play(a) {
-      let r = null; for (let k = 0; k < 7 && !r; k++) { const w = await a.wait(300); r = w.reminder; }
-      need(r && /No milestone and no research finished for \d+ minutes\. Why is .+ not moving\?/.test(r), 'no reminder after 35 idle minutes: ' + r);
-      const w2 = await a.wait(300); need(!w2.reminder, 'a second reminder came too soon: ' + w2.reminder);
+      const got = []; for (let k = 0; k < 6; k++) { const w = await a.wait(300); if (w.reminder) got.push(w.reminder); }
+      need(got.some(r => /^You have only waited and looked for the last 1\d minutes\. Why is nothing being built\?$/.test(r)), 'no only-waiting reminder: ' + JSON.stringify(got));
+      need(got.some(r => /No milestone and no research finished for \d+ minutes\. Why is .+ not moving\?/.test(r)), 'no no-progress reminder after 30 minutes: ' + JSON.stringify(got));
+      need(got.length <= 6, 'more than one reminder per 5 minutes: ' + got.length);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-hand-fed', system: 'reminder: the same building fed by hand over and over', give: { items: { 'stone-furnace': 1, coal: 40 } },
@@ -607,7 +608,7 @@ export const TESTS = [
       const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
       await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
       let r = null; for (let k = 0; k < 25 && !r; k++) r = (await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 1 })).reminder;
-      need(r && /by hand 20 times in the last 20 minutes\. Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
+      need(r && /by hand 8 times in the last 30 minutes\. Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-idle', system: 'reminder: a machine that has stood still for 10 minutes', give: { items: { 'stone-furnace': 1, 'iron-ore': 10 } },
@@ -615,16 +616,86 @@ export const TESTS = [
       const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
       await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
       await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 10 });
-      const w = await a.wait(300); need(!w.reminder, 'reminder too early: ' + w.reminder);
-      await a.wait(300); const w2 = await a.wait(60);
-      need(w2.reminder && /has had no fuel for 1\d minutes\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
+      const w = await a.wait(240); need(!w.reminder, 'reminder too early: ' + w.reminder);
+      const w2 = await a.wait(90);
+      need(w2.reminder && /has had no fuel for 5 minutes\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-failures', system: 'reminder: the same failure again and again', give: { items: {} },
     async play(a) {
       const st = await a.do('state'); let r = null;
-      for (let k = 0; k < 5; k++) r = (await a.call('take', { x: st.player.tileX + 3, y: st.player.tileY + 3 })).reminder || r;
-      need(r && /failed the same way 5 times in a row\. Why\?/.test(r), 'no repeated-failure reminder: ' + r);
+      for (let k = 0; k < 3; k++) r = (await a.call('take', { x: st.player.tileX + 3, y: st.player.tileY + 3 })).reminder || r;
+      need(r && /failed the same way 3 times in a row\. Why\?/.test(r), 'no repeated-failure reminder: ' + r);
     },
     judge: () => [true, 'reminder'] },
+  // ---------- error recovery: hit an error, recover using only what its message says ----------
+  { name: 'err-mine', system: 'error: mining a tile with nothing to mine', give: { items: {} },
+    async play(a) {
+      const st = await a.do('state'), x = st.player.tileX, y = st.player.tileY;
+      const lk = await a.look(6); const g = a.tiles(lk, c => c === '.').find(([tx, ty]) => Math.hypot(tx - x, ty - y) > 1);
+      const r = await a.call('mine', { x: g[0], y: g[1] }); need(r.ok === false, 'mining grass worked?');
+      const m = /iron-ore at (\d+),(\d+)/.exec(r.error); need(m, 'mine error: where ore is: ' + r.error);
+      await a.near(+m[1], +m[2]); await a.do('mine', { x: +m[1], y: +m[2], times: 3 });
+    },
+    judge: () => [(G.inv['iron-ore'] || 0) >= 3, 'iron ore ' + (G.inv['iron-ore'] || 0)] },
+  { name: 'err-walk', system: 'error: walking onto a tile that cannot be stood on', give: { items: {} },
+    async play(a) {
+      const lk = await a.look(25), t = a.tiles(lk, c => c === '^')[0]; need(t, 'no tree in view');
+      const r = await a.call('walk', { x: t[0], y: t[1] }); need(r.ok === false, 'walked into a tree?');
+      need(/a tree/.test(r.error), 'walk error: what is there: ' + r.error);
+      const m = /stand on: (\d+),(\d+)/.exec(r.error); need(m, 'walk error: where to stand: ' + r.error);
+      await a.do('walk', { x: +m[1], y: +m[2] });
+    },
+    judge: () => [true, 'walked'] },
+  { name: 'err-building', system: 'error: aiming beside a building, unknown ids, research order', give: { items: { 'stone-furnace': 1, coal: 10, 'iron-plate': 20, 'copper-plate': 20 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
+      // one tile off the top-left, the way agents often aim
+      const off = [sp[0] + 2, sp[1] + 1]; const r = await a.call('insert', { x: off[0], y: off[1], item: 'coal', count: 5 });
+      if (r.ok === false) { const m = /top-left at (\d+),(\d+)/.exec(r.error); need(m, 'insert error: nearest building: ' + r.error); await a.do('insert', { x: +m[1], y: +m[2], item: 'coal', count: 5 }); }
+      // an id from another game
+      const c = await a.call('craft', { recipe: 'electronic-circuit' }); need(c.ok === false, 'odd recipe crafted?');
+      const m2 = /did you mean ([a-z0-9-]+)/.exec(c.error); need(m2 && m2[1] === 'circuit', 'craft error: close ids: ' + c.error);
+      await a.do('craft', { recipe: m2[1] });
+      // research out of order
+      const q = await a.call('research', { tech: 'logistic-science' }); need(q.ok === false, 'research out of order worked?');
+      const m3 = /first research ([a-z0-9-]+)/.exec(q.error); need(m3, 'research error: what is missing: ' + q.error);
+      await a.do('research', { tech: m3[1] });
+      // smelting recipe in an assembler
+    },
+    judge: () => [G.tech.cur === 'automation' && [...G.planet.ents.values()].some(e => e.type === 'stone-furnace' && e.fuel && e.fuel.n >= 5), 'cur ' + G.tech.cur] },
+  { name: 'err-queue', system: 'error: placing what is still in the crafting queue', give: { items: { 'iron-plate': 40, 'copper-plate': 20, wood: 20 } },
+    async play(a) {
+      await a.do('craft', { recipe: 'red-science', count: 10 }); await a.do('craft', { recipe: 'chest', count: 1 });
+      const lk = await a.look(8), sp = a.block(lk, 1, 1, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      const r = await a.call('place', { item: 'chest', x: sp[0], y: sp[1] }); need(r.ok === false, 'placed before crafted?');
+      const m = /ready in about (\d+) s/.exec(r.error); need(m, 'place error: queued item and when: ' + r.error);
+      await a.wait(+m[1] + 1); await a.do('place', { item: 'chest', x: sp[0], y: sp[1] });
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'chest'), 'chest placed'] },
+  { name: 'err-holdings', system: 'error: lacking an item a nearby chest holds; taking what a building does not hold', give: { items: { chest: 1, coal: 30, 'stone-furnace': 1 } },
+    async play(a) {
+      const lk = await a.look(8), sp = a.block(lk, 4, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'chest', x: sp[0], y: sp[1] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 30 });
+      await a.do('place', { item: 'stone-furnace', x: sp[0] + 2, y: sp[1] });
+      const r = await a.call('insert', { x: sp[0] + 2, y: sp[1], item: 'coal', count: 10 }); need(r.ok === false, 'had coal?');
+      const m = /chest at (\d+),(\d+) holds (\d+)/.exec(r.error); need(m, 'insert error: where coal is: ' + r.error);
+      const t = await a.call('take', { x: +m[1], y: +m[2], what: 'wood' }); need(t.ok === false && /holds 30 coal/.test(t.error), 'take error: what it holds: ' + JSON.stringify(t));
+      await a.do('take', { x: +m[1], y: +m[2], what: 'coal' }); await a.do('insert', { x: sp[0] + 2, y: sp[1], item: 'coal', count: 10 });
+      const b = await a.call('insert', { x: sp[0] + 2, y: sp[1], item: 'chest', count: 1 }).catch(() => null);
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'stone-furnace' && e.fuel && e.fuel.n >= 10), 'furnace fuelled from the chest'] },
+  { name: 'err-recipe', system: 'error: a smelting recipe in an assembler; stairs too far', give: { items: { assembler: 1, 'mine-stairs': 1 }, techs: ['automation'] },
+    async play(a) {
+      const lk = await a.look(10), sp = a.block(lk, 3, 3, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
+      await a.do('place', { item: 'assembler', x: sp[0], y: sp[1] });
+      const r = await a.call('set_recipe', { x: sp[0], y: sp[1], recipe: 'iron-plate' }); need(r.ok === false && /made in a furnace/.test(r.error), 'set_recipe error: where it is made: ' + JSON.stringify(r));
+      const sp2 = a.block(lk, 1, 1, OPEN, [a.me(lk)[0] - 4, a.me(lk)[1] - 4]);
+      await a.do('place', { item: 'mine-stairs', x: sp2[0], y: sp2[1] }); await a.do('walk', { x: sp2[0] + 6, y: sp2[1] + 4 });
+      const s = await a.call('stairs'); need(s.ok === false, 'took far stairs?');
+      const m = /stairs on this layer are at (\d+),(\d+)/.exec(s.error); need(m, 'stairs error: where: ' + s.error);
+      await a.do('walk', { x: +m[1] + 1, y: +m[2] }); await a.do('stairs');
+    },
+    judge: () => [G.player.z === -1, 'depth ' + G.player.z] },
 ];

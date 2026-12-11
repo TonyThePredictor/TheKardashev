@@ -12,6 +12,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // (a replay's clock may hand back a promise, to play the step out on screen at its own pace)
 const advance = ms => K.manualClock ? Promise.resolve(K.manualClock(ms)) : sleep(ms);
 // distance from the engineer to the nearest tile of a building
+// what fills the engineer's pockets, biggest stacks first (pockets hold PLAYER_SLOTS stacks)
+function pocketsSay() {
+  const st = Object.entries(G.inv).filter(([k, n]) => n > 0 && ITEMS[k]).map(([k, n]) => [k, n, Math.ceil(n / ITEMS[k].stack)]).sort((a, b) => b[2] - a[2]);
+  return `your pockets are full: ${st.reduce((a, x) => a + x[2], 0)} of ${PLAYER_SLOTS} stacks. Most room goes to ` + st.slice(0, 4).map(([k, n, c]) => `${k} ${Math.floor(n)} (${c} stacks)`).join(', ') + '. kardashev_insert some into a chest, or kardashev_place what you carry, to make room.';
+}
 // "a" or "an" before a name
 const an = n => (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n;
 const reachTo = e => { const p = G.player, dx = Math.max(e.x - p.x, 0, p.x - (e.x + e.w)), dy = Math.max(e.y - p.y, 0, p.y - (e.y + e.h)); return Math.hypot(dx, dy); };
@@ -388,7 +393,7 @@ const API = {
     if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > REACH) return fail(tooFar(x, y));
     const e0 = G.planet.entAt(x, y);
     if (e0 && e0.k !== 'rival') return fail(`${an(ITEMS[e0.type].name.toLowerCase())} stands on that tile: kardashev_pick_up removes it (mine only takes ore, trees and rock)`);
-    const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = G.time;
+    const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = G.time, ev0 = G.events.length;
     p.mining = { x, y, p: 0, noEnt: true };
     const per = ruinAt(G.planet, x, y) ? ruinDigTime() + 1 : 2.5; // a ruin dig is slow
     while (!(signal && signal.aborted) && (p.mined || 0) - start < want && G.time - t0 < per * want) {
@@ -399,7 +404,8 @@ const API = {
     p.mining = null;
     const done = (p.mined || 0) - start;
     const rs = !done && ruinAt(G.planet, x, y);
-    return done ? { ok: true, mined: done, inventory: G.inv } : fail(rs ? (ruinDigBlock(rs) || 'could not dig the ruin') : (() => { const P = G.planet, here = tileSays(P, x, y), near = oreNear(P, Math.floor(G.player.x), Math.floor(G.player.y));
+    const full = !done && G.events.slice(ev0).some(ev => ev.type === 'full');
+    return done ? { ok: true, mined: done, inventory: G.inv } : full ? fail(`could not mine ${x},${y} (${tileSays(G.planet, x, y)}): ` + pocketsSay()) : fail(rs ? (ruinDigBlock(rs) || 'could not dig the ruin') : (() => { const P = G.planet, here = tileSays(P, x, y), near = oreNear(P, Math.floor(G.player.x), Math.floor(G.player.y));
       return `nothing to mine at ${x},${y}: it is ${here}${P.tile[P.idx(x, y)] === T_ROCK && !canDig(P, x, y) ? ', and rock can only be dug from a dug-out floor tile next to it (grass or sand does not count)' : ''}.` + (near ? ` Nearest ore on open ground: ${near}.` : ' No ore on open ground within 30 tiles.'); })());
   },
   // pick a building back up, with whatever it holds
@@ -857,6 +863,7 @@ K.news = evs => {
   for (const ev of evs) {
     if (ev.type === 'warhit' && !ev.rival) raidHits++;
     if (ev.type === 'fall' && ev.e) { lost[ev.e.type] = (lost[ev.e.type] || 0) + 1; where.add(`${ev.e.x},${ev.e.y}`); continue; }
+    if (ev.type === 'full' && !out.some(o => o.type === 'full')) { out.push({ type: 'full', note: `pockets full: ${PLAYER_SLOTS} stacks is all the engineer can carry; what did not fit was not taken` }); continue; }
     if (NEWS_SKIP.has(ev.type)) continue;
     const o = { type: ev.type };
     for (const k in ev) if (k !== 'type' && k !== 'e' && k !== 'ms' && k !== 'cols' && typeof ev[k] !== 'object') o[k] = k === 'html' ? plain(ev[k]) : typeof ev[k] === 'number' ? Math.round(ev[k] * 10) / 10 : ev[k];
@@ -927,7 +934,7 @@ const waitsFor = (item, near) => {
   got.sort((p, q) => d(p.b) - d(q.b));
   if (got.length) return ` ${got.slice(0, 2).map(g => `${g.n} ${nm(item)} wait in the ${where(g.b)}`).join('; ')}.`;
   const mk = [...G.planet.ents.values()].filter(m => m !== near && ((m.k === 'assembler' || m.k === 'chem') && m.recipe && RECIPE[m.recipe] && RECIPE[m.recipe].out[item] || m.k === 'furnace' && m.recipe && RECIPE[m.recipe] && RECIPE[m.recipe].out[item] || m.k === 'drill' && drillOre(m) === item)).slice(0, 2);
-  return mk.length ? ` None waits on this layer; ${mk.map(m => 'the ' + where(m)).join(' and ')} make${mk.length === 1 ? 's' : ''} it.` : ` None waits on this layer and nothing here makes it.`;
+  return mk.length ? ` No ${nm(item)} waits on this layer; ${mk.map(m => 'the ' + where(m)).join(' and ')} make${mk.length === 1 ? 's' : ''} it.` : ` No ${nm(item)} waits on this layer and nothing here makes it.`;
 };
 // the ore a drill mines (the first ore under it)
 const drillOre = m => { const P = G.planet; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) { const k = P.idx(m.x + i, m.y + j); if (P.ore[k]) return ORE[P.ore[k]]; } return null; };
@@ -951,7 +958,7 @@ K.reminder = (ctx = {}) => {
   { const r = rivalHere(); if (r && r.contact && rivalAlive(r) && r.state !== 'war' && r.rel > -40) { const per = ((r.why || []).reduce((a, [, v]) => a + v, 0) - r.rel * LINK.cool) * 60, eta = per < 0 ? (r.rel + 40) / -per : 1e9;
     if (eta <= REMIND.raidEta && rmAsk('raid', r.name, t) && can('raid-ahead')) { rmAsked('raid', r.name, t);
       const top = (r.why || []).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k, v]) => `${k} ${(v * 60).toFixed(1)}`).join(', ');
-      return say('raid-ahead', `Relations with the ${r.name} are ${Math.round(r.rel)} and fall ${(-per).toFixed(1)} a minute: they reach -40, where raids begin, in about ${Math.max(1, Math.round(eta))} minutes.` + (top ? ` Per minute: ${top}.` : '') + ' Why are they falling?'); } } }
+      return say('raid-ahead', `Relations with ${/^the /i.test(r.name) ? '' : 'the '}${r.name} are ${Math.round(r.rel)} and fall ${(-per).toFixed(1)} a minute: they reach -40, where raids begin, in about ${Math.max(1, Math.round(eta))} minutes.` + (top ? ` Per minute: ${top}.` : '') + ' Why are they falling?'); } } }
   // only waiting: nothing but waits and reads for a while (an agent only)
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // nothing moves
@@ -966,9 +973,9 @@ K.reminder = (ctx = {}) => {
   let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && rmAsk('idle', e.id, t) && (!still || w.since < still.w.since)) still = { e, w }; }
   if (still && can('not-producing')) { RM.idle.delete(still.e.id); rmAsked('idle', still.e.id, t); const e = still.e, w = still.w.why; let fact = '';
     if (w === 'blocked' && e.out) fact = ` ${Math.floor(e.out.n)} ${nm(e.out.item)} wait in it and nothing takes them out.`;
-    else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.` + miss.slice(0, 2).map(k => waitsFor(k, e)).join(''); }
+    else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.` + [...new Set(miss.slice(0, 2).map(k => waitsFor(k, e)))].join(''); }
     else if (w === 'nofuel') fact = ' Its fuel slot is empty.';
-    else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.` + miss.slice(0, 2).map(k => waitsFor(k, e)).join(''); }
+    else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.` + [...new Set(miss.slice(0, 2).map(k => waitsFor(k, e)))].join(''); }
     return say('not-producing', `The ${where(e)} ${IDLE_WHY[w]} for ${mins(t - still.w.since)} minutes.${fact} Why is it not producing?`); }
   return null;
 };

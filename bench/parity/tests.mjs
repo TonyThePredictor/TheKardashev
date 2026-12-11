@@ -799,4 +799,16 @@ export const TESTS = [
       const f = await a.call('walk', { x: x + 200, y }); need(f.ok === false && /more than 90 tiles/.test(f.error), 'far walk error: ' + f.error);
     },
     judge: () => [Math.floor(G.player.x) > 0, 'out of the box'] },
+  // Full pockets: mining a tree says the pockets are full and what fills them; the agent makes room and gets the wood.
+  { name: 'err-pockets', system: 'error: mining with full pockets', give: { items: { chest: 1 }, setup: () => { delete G.inv.wood; G.inv.stone = (G.inv.stone || 0) + (PLAYER_SLOTS - stacks(G.inv)) * ITEMS.stone.stack; } },
+    async play(a) {
+      const lk = await a.look(25), me = a.me(lk), t = a.tiles(lk, c => c === '^').sort((p, q) => Math.hypot(p[0] - me[0], p[1] - me[1]) - Math.hypot(q[0] - me[0], q[1] - me[1]))[0]; need(t, 'no tree in view');
+      const r0 = await a.call('mine', { x: t[0], y: t[1] }); if (r0.ok === false && /out of reach/.test(r0.error)) await a.near(t[0], t[1]);
+      const r = await a.call('mine', { x: t[0], y: t[1] }); need(r.ok === false, 'mined with full pockets?');
+      const m = /pockets are full: \d+ of \d+ stacks\. Most room goes to (\w[\w-]*) (\d+)/.exec(r.error || ''); need(m, 'mine error: pockets full and what fills them: ' + r.error);
+      const sp = a.block(await a.look(8), 1, 1, OPEN); await a.do('place', { item: 'chest', x: sp[0], y: sp[1] });
+      await a.do('insert', { x: sp[0], y: sp[1], item: m[1], count: +m[2] });
+      await a.do('mine', { x: t[0], y: t[1] });
+    },
+    judge: () => [(G.inv.wood || 0) >= 4, 'wood ' + (G.inv.wood || 0)] },
 ];

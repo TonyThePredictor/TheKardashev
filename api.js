@@ -310,7 +310,7 @@ const API = {
   // a text map around the engineer: one character per tile
   look(radius = 12) {
     need();
-    const r = Math.max(3, Math.min(30, radius | 0)), P = G.planet, px = Math.floor(G.player.x), py = Math.floor(G.player.y);
+    const r = Math.max(3, Math.min(30, radius | 0)), P = G.planet, px = Math.floor(G.player.x), py = Math.floor(G.player.y), clipped = (radius | 0) > 30;
     const rows = [], ents = new Map();
     for (let y = py - r; y <= py + r; y++) {
       let row = '';
@@ -323,12 +323,12 @@ const API = {
         const t = P.tile[k];
         if (P.feat[k]) row += P.feat[k] === 1 ? '^' : '0';
         else if (P.ore[k]) row += t === T_ROCK ? 'IKCSQOTWUL'[P.ore[k] - 1] : 'ikcsqotwul'[P.ore[k] - 1];
-        else row += ['.', ',', ':', '~', '~', '*', '#', '_', ' ', 'o'][t];
+        else row += ['.', ',', ':', '~', '~', '*', '#', '_', ' ', 'd'][t];
       }
       rows.push(row);
     }
-    return { ok: true, origin: { x: px - r, y: py - r }, depth: -G.player.z,
-      legend: 'Terrain: @ you, . grass, o platform deck, (blank) empty space round a platform, , dry grass, : sand, ~ water, * sinkhole, # rock, _ dug floor, ^ tree, 0 boulder. Letters are ore only (capital = ore inside rock): i iron, k copper, c coal, s stone, q quartz, o oil seep, t tungsten, w ice, u uranium, l lithium. R Thren ruin (mine it to dig for relics; kardashev_ruins). Buildings: = belt or splitter, % inserter, | pole, > stairs, $ chest, + timber prop, & wall, ! tower, X rival building, - rail, / rail semaphore, [ train station, ) signal lamp, B any other building (see buildings for type, top-left x,y and size).',
+    return { ok: true, origin: { x: px - r, y: py - r }, radius: r, ...(clipped ? { note: `radius is at most 30: this map shows 30 tiles around you; walk to see further` } : {}), depth: -G.player.z,
+      legend: 'Terrain: @ you, . grass, d platform deck, (blank) empty space round a platform, , dry grass, : sand, ~ water, * sinkhole, # rock, _ dug floor, ^ tree, 0 boulder. Letters are ore only (capital = ore inside rock): i iron, k copper, c coal, s stone, q quartz, o oil seep, t tungsten, w ice, u uranium, l lithium. R Thren ruin (mine it to dig for relics; kardashev_ruins). Buildings: = belt or splitter, % inserter, | pole, > stairs, $ chest, + timber prop, & wall, ! tower, X rival building, - rail, / rail semaphore, [ train station, ) signal lamp, B any other building (see buildings for type, top-left x,y and size).',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },
   inspect(x, y) {
@@ -723,7 +723,7 @@ const xy = { x: { type: 'integer', description: 'tile column' }, y: { type: 'int
 const strip = o => { const { entity, ...rest } = o; return rest; };
 const TOOLS = [
   { name: 'kardashev_state', description: 'Read the game state: engineer position and depth, inventory, crafting queue, current milestone, research, power, and cave water/strain when underground. Call this first.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.state() },
-  { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
+  { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. radius is at most 30 tiles; walk to see further. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
   { name: 'kardashev_inspect', description: 'Details of one tile on the current layer: terrain, ore and amount, tree or boulder, building with status and contents, cave water.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, annotations: { readOnlyHint: true }, run: a => API.inspect(a.x, a.y) },
   { name: 'kardashev_walk', description: 'Walk the engineer to a tile, routing around trees, rock, water and buildings (up to 90 tiles away). Fails if no open route exists.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.walkTo(a.x, a.y, { signal: s }) },
   { name: 'kardashev_mine', description: 'Mine a tile within 14 tiles: ore, trees (wood), boulders, rock next to dug floor (digs a tunnel), or a Thren ruin (digs it for relics, about 2.5 s a dig). It refuses a tile with a building on it: use kardashev_pick_up for that.', inputSchema: { type: 'object', properties: { ...xy, times: { type: 'integer', minimum: 1, maximum: 50, default: 1 } }, required: ['x', 'y'] }, run: (a, s) => API.mine(a.x, a.y, a.times || 1, { signal: s }) },
@@ -907,13 +907,19 @@ K.reminder = (ctx = {}) => {
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
-  if (t - last >= REMIND.still && GOALS[G.goal] && can('no-progress')) return say('no-progress', `No milestone and no research finished for ${mins(t - last)} minutes. Why is ${GOALS[G.goal].name} not moving? kardashev_state shows its steps and progress, and kardashev_manual explains the systems it needs.`);
+  if (t - last >= REMIND.still && GOALS[G.goal] && can('no-progress')) return say('no-progress', `No milestone and no research finished for ${mins(t - last)} minutes. Why is ${GOALS[G.goal].name} not moving?` + (() => { try { const p = GOALS[G.goal].check(G); return Array.isArray(p) ? ` Its progress: ${p[0]} of ${p[1]}.` : ''; } catch (e) { return ''; } })() + (G.tech.cur ? ` Research ${TECH[G.tech.cur].name} is at ${Math.round(100 * (G.tech.prog[G.tech.cur] || 0) / TECH[G.tech.cur].units)}%.` : ' No research is selected.') + ` kardashev_state shows its steps, and kardashev_manual explains the systems it needs.`);
   // fed by hand over and over
   let hb = null; for (const [k, l] of RM.hand) { const r = l.filter(x => x >= t - REMIND.handWin).length; if (r >= REMIND.handN && (!hb || r > hb.n)) hb = { k, n: r }; }
-  if (hb && can('hand-fed')) { const { e, item } = RM.handEnt.get(hb.k); RM.hand.delete(hb.k); return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes. Why is it not fed automatically?`); }
+  if (hb && can('hand-fed')) { const { e, item } = RM.handEnt.get(hb.k); RM.hand.delete(hb.k); const makers = [...G.planet.ents.values()].filter(m => (m.k === 'assembler' && m.recipe && RECIPE[m.recipe].out[item]) || (m.k === 'drill' && item.endsWith('-ore')) || (m.k === 'furnace' && m.out && m.out.item === item)).slice(0, 3);
+    return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes.` + (makers.length ? ` On this layer ${makers.map(m => where(m)).join(', ')} make${makers.length === 1 ? 's' : ''} it.` : ` Nothing on this layer makes it.`) + ' Why is it not fed automatically?'); }
   // a machine that has stood still
   let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && (!still || w.since < still.w.since)) still = { e, w }; }
-  if (still && can('not-producing')) { RM.idle.delete(still.e.id); return say('not-producing', `The ${where(still.e)} ${IDLE_WHY[still.w.why]} for ${mins(t - still.w.since)} minutes. Why is it not producing?`); }
+  if (still && can('not-producing')) { RM.idle.delete(still.e.id); const e = still.e, w = still.w.why; let fact = '';
+    if (w === 'blocked' && e.out) fact = ` ${Math.floor(e.out.n)} ${nm(e.out.item)} wait in it and nothing takes them out.`;
+    else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.`; }
+    else if (w === 'nofuel') fact = ' Its fuel slot is empty.';
+    else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.`; }
+    return say('not-producing', `The ${where(e)} ${IDLE_WHY[w]} for ${mins(t - still.w.since)} minutes.${fact} Why is it not producing?`); }
   return null;
 };
 K.remindReset = rmReset;

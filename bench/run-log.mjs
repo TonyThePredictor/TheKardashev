@@ -97,7 +97,7 @@ const BATCH_MAX = 20;
 const compact = (r, full) => {
   if (!r || typeof r !== 'object' || full) return r;
   const j = JSON.stringify(r);
-  return j.length <= 400 ? r : { ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), note: 'result shortened in a batch: read it with its own call' };
+  return j.length <= 400 ? r : { ...(r.reminder ? { reminder: r.reminder } : {}), ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
 // why: the player's own words on what this call is for, kept in the log for replays (optional)
@@ -129,5 +129,7 @@ export async function act(game, log, tool, input = {}, why) {
     results.push({ step: i + 1, tool: name, ...compact(out.result, failed || i === steps.length - 1) });
     if (failed) { ok = false; break; }
   }
-  return { result: { ok, ran: results.length, of: steps.length, ...(ok ? {} : { stoppedAt: results.length }), results }, gameSeconds: +secs.toFixed(2), metrics: m };
+  // reminders from any step go first in the batch's result, so they are read
+  const rems = results.map(r => r.reminder).filter(Boolean);
+  return { result: { ...(rems.length ? { reminder: rems.join(' ') } : {}), ok, ran: results.length, of: steps.length, ...(ok ? {} : { stoppedAt: results.length }), results }, gameSeconds: +secs.toFixed(2), metrics: m };
 }

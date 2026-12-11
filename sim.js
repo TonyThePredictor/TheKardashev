@@ -257,13 +257,23 @@ function tickWorld(w) {
   return { total, cap, dem };
 }
 
+// where an unpowered network comes closest to a powered one: the pole pair to bridge
+function powerGap(w, id) {
+  let best = null;
+  for (const P of w.layers) {
+    const mine = [], live = [];
+    for (const e of P.ents.values()) if (e.k === 'pole' || e.k === 'hub') { if (e.net === id) mine.push(e); else if (e.net >= 0 && w.nets.get(e.net) && w.nets.get(e.net).cap > 0) live.push(e); }
+    for (const a of mine) for (const b of live) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (!best || d < best.d) best = { d, a, b }; }
+  }
+  return best ? ` (its pole at ${best.a.x},${best.a.y} is ${best.d.toFixed(1)} tiles from a powered pole at ${best.b.x},${best.b.y}; poles link up to 7.5 tiles)` : ' (no powered network on this world)';
+}
 // power networks running short on a world, and why: a boiler out of fuel or water, too little supply, or no source at all
 function powerTrouble(w = curWorld()) {
   const out = [];
   for (const [id, n] of w.nets) {
     if (!(n.demand > 0) || n.sat >= 0.5) continue;
     const dry = (n.dry || []).map(d => `${ITEMS[d.type].name} at ${d.x},${d.y} has no ${d.why}`);
-    out.push({ net: id, satisfied: +n.sat.toFixed(2), why: dry.length ? dry.join('; ') : n.cap > 0 ? 'more machines than the generators can run: add engines, boilers or panels' : 'nothing makes power on this network: link a generator to it with poles' });
+    out.push({ net: id, satisfied: +n.sat.toFixed(2), why: dry.length ? dry.join('; ') : n.cap > 0 ? 'more machines than the generators can run: add engines, boilers or panels' : 'nothing makes power on this network: link a generator to it with poles' + powerGap(w, id) });
   }
   return out;
 }

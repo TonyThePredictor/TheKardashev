@@ -100,7 +100,7 @@ export class Game {
       if (K.reminder && result && typeof result === 'object') {
         const bad = result.ok === false ? (Array.isArray(result.results) && result.results.length ? result.results[result.results.length - 1] : result) : null;
         const rem = K.reminder({ tool: bad && bad.tool || name, ok: !bad, error: bad && bad.error });
-        if (rem) result.reminder = rem.text;
+        if (rem) result = { reminder: rem.text, ...result }; // first, so it is read
       }
       if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       if (result && result.entity) { const { entity, ...rest } = result; result = rest; }
@@ -127,7 +127,7 @@ export class Game {
       told.splice(30);
       const g = GOALS[G.goal];
       const rem = K.reminder ? K.reminder({ tool: 'kardashev_wait', ok: true }) : null;
-      return { result: { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}), ...(rem ? { reminder: rem.text } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
+      return { result: { ...(rem ? { reminder: rem.text } : {}), ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
     }, s);
   }
 

@@ -510,7 +510,7 @@ export const TESTS = [
       await a.do('launch', { x: sx, y: sy, planet: 'orbit' }); await a.wait(30);
       const p = await a.do('platforms'); const id = need((p.platforms || [])[0] && p.platforms[0].id, 'platforms: the new platform id: ' + JSON.stringify(p).slice(0, 300));
       await a.do('travel', { planet: id }); for (let i = 0; i < 10 && (await a.do('state')).flight; i++) await a.wait(30);
-      const lk2 = await a.look(12); const deck = a.tiles(lk2, c => c === 'o'), space = a.tiles(lk2, c => c === ' ');
+      const lk2 = await a.look(12); const deck = a.tiles(lk2, c => c === 'd'), space = a.tiles(lk2, c => c === ' ');
       const edge = need(space.find(([x, y]) => deck.some(([u, v]) => Math.abs(u - x) + Math.abs(v - y) === 1)), 'no empty space next to the deck in look');
       await a.do('place', { item: 'hull-plate', x: edge[0], y: edge[1] });
     },
@@ -599,7 +599,7 @@ export const TESTS = [
     async play(a) {
       const got = []; for (let k = 0; k < 6; k++) { const w = await a.wait(300); if (w.reminder) got.push(w.reminder); }
       need(got.some(r => /^You have only waited and looked for the last 1\d minutes\. Why is nothing being built\?$/.test(r)), 'no only-waiting reminder: ' + JSON.stringify(got));
-      need(got.some(r => /No milestone and no research finished for \d+ minutes\. Why is .+ not moving\?/.test(r)), 'no no-progress reminder after 30 minutes: ' + JSON.stringify(got));
+      need(got.some(r => /No milestone and no research finished for \d+ minutes\. Why is .+ not moving\? Its progress: \d+ of \d+\./.test(r)), 'no no-progress reminder after 30 minutes: ' + JSON.stringify(got));
       need(got.length <= 6, 'more than one reminder per 5 minutes: ' + got.length);
     },
     judge: () => [true, 'reminder'] },
@@ -608,7 +608,7 @@ export const TESTS = [
       const lk = await a.look(8), sp = a.block(lk, 2, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
       await a.do('place', { item: 'stone-furnace', x: sp[0], y: sp[1] });
       let r = null; for (let k = 0; k < 25 && !r; k++) r = (await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 1 })).reminder;
-      need(r && /by hand 8 times in the last 30 minutes\. Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
+      need(r && /by hand 8 times in the last 30 minutes\..* Why is it not fed automatically\?/.test(r) && r.includes(sp[0] + ',' + sp[1]), 'no hand-feeding reminder: ' + r);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-idle', system: 'reminder: a machine that has stood still for 10 minutes', give: { items: { 'stone-furnace': 1, 'iron-ore': 10 } },
@@ -618,7 +618,7 @@ export const TESTS = [
       await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 10 });
       const w = await a.wait(240); need(!w.reminder, 'reminder too early: ' + w.reminder);
       const w2 = await a.wait(90);
-      need(w2.reminder && /has had no fuel for 5 minutes\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
+      need(w2.reminder && /has had no fuel for 5 minutes\. Its fuel slot is empty\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-failures', system: 'reminder: the same failure again and again', give: { items: {} },
@@ -698,4 +698,16 @@ export const TESTS = [
       await a.do('walk', { x: +m[1] + 1, y: +m[2] }); await a.do('stairs');
     },
     judge: () => [G.player.z === -1, 'depth ' + G.player.z] },
+  { name: 'err-power', system: 'error: a power network with no generator says where to bridge', give: { items: { ...STEAM_KIT, lab: 1, pole: 10, 'red-science': 10 } },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(20);
+      const spot = a.block(lk, 3, 4, OPEN, [s.pole[0] + 12, s.pole[1]]); need(spot, 'no room for a lab');
+      await a.near(spot[0], spot[1]); await a.do('place', { item: 'lab', x: spot[0], y: spot[1] }); await a.do('place', { item: 'pole', x: spot[0] + 1, y: spot[1] + 3 });
+      const st = await a.do('state'); await a.do('research', { tech: st.research.available[0] }); await a.do('insert', { x: spot[0], y: spot[1], item: 'red-science', count: 10 }); await a.wait(5);
+      const p = (await a.do('state')).power.problems; need(p && p.length, 'no power problem shown');
+      const m = /its pole at (\d+),(\d+) is ([\d.]+) tiles from a powered pole at (\d+),(\d+)/.exec(p[0].why); need(m, 'power problem: where to bridge: ' + p[0].why);
+      await poleLine(a, [+m[4], +m[5]], [+m[1], +m[2]], 6); await a.wait(5);
+      const p2 = (await a.do('state')).power.problems; need(!p2.length, 'still unpowered: ' + JSON.stringify(p2));
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'lab' && e.net >= 0 && curWorld().nets.get(e.net).cap > 0), 'lab powered'] },
 ];

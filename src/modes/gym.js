@@ -24,8 +24,8 @@ const SYSTEMS = [
   { id: 'steam', name: 'Steam power and the electric grid', files: ['sim.js'], tools: ['place', 'inspect', 'state'], builds: ['offshore-pump', 'boiler', 'steam-engine', 'pole'] },
   { id: 'workshop', name: 'Workshop (coal-fired basic parts)', files: ['sim.js', 'data.js'], tools: ['place', 'set_recipe', 'insert', 'collect'], builds: ['workshop'] },
   { id: 'assembly', name: 'Assemblers and fabricators', files: ['sim.js', 'data.js'], tools: ['set_recipe', 'insert', 'collect'], builds: ['assembler', 'assembler-2', 'fabricator'] },
-  { id: 'inserters', name: 'Chests and inserters', files: ['sim.js'], tools: ['place', 'rotate', 'take', 'inspect'], builds: ['chest', 'iron-chest', 'burner-inserter', 'inserter', 'fast-inserter'] },
-  { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js'], tools: ['place_line', 'rotate'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
+  { id: 'inserters', name: 'Chests and inserters', files: ['sim.js'], tools: ['place', 'rotate', 'take', 'inspect', 'set_filter'], builds: ['chest', 'iron-chest', 'burner-inserter', 'inserter', 'fast-inserter', 'long-inserter', 'sorting-inserter'] },
+  { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js'], tools: ['place_line', 'rotate', 'splitter'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
   { id: 'research', name: 'Research and labs', files: ['sim.js', 'data.js'], tools: ['research', 'manual'], builds: ['lab'] },
   { id: 'layout', name: 'Layout plans and blueprints', files: ['stats.js', 'api.js'], tools: ['plan_row', 'build_planned', 'cancel_plans', 'blueprints', 'blueprint_capture', 'blueprint_place', 'blueprint_export', 'blueprint_import'], builds: [] },
   { id: 'production', name: 'Production statistics', files: ['stats.js'], tools: ['production', 'production_history'], builds: [] },
@@ -168,6 +168,40 @@ const SCENARIOS = [
     give: { items: { lab: 2, pole: 10, 'red-science': 40 } },
     setup: () => { powerPlant(); },
     check: () => { const n = Object.keys(G.tech.done).length - G.gym.base.techs; return [n >= 1, `research completed: ${n} of 1; under way: ${G.tech.cur || 'none'}`]; } },
+
+  { id: 'sorting', system: 'inserters', name: 'Sort a mixed chest', calls: 50, seconds: 1800,
+    goal: 'A chest next to you holds iron and copper plates mixed. Get 15 copper plates, and no iron, into another chest using a sorting inserter (set its filter). No plates into that chest by hand. A power plant runs west of you.',
+    give: { items: { 'sorting-inserter': 1, chest: 1, pole: 10 }, techs: ['sorting-inserters'] },
+    setup: () => { powerPlant(); const c = near('chest', 3, 0); fill(c, 'iron-plate', 30); fill(c, 'copper-plate', 30); c.gymSource = true; },
+    check: () => {
+      const best = Math.max(0, ...ents('chest').filter(c => !c.gymSource && !handOf(c, 'copper-plate') && !sumInv(c, 'iron-plate')).map(c => sumInv(c, 'copper-plate')));
+      return [best >= 15, `copper plates in a chest with no iron: ${best} of 15`];
+    } },
+
+  { id: 'splitter-sort', system: 'belts', name: 'Split a mixed belt', calls: 60, seconds: 1800,
+    goal: 'Put iron and copper plates on one belt and make a splitter send only copper down one side and only iron down the other (favour a side and filter copper plates to it). Pass: 5 or more plates on the 3 belt tiles past each side of the splitter, copper only on one side, iron only on the other. A power plant runs west of you.',
+    give: { items: { splitter: 1, belt: 12, inserter: 1, chest: 1, pole: 10, 'iron-plate': 20, 'copper-plate': 20 }, techs: ['logistics'] },
+    setup: () => { powerPlant(); },
+    check: () => {
+      const P = G.planet;
+      let best = 'no splitter with a filter yet';
+      for (const sp of ents('splitter')) {
+        if (!sp.filter) continue;
+        const [fx, fy] = [[0, -1], [1, 0], [0, 1], [-1, 0]][sp.dir], [ox, oy] = [sp.dir === 0 || sp.dir === 2 ? 1 : 0, sp.dir === 1 || sp.dir === 3 ? 1 : 0];
+        const side = (k0) => { const out = []; for (let k = 1; k <= 3; k++) { const b = P.entAt(sp.x + ox * k0 + fx * k, sp.y + oy * k0 + fy * k); if (b && b.items) out.push(...b.items.map(i => i.item)); } return out; };
+        const A = side(0), B = side(1), one = (L) => L.length && L.every(i => i === L[0]) ? L[0] : null;
+        const a = one(A), b = one(B);
+        if (A.length >= 5 && B.length >= 5 && a && b && a !== b && [a, b].includes('copper-plate') && [a, b].includes('iron-plate')) return [true, `split: ${A.length} ${a} on one side, ${B.length} ${b} on the other`];
+        best = `side 1: ${A.length} plates (${[...new Set(A)].join('+') || 'none'}), side 2: ${B.length} plates (${[...new Set(B)].join('+') || 'none'})`;
+      }
+      return [false, best];
+    } },
+
+  { id: 'research-queue', system: 'research', name: 'Two research in a row', calls: 50, seconds: 2400,
+    goal: 'Queue Automation, then Long-arm inserters behind it, and let the lab finish both without choosing again. You have a lab and brass packs; a power plant runs west of you.',
+    give: { items: { lab: 1, pole: 10, 'red-science': 120 } },
+    setup: () => { powerPlant(); },
+    check: () => { const a = !!G.tech.done.automation, l = !!G.tech.done['long-inserters']; return [a && l, `Automation ${a ? 'done' : 'not done'}, Long-arm inserters ${l ? 'done' : 'not done'}; queue: ${(G.tech.queue || []).join(', ') || 'empty'}`]; } },
 
   { id: 'plan-row', system: 'layout', name: 'A row of assemblers', calls: 60, seconds: 1800,
     goal: 'Build a row of 4 assemblers making iron gear wheels, each with one inserter that takes from an input belt and one that puts onto an output belt, all powered, and get 20 gears made by them from plates that came along the input belt (no plates into the assemblers by hand). A power plant runs west of you. (Agents may plan the row with kardashev_plan_row and build it with kardashev_build_planned.)',

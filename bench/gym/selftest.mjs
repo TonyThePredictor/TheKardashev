@@ -9,7 +9,8 @@ import { agentOf } from '../parity/kit.mjs';
 import { TESTS } from '../parity/tests.mjs';
 const PARITY = { steam: 'steam-power', inserters: 'assembly-line', research: 'research', caves: 'caves', lift: 'mine-lift', trains: 'trains', signals: 'signals',
   people: 'people', rivals: 'rivals', solar: 'solar', drainage: 'mine-drainage', rockets: 'rocket', minds: 'fusion-ai', fission: 'nuclear',
-  ruins: 'ruins', fluids: 'fluids', drones: 'drones', boosters: 'boosters', war: 'war', platforms: 'platform', blueprints: 'blueprints', 'plan-row': 'plan-row', oil: 'oil', drills: 'drill-furnace', colonies: 'colony' };
+  ruins: 'ruins', fluids: 'fluids', drones: 'drones', boosters: 'boosters', war: 'war', platforms: 'platform', blueprints: 'blueprints', 'plan-row': 'plan-row', oil: 'oil', drills: 'drill-furnace', colonies: 'colony',
+  sorting: 'sorting-inserter', 'splitter-sort': 'splitter-filter', 'research-queue': 'research-queue' };
 // Where a scenario asks for more than its parity test proves, these steps finish the job with
 // the same tools an agent has (the parity engineer only shows the system can be used).
 const FINISH = {

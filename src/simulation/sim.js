@@ -376,7 +376,7 @@ function tickLayer(P, sat, want) {
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
           e.hold = item; bump(G.stats.mined, item); flowMade(item); if (strip && P.z === 0) { climateAdd(CLIMATE_W, CLIMATE.strip); scarTile(CLIMATE_W, P, k, e); }
           // Deep cutting: every level adds a tenth of an ore to each one dug, paid out whole
-          const yl = techLevel('mining-yield'); if (yl) { e.ybank = (e.ybank || 0) + yl * 0.1; while (e.ybank >= 1) { e.ybank -= 1; e.extra = (e.extra || 0) + 1; bump(G.stats.mined, item); flowMade(item); } }
+          const yl = techLevel('mining-yield'); if (yl) { e.ybank = (e.ybank || 0) + yl * 0.1; while (e.ybank >= 1) { e.ybank -= 1; e.extra = (e.extra || 0) + 1; bump(G.stats.mined, item); bump(G.stats.extraOre || (G.stats.extraOre = {}), item); flowMade(item); } }
           const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) dropHeld(e);
         }
         break;

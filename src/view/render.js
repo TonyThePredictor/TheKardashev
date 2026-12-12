@@ -564,6 +564,7 @@ function drawCircuitWires(ctx, P, ox, oy, S, time, ui) {
 }
 function drawEntity(c, e, px, py, S, time) {
   if (PLAT_TYPES.has(e.type)) return drawPlatEnt(c, e, px, py, S, time);
+  if (drawTall(c, e, px, py, S, time)) return; // machines.js: the buildings redrawn as tall machines
   const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, t = e.anim || 0;
   switch (e.k) {
     case 'belt': drawBelt(c, e, px, py, S, time); break;

@@ -916,7 +916,7 @@ function renderGuide(g) {
   const s = cur.s, how = s.how && HOW[s.how] ? HOW[s.how][mode] : '';
   const key = rows + how + s.where + mode;
   if (key === guideKey) return; guideKey = key;
-  $('gsteps').innerHTML = rows + `<div class="why">${esc(gd.why)}</div>`;
+  $('gsteps').innerHTML = rows + (gd.why ? `<div class="why">${esc(gd.why)}</div>` : '');
   $('ghow').hidden = false;
   $('ghow').innerHTML = (how ? `<span class="kbd">${esc(how)}</span>` : '') + `<span>${esc(s.where)}</span>`;
 }
@@ -1150,7 +1150,7 @@ window.addEventListener('gamepadconnected', () => { toast('<b>Controller connect
 
 // ---------- loop ----------
 let last = performance.now(), acc = 0, uiT = 0, saveT = 0, shake = 0, flash = 0;
-const AGE_TEXT = { industrial: 'You have outgrown steam. Engines, steel furnaces and blue science come next.', computer: 'Silicon from deep quartz, processors and solar power. Dig down for quartz.', space: 'Rockets. Build a silo and send a colony to another planet.', galactic: 'The sphere is finished. Lift matter off the sun and send seed ships to other stars (G opens the galaxy map).', beyond: 'Megaprojects: thinking shells and ringworlds around stars, built a rocket at a time. Then the Maw, a black hole on the galaxy map.', heatdeath: 'The engine is lit: Kardashev 3. Now the stars start to go out, blue giants first. Build the Last Lantern while the Maw\'s disk still shines.' };
+const AGE_TEXT = { industrial: 'Engines, steel furnaces and chemistry packs come next.', computer: 'Silicon from deep quartz, processors and solar power. Dig down for quartz.', space: 'Rockets. Build a silo and send a colony to another planet.', galactic: 'The sphere is finished. Lift matter off the sun and send seed ships to other stars (G opens the galaxy map).', beyond: 'Megaprojects: thinking shells and ringworlds around stars, built a rocket at a time. Then the Maw, a black hole on the galaxy map.', heatdeath: 'The engine is lit: Kardashev 3. Now the stars start to go out, blue giants first. Build the Last Lantern while the Maw\'s disk still shines.' };
 const warnAt = {};
 ui_winEnt = () => ui.winEnt;
 function frame(now) {

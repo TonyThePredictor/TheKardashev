@@ -14,8 +14,8 @@ const AGES = [
   { id: 'space',      name: 'Space Age',             blurb: 'Rockets. Colonization missions unlock here.', playable: true },
   { id: 'solar',      name: 'Solar System Age',      blurb: 'Trade between planets, the asteroid belt, and a Dyson sphere around the sun.', playable: true },
   { id: 'galactic',   name: 'Galactic Age',          blurb: 'Star lifting, seed ships to other stars, and a sphere around each.', playable: true },
-  { id: 'beyond',     name: 'Beyond',                blurb: 'Clusters, voids and stranger physics.' },
-  { id: 'heatdeath',  name: 'Heat Death',            blurb: 'The last useful joule in the universe.' },
+  { id: 'beyond',     name: 'Beyond',                blurb: 'Thinking shells and ringworlds around stars, and the Maw, a black hole.' },
+  { id: 'heatdeath',  name: 'Heat Death',            blurb: 'The stars go out one by one. Build the Last Lantern.' },
 ];
 
 // Bodies visible in the sky from the start. Colonization needs the Space Age.

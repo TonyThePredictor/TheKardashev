@@ -30,7 +30,7 @@ const GUIDE = {
       { it: 'burner-drill', text: 'Place the burner drill on iron', n: g => Math.min(1, _ents('burner-drill')), of: 1, target: { ore: 'iron-ore' }, how: 'place', where: 'on the blue-grey ore marked Iron ore. Pick the drill from the hotbar first' },
       { it: 'coal', text: 'Give it coal', n: g => _fuelled('burner-drill'), of: 1, target: { ent: 'burner-drill' }, how: 'open', where: 'then put coal in its fuel slot' },
       { it: 'iron-ore', text: 'Let it dig iron ore', n: g => _n(g.stats.mined, 'iron-ore'), of: 10, target: { ent: 'burner-drill' }, how: null, where: 'It works on its own while it has coal.' } ],
-    why: 'Machines that work while you walk away are the whole game.' },
+    why: '' },
   smelt: { steps: [
       { it: 'stone-furnace', text: 'Place a stone furnace at the drill\'s arrow', n: g => Math.min(1, _ents('stone-furnace')), of: 1, target: { ent: 'burner-drill' }, how: 'place', where: 'right where the drill\'s arrow points, so ore drops straight in' },
       { it: 'coal', text: 'Give the furnace coal', n: g => _fuelled('stone-furnace'), of: 1, target: { ent: 'stone-furnace' }, how: 'open', where: 'then put coal in its fuel slot' },
@@ -44,14 +44,14 @@ const GUIDE = {
       { it: 'workshop', text: 'Craft a workshop', n: g => Math.min(1, _n(g.inv, 'workshop') + _n(g.stats.built, 'workshop') + _ents('workshop')), of: 1, how: 'craft', where: 'and pick Workshop (a furnace, gears and plates)' },
       { it: 'workshop', text: 'Place it and give it coal', n: g => _fuelled('workshop'), of: 1, how: 'place', where: 'near your furnaces, then open it and put coal in its fuel slot' },
       { it: 'iron-gear', text: 'Pick gears and feed it plates', n: g => Math.min(20, g.stats.shop || 0), of: 20, target: { ent: 'workshop' }, how: 'open', where: 'choose Iron gear wheel, put iron plates in. Later, a burner inserter from a furnace does it for you' } ],
-    why: 'Your first factory: it makes parts while you do something else.' },
+    why: 'A workshop makes parts from the plates you feed it.' },
   deep: { steps: [
       { it: 'mine-stairs', text: 'Craft mine stairs', n: g => Math.min(1, _n(g.inv, 'mine-stairs') + _n(g.stats.built, 'mine-stairs') + _ents('mine-stairs')), of: 1, how: 'craft', where: 'and pick Mine stairs' },
       { it: 'mine-stairs', text: 'Place them and go down', n: g => Math.min(1, g.stats.deepest || 0), of: 1, how: 'stairs', where: 'standing on the stairs' } ],
     why: 'Richer ore and later quartz lie in the layers below.' },
   belts: { steps: [
       { it: 'belt', text: 'Lay transport belts', n: g => _n(g.stats.built, 'belt'), of: 20, how: 'drag', where: 'to lay a line. Corners form on their own' } ],
-    why: 'Belts carry ore to furnaces and plates to machines, without you.' },
+    why: 'Belts carry ore to furnaces and plates to machines.' },
   steam: { steps: [
       { it: 'offshore-pump', text: 'Offshore pump at the water\'s edge', n: g => Math.min(1, _ents('offshore-pump')), of: 1, target: { water: true }, how: 'place', where: 'on the shore, facing the water' },
       { it: 'boiler', text: 'Boiler next to the pump', n: g => Math.min(1, _ents('boiler')), of: 1, target: { ent: 'offshore-pump' }, how: 'place', where: 'touching the pump\'s pipe end. Feed it coal' },
@@ -62,7 +62,7 @@ const GUIDE = {
       { it: 'lab', text: 'Build a lab on power', n: g => Math.min(1, _ents('lab')), of: 1, how: 'place', where: 'within reach of a pole' },
       { it: 'red-science', text: 'Fill it with brass packs', n: g => g.tech.cur || g.tech.done.automation ? 1 : 0, of: 1, target: { ent: 'lab' }, how: 'open', where: 'and put brass packs in. Craft them first' },
       { it: 'red-science', text: 'Research Automation', n: g => g.tech.done.automation ? 1 : 0, of: 1, how: 'tech', where: 'and pick Automation' } ],
-    why: 'Research unlocks assembling machines, the next age, and everything after.' },
+    why: 'Research unlocks assembling machines and the next age.' },
 };
 
 // how the player is playing right now

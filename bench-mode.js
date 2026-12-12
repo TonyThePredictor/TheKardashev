@@ -1,7 +1,7 @@
 // ============================================================
 // Benchmark mode for people: open the game with #bench in the address.
 // Same world and time limit as the agent benchmark (bench/ in the repo):
-// seed 20261205, four hours of game time (rules v4, with reminders; v3 had none; one hour before v3), scored the same way. At the end the
+// seed 20261205, four hours of game time (rules v5: v4's reminders plus the workshop and its milestone; v3 had no reminders; one hour before v3), scored the same way. At the end the
 // player may submit the run to the Tiny Games Lab leaderboard under a display name.
 // The player's own save is left alone: the bench run saves under its own key.
 // ============================================================
@@ -40,7 +40,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   const rec = { lines: [], bytes: 0, prev: null, next: 0, every: 60, path: [], last: null, goal: 0, tech: 0 };
   const put = o => { const l = JSON.stringify(o); rec.lines.push(l); rec.bytes += l.length + 1; };
   const runId = new Date().toISOString().replace(/[:.]/g, '-') + '_' + SCENARIO.id + '_human';
-  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 4, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
+  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 5, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
   function snapNow() {
     if (!window.KSNAP) return;
     try {

@@ -139,6 +139,7 @@ const ITEMS = {
   'boiler':          { name: 'Boiler',             stack: 50,  place: 'boiler' },
   'steam-engine':    { name: 'Steam engine',       stack: 10,  place: 'steam-engine' },
   'lab':             { name: 'Lab',                stack: 10,  place: 'lab' },
+  'workshop':        { name: 'Workshop',           stack: 50,  place: 'workshop' },
   'assembler':       { name: 'Assembling machine', stack: 50,  place: 'assembler' },
   'assembler-2':     { name: 'Assembling machine 2', stack: 50, place: 'assembler-2' },
   'mine-stairs':     { name: 'Mine stairs',        stack: 20,  place: 'mine-stairs' },
@@ -178,6 +179,8 @@ const BUILD = {
   'boiler':          { kind: 'boiler',   w: 2, h: 2, burner: true, out: 1.8e6, fluid: true, water: 6 },
   'steam-engine':    { kind: 'engine',   w: 2, h: 3, out: 0.9e6, rot: true, fluid: true },
   'lab':             { kind: 'lab',      w: 3, h: 3, elec: true, power: 60e3, speed: 1 },
+  // the steam age factory: burns coal or wood like a furnace and makes only basic parts
+  'workshop':        { kind: 'assembler',w: 2, h: 2, burner: true, power: 90e3, speed: 0.4, only: ['iron-gear', 'copper-cable', 'circuit', 'pipe'] },
   'assembler':       { kind: 'assembler',w: 3, h: 3, elec: true, power: 75e3, speed: 0.5 },
   'assembler-2':     { kind: 'assembler',w: 3, h: 3, elec: true, power: 150e3, speed: 0.75 },
   // link: placed as a pair, this layer and the one below
@@ -237,6 +240,7 @@ const RECIPES = [
   { id: 'chest',          out: { 'chest': 1 },          in: { 'wood': 2 }, t: 0.5 },
   { id: 'iron-chest',     out: { 'iron-chest': 1 },     in: { 'iron-plate': 8 }, t: 0.5, tech: 'logistics' },
   { id: 'burner-drill',   out: { 'burner-drill': 1 },   in: { 'iron-gear': 3, 'iron-plate': 3, 'stone-furnace': 1 }, t: 2 },
+  { id: 'workshop',       out: { 'workshop': 1 },       in: { 'stone-furnace': 1, 'iron-gear': 5, 'iron-plate': 5 }, t: 1 },
   { id: 'belt',           out: { 'belt': 2 },           in: { 'iron-gear': 1, 'iron-plate': 1 }, t: 0.5 },
   { id: 'burner-inserter',out: { 'burner-inserter': 1 },in: { 'iron-gear': 1, 'iron-plate': 1 }, t: 0.5 },
   { id: 'inserter',       out: { 'inserter': 1 },       in: { 'circuit': 1, 'iron-gear': 1, 'iron-plate': 1 }, t: 0.5 },
@@ -572,6 +576,8 @@ const GOALS = [
     check: g => [g.stats.smelted['iron-plate'] || 0, 30], reward: { 'stone-furnace': 2 } },
   { id: 'copper',  name: 'Copper wire',        hint: 'Mine copper and smelt 20 copper plates.',
     check: g => [g.stats.smelted['copper-plate'] || 0, 20], reward: { 'copper-cable': 20 } },
+  { id: 'shop',    name: 'Wheels that turn themselves', hint: 'Craft a workshop, give it coal, pick gears (or cable, circuits, pipes) and feed it plates. Make 20 parts in workshops.',
+    check: g => [Math.min(20, g.stats.shop || 0), 20], reward: { 'burner-inserter': 2 } },
   { id: 'deep',    name: 'Break ground',       hint: 'Craft mine stairs, place them, stand on them and press F. Dig rock with right mouse.',
     check: g => [g.stats.deepest || 0, 1], reward: { 'iron-plate': 20 } },
   { id: 'belts',   name: 'Things that move',   hint: 'Place 20 transport belts. Drag to lay a line.',
@@ -636,7 +642,7 @@ const GOALS = [
 
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
-const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
+const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'workshop', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
   'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
@@ -676,6 +682,7 @@ const DESC = {
   'boiler': 'Burns fuel to boil water into steam for up to two steam engines. Water comes from a pipe or a pump touching it; steam goes out through another pipe, or straight into engines that touch it.',
   'steam-engine': 'Turns steam into electricity: up to 900 kW. Needs steam from a boiler (touching it or by a steam pipe) and a pole beside it.',
   'lab': 'Researches the selected technology by using up research packs. Needs electricity.',
+  'workshop': 'A coal-fired bench that makes basic parts on its own: gears, copper cable, circuits and pipes. Give it fuel, pick a recipe, feed it with inserters. Slower than an assembling machine and limited to those four.',
   'assembler': 'Crafts any hand recipe on its own. Choose a recipe, then feed it with inserters. Needs electricity.',
   'assembler-2': 'A faster assembling machine.',
   'mine-stairs': 'Stairs down to the next underground layer. Stand next to them and press F.',

@@ -83,6 +83,9 @@ function entInfo(e) {
   if (e.fuel) o.fuel = e.fuel; if (e.inp) o.input = e.inp; if (e.out) o.output = e.out; if (e.recipe) o.recipe = e.recipe;
   if (e.inv && Object.keys(e.inv).length) o.contents = e.inv; if (e.recv && Object.keys(e.recv).length) o.arrived = e.recv;
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
+  if (e.k === 'inserter') { const en = inserterEnds(e); o.takesFrom = [en.sx, en.sy]; o.dropsOn = [en.tx, en.ty]; if (BUILD[e.type].sort) o.filter = e.filter || null; if (e.hand) o.holding = { item: e.hand, n: e.hn || 1 }; const g = gripOf(BUILD[e.type]); if (g > 1) o.carriesPerSwing = g; }
+  if (e.k === 'splitter') { o.favours = e.prio || null; o.filter = e.filter || null; }
+  if (e.k === 'drill') { const A = drillArea(e); o.minesArea = { from: A[0], to: A[A.length - 1] }; if (e.extra) o.extraHeld = e.extra; }
   if (e.k === 'lift') o.carries = e.down
     ? 'Top end. Items put in here ride DOWN to the layer below. Items sent up from below wait here under arrived: take them, or let an inserter empty it. The top needs power. "Up the shaft" counts only items carried up, so feed the bottom end.'
     : 'Bottom end. Items put in here ride UP to the layer above (this is what "Up the shaft" counts), while the top end has power. Items sent down wait here under arrived.';
@@ -128,7 +131,7 @@ function blockedWhy(P, item, x, y, d) {
   if (platPlaceBlock(P, item)) return P.plat ? 'it cannot stand on a platform deck' : 'it stands only on an orbital platform deck';
   if (!traitCanPlace(P, item, x, y, d)) return 'this world\'s rules forbid it here';
   if (ruinBlocks(P, x, y, w, h)) return 'a Thren ruin is in the way: dig it with kardashev_mine first';
-  if (b.kind === 'drill') return `no ore under its ${w}x${h} footprint`;
+  if (b.kind === 'drill') return b.area ? `no ore in the ${b.area}x${b.area} square it mines (centred on its ${w}x${h} footprint)` : `no ore under its ${w}x${h} footprint`;
   if (b.kind === 'well') return `no oil seep under its ${w}x${h} footprint`;
   return 'something is in the way';
 }
@@ -294,9 +297,9 @@ function manual(topic, id) {
   if (topic === 'links') return { ok: true, links: LINKS_TEXT };
   if (topic === 'tech') {
     if (id) { const t = TECH[id]; if (!t) return fail('no research ' + id + ': kardashev_manual {"topic":"tech"} lists them');
-      return { ok: true, id: t.id, name: t.name, text: t.text, costPerUnit: t.cost, units: t.units, secondsPerUnit: t.t, needs: t.needs, status: G.tech.done[t.id] ? 'done' : techAvailable(t) ? 'available' : 'locked',
+      return { ok: true, id: t.id, name: t.name, text: t.text, costPerUnit: t.cost, units: techUnits(t), ...(t.trigger ? { unlockedByDoing: `${t.trigger.text}: ${triggerCount(t)} of ${t.trigger.n}` } : {}), ...(t.repeat ? { repeat: true, level: techLevel(t.id) } : {}), secondsPerUnit: t.t, needs: t.needs, status: G.tech.done[t.id] ? 'done' : techAvailable(t) ? 'available' : 'locked',
         unlocksRecipes: RECIPES.filter(r => r.tech === t.id).map(r => r.id), neededBy: TECHS.filter(u => u.needs.includes(t.id)).map(u => u.id) }; }
-    return { ok: true, research: TECHS.map(t => ({ id: t.id, name: t.name, text: t.text, cost: Object.entries(t.cost).map(([k, v]) => `${v * t.units} ${k}`).join(' + '), needs: t.needs.length ? t.needs : undefined, status: G.tech.done[t.id] ? 'done' : techAvailable(t) ? 'available' : undefined })) };
+    return { ok: true, research: TECHS.map(t => ({ id: t.id, name: t.name, text: t.text, cost: t.trigger ? `unlocked by doing: ${t.trigger.text} (${triggerCount(t)} of ${t.trigger.n})` : Object.entries(t.cost).map(([k, v]) => `${v * techUnits(t)} ${k}`).join(' + ') + (t.repeat ? ` (repeatable, level ${techLevel(t.id)} done)` : ''), needs: t.needs.length ? t.needs : undefined, status: G.tech.done[t.id] ? 'done' : techAvailable(t) ? 'available' : undefined })) };
   }
   if (!tips[topic]) return fail('no topic ' + topic + '. Topics: ' + Object.keys(topics).join(', '));
   const kinds = MANUAL_KINDS[topic] || [];
@@ -332,7 +335,8 @@ const API = {
       colonies: G.worlds.map(w => w.id), flight: G.flight ? { kind: G.flight.kind, from: G.flight.from, to: G.flight.dest, secondsLeft: +(FLIGHT.land - G.flight.t).toFixed(1) } : null,
       inventory: G.inv, craftingQueue: G.queue.map(q => ({ recipe: q.id, left: q.left })),
       goal: g ? { name: g.name, hint: g.hint, progress: g.check(G), ...goalSteps(g) } : null,
-      research: { current: G.tech.cur, progress: G.tech.cur && TECH[G.tech.cur] ? +((G.tech.prog[G.tech.cur] || 0) / TECH[G.tech.cur].units).toFixed(2) : null, done: Object.keys(G.tech.done), available: TECHS.filter(techAvailable).map(t => t.id) },
+      research: { current: G.tech.cur, progress: G.tech.cur && TECH[G.tech.cur] ? +((G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])).toFixed(2) : null, ...(G.tech.queue && G.tech.queue.length ? { queue: G.tech.queue } : {}), done: Object.keys(G.tech.done), ...(G.tech.level && Object.keys(G.tech.level).length ? { levels: G.tech.level } : {}), available: TECHS.filter(techResearchable).map(t => t.id),
+        byDoing: TECHS.filter(t => t.trigger && !G.tech.done[t.id]).map(t => `${t.id}: ${t.trigger.text}${t.needs.some(n => !G.tech.done[n]) ? ' after ' + t.needs.join(', ') : ''} (${triggerCount(t)} of ${t.trigger.n})`) },
       hud: hud(),
       progress: progressFacts(),
       ai: G.tech.done['machine-learning'] ? { path: aiPath() || 'not chosen', capability: +G.ai.cap.toFixed(2), alignment: +G.ai.align.toFixed(2), researchSpeed: +aiResearchBonus().toFixed(2), machineSpeed: +aiMachineBonus().toFixed(2), aheadOfOversight: +Math.max(0, aiGap()).toFixed(2) } : null,
@@ -604,6 +608,22 @@ const API = {
     }
     return fail('action: fuel or pick_up');
   },
+  // the one item a sorting inserter moves (null: none, so it stands still)
+  setFilter(x, y, item) {
+    need(); const e = G.planet.entAt(x, y);
+    if (!e || e.k !== 'inserter' || !BUILD[e.type].sort) return fail(`no sorting inserter at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '. Only sorting inserters take a filter; a splitter\'s filter is set with kardashev_splitter.' + nearBuilding(x, y, 3, b => b.k === 'inserter' && BUILD[b.type].sort));
+    if (item && !ITEMS[item]) return fail(`unknown item ${item}` + idHint(item, Object.keys(ITEMS)));
+    e.filter = item || null; return { ok: true, building: entInfo(e) };
+  },
+  // a splitter's favoured output (left or right of the way it faces) and the one item sent only that way
+  splitter(x, y, favour, filter) {
+    need(); const e = G.planet.entAt(x, y);
+    if (!e || e.k !== 'splitter') return fail(`no splitter at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '.' + nearBuilding(x, y, 3, b => b.k === 'splitter'));
+    if (favour !== undefined) { if (!['left', 'right', 'none', null].includes(favour)) return fail('favour: left, right or none (left and right as seen looking the way the splitter faces)'); e.prio = favour === 'none' ? null : favour; }
+    if (filter !== undefined) { if (filter && !ITEMS[filter]) return fail(`unknown item ${filter}` + idHint(filter, Object.keys(ITEMS))); if (filter && !e.prio) return fail('a filter sends its item to the favoured side: give favour (left or right) as well'); e.filter = filter || null; }
+    if (!e.prio) e.filter = null;
+    return { ok: true, building: entInfo(e), note: e.prio ? `It fills its ${e.prio} output first${e.filter ? `; ${e.filter} goes only ${e.prio}, everything else only ${e.prio === 'left' ? 'right' : 'left'}` : ', and the other side gets the rest'}.` : 'It shares items evenly between both outputs.' };
+  },
   setRecipe(x, y, recipe) {
     need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail(`no workshop, assembling machine, distiller, reactor vat or centrifuge at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '.' + nearBuilding(x, y, 3, b => b.k === 'assembler' || b.k === 'chem'));
     // chemical machines (distiller, reactor vat, centrifuge) take the recipes made in them, as their panel does
@@ -613,8 +633,12 @@ const API = {
     if (e.recipe !== recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.fbuf = {}; e.recipe = recipe; }
     return { ok: true, building: entInfo(e) };
   },
-  research(tech) { need(); const t = TECH[tech]; if (!t) return fail(`unknown technology ${tech}` + idHint(tech, TECHS.map(q => q.id)));
-    if (!techAvailable(t)) {
+  research(tech, { queue = false, clear = false } = {}) { need();
+    if (clear) { G.tech.queue = []; if (!tech) return { ok: true, queue: [] }; }
+    const t = TECH[tech]; if (!t) return fail(`unknown technology ${tech}` + idHint(tech, TECHS.map(q => q.id)));
+    if (t.trigger) return fail(`${t.id} is not researched in labs: it is unlocked by doing. ${t.trigger.text}${t.needs.length ? ' (after ' + t.needs.join(', ') + ')' : ''}: ${triggerCount(t)} of ${t.trigger.n} so far.${G.tech.done[t.id] ? ' It is already done.' : ''}`);
+    if (queue) { const r = queueTech(t.id); return r.ok === false ? fail(r.error) : r; }
+    if (!techResearchable(t)) {
       if (G.tech.done[t.id]) return fail(`${t.id} is already researched`);
       const miss = t.needs.filter(n => !G.tech.done[n]), why = [];
       if (miss.length) why.push('first research ' + miss.join(', '));
@@ -622,7 +646,7 @@ const API = {
       if (launches() < (t.launches || 0)) why.push(`it needs ${t.launches} rocket launches (you have ${launches()})`);
       if (t.minAge && G.age < AGES.findIndex(a => a.id === t.minAge)) why.push(`it needs the ${t.minAge} age`);
       return fail(`${t.id} is not available yet: ${why.join('; ') || 'its condition is not met (kardashev_manual tech says more)'}`);
-    } G.tech.cur = tech; return { ok: true, researching: t.name, cost: t.cost, units: t.units }; },
+    } G.tech.cur = tech; if (G.tech.queue) G.tech.queue = G.tech.queue.filter(q => q !== tech); return { ok: true, researching: t.name, cost: t.cost, units: techUnits(t), ...(t.repeat ? { level: techLevel(t.id) + 1 } : {}), ...(G.tech.queue && G.tech.queue.length ? { queue: G.tech.queue } : {}) }; },
   planets() {
     return { ok: true, here: G.player.w, launches: launches(), partsPerRocket: partsNeeded(), dysonSphere: Math.round(sphereDone() * 1000) / 10 + '%',
       planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id), character: traitSummary(p.id) })),
@@ -813,8 +837,10 @@ const TOOLS = [
   { name: 'kardashev_request', description: 'Choose what a requester chest asks logistics drones to bring (a stack of that item). Leave item out to clear the request.', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', enum: Object.keys(ITEMS) } }, required: ['x', 'y'] }, run: a => API.request(a.x, a.y, a.item) },
   { name: 'kardashev_flush', description: 'Empty the pipe network through the pipe or tank at x,y of its fluid, so it can carry another fluid.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.flush(a.x, a.y) },
   { name: 'kardashev_train', description: 'Refuel a freight train from your inventory (action "fuel": solid fuel, coal or wood, up to 50) or pick it back up with its cargo and fuel (action "pick_up"). kardashev_inspect on a station lists the trains on that layer with their ids.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, action: { type: 'string', enum: ['fuel', 'pick_up'] } }, required: ['id', 'action'] }, run: a => API.train(a.id, a.action) },
+  { name: 'kardashev_set_filter', description: 'Set the one item a sorting inserter moves (item null: nothing). It takes only that item, off a mixed belt or out of a chest.', inputSchema: { type: 'object', properties: { ...xy, item: { type: ['string', 'null'] } }, required: ['x', 'y', 'item'] }, run: a => API.setFilter(a.x, a.y, a.item) },
+  { name: 'kardashev_splitter', description: 'Set a splitter: favour left or right (as seen looking the way it faces) fills that output first and sends the rest to the other; none shares evenly. filter (needs a favour) sends one item only to the favoured side and everything else only to the other.', inputSchema: { type: 'object', properties: { ...xy, favour: { type: 'string', enum: ['left', 'right', 'none'] }, filter: { type: ['string', 'null'] } }, required: ['x', 'y'] }, run: a => API.splitter(a.x, a.y, a.favour, a.filter) },
   { name: 'kardashev_set_recipe', description: 'Choose what an assembling machine, distiller, reactor vat or centrifuge makes.', inputSchema: { type: 'object', properties: { ...xy, recipe: { type: 'string' } }, required: ['x', 'y', 'recipe'] }, run: a => API.setRecipe(a.x, a.y, a.recipe) },
-  { name: 'kardashev_research', description: 'Pick the technology labs work on.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) } }, required: ['tech'] }, run: a => API.research(a.tech) },
+  { name: 'kardashev_research', description: 'Pick the technology labs work on. queue: true adds it to the end of the research queue instead (labs start the next one in the queue when one finishes; a research may be queued once what it needs is done or queued ahead of it). clear: true empties the queue. Research unlocked by doing (trigger) is never researched in labs.', inputSchema: { type: 'object', properties: { tech: { type: 'string', enum: TECHS.map(t => t.id) }, queue: { type: 'boolean' }, clear: { type: 'boolean' } } }, run: a => API.research(a.tech, a) },
   { name: 'kardashev_planets', description: 'The planets of the home system: which are colonized, where the engineer is, how to colonize the others, and the rules of the strange worlds (Ashen is a lava world, Nix an ice world, Moru a gas giant with no ground).', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.planets() },
   { name: 'kardashev_launch', description: 'Launch the rocket in the silo at x,y (any tile of it). planet: a planet id to send a colony pod (the engineer rides along and a colony starts), "orbit" for a survey satellite, Dyson collector, mining ship or platform keel, or "cargo" to fly the cargo hold along the silo route to a landing pad. Call kardashev_planets for how many parts a rocket takes now.', inputSchema: { type: 'object', properties: { ...xy, planet: { type: 'string', enum: [...PLANETS.filter(p => !p.home).map(p => p.id), 'orbit', 'cargo'] } }, required: ['x', 'y', 'planet'] }, run: a => API.launch(a.x, a.y, a.planet) },
   { name: 'kardashev_galaxy', description: 'The galaxy map: the stars near home (or, with near and radius, the stars around any star), which are settled, in reach of a seed ship, their spheres and civilizations, seed ships in flight, counts for the whole galaxy of about 26,000 stars, and how each base around another star is doing while you are away.', inputSchema: { type: 'object', properties: { near: { type: 'string', description: 'a star id: list the stars around it instead of the ones near home' }, radius: { type: 'number', description: 'light-years around near, 1 to 60 (default 15)' } } }, run: a => API.galaxy(a.near, a.radius) },
@@ -982,7 +1008,7 @@ const waitsFor = (item, near) => {
   return mk.length ? ` No ${nm(item)} waits on this layer; ${mk.map(m => 'the ' + where(m)).join(' and ')} make${mk.length === 1 ? 's' : ''} it.` : ` No ${nm(item)} waits on this layer and nothing here makes it.`;
 };
 // the ore a drill mines (the first ore under it)
-const drillOre = m => { const P = G.planet; for (let j = 0; j < m.h; j++) for (let i = 0; i < m.w; i++) { const k = P.idx(m.x + i, m.y + j); if (P.ore[k]) return ORE[P.ore[k]]; } return null; };
+const drillOre = m => { const P = G.planet; for (const [x, y] of drillArea(m)) { const k = P.idx(x, y); if (P.ore[k]) return ORE[P.ore[k]]; } return null; };
 // research speed: percent of the current research gained in the last 10 minutes
 const researchRate = () => { const id = G.tech.cur; if (!id) return null; const s = RM.rp.find(r => r.id === id && r.t >= G.time - 600 - 30); if (!s || G.time - s.t < 60) return null; return { pct: 100 * ((G.tech.prog[id] || 0) - s.u) / TECH[id].units, over: G.time - s.t }; };
 const where = e => `${nm(e.type)} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furnace' ? ` (${nm(RECIPE[e.recipe] && Object.keys(RECIPE[e.recipe].out)[0] || e.recipe)})` : '');
@@ -1008,7 +1034,7 @@ K.reminder = (ctx = {}) => {
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
-  const rr = researchRate(), soon = rr && rr.pct > 0 && G.tech.cur && (100 - 100 * (G.tech.prog[G.tech.cur] || 0) / TECH[G.tech.cur].units) / (rr.pct / rr.over) < 600;
+  const rr = researchRate(), soon = rr && rr.pct > 0 && G.tech.cur && (100 - 100 * (G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])) / (rr.pct / rr.over) < 600;
   if (t - last >= REMIND.still && GOALS[G.goal] && !soon && can('no-progress')) return say('no-progress', `No milestone and no research finished for ${mins(t - last)} minutes. Why is ${GOALS[G.goal].name} not moving?` + (() => { try { const p = GOALS[G.goal].check(G); return Array.isArray(p) ? ` Its progress: ${p[0]} of ${p[1]}.` : ''; } catch (e) { return ''; } })() + (G.tech.cur ? ` Research ${TECH[G.tech.cur].name} is at ${Math.round(100 * (G.tech.prog[G.tech.cur] || 0) / TECH[G.tech.cur].units)}%` + (rr ? `, +${Math.round(rr.pct)}% in the last ${Math.round(rr.over / 60)} minutes.` : '.') : ' No research is selected.') + ` kardashev_state shows its steps, and kardashev_manual explains the systems it needs.`);
   // fed by hand over and over
   let hb = null; for (const [k, l] of RM.hand) { const r = l.filter(x => x >= t - REMIND.handWin).length, h = RM.handEnt.get(k); if (r >= REMIND.handN && G.planet.ents.has(h.e.id) && rmAsk('hand', k, t) && !(t < 600 && isFuel(h.item)) && (!hb || r > hb.n)) hb = { k, n: r }; }

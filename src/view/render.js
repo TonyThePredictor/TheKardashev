@@ -259,6 +259,8 @@ function drawItem(g, item, x, y, s) {
     g.fillStyle = '#b9c4cc'; g.strokeStyle = '#3a4046'; g.lineWidth = 2; g.beginPath(); g.roundRect(11, 1, 15, 9, 2); g.fill(); g.stroke();
     g.strokeStyle = '#f4e3b0'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(-24, -27); g.lineTo(20, -27); g.moveTo(13, -32); g.lineTo(21, -27); g.lineTo(13, -22); g.stroke();
     if (item === 'burner-inserter') { g.fillStyle = '#e8772e'; g.beginPath(); g.moveTo(-22, 8); g.quadraticCurveTo(-27, 0, -21, -6); g.quadraticCurveTo(-20, -1, -17, -3); g.quadraticCurveTo(-13, 3, -16, 8); g.closePath(); g.fill(); }
+    if (BUILD[item].sort) { g.fillStyle = '#f4e3b0'; g.strokeStyle = '#1f1b19'; g.lineWidth = 2; g.beginPath(); g.moveTo(-30, -14); g.lineTo(-14, -14); g.lineTo(-20, -6); g.lineTo(-20, 2); g.lineTo(-24, 0); g.lineTo(-24, -6); g.closePath(); g.fill(); g.stroke(); }
+    if (BUILD[item].reach > 1) { g.strokeStyle = '#f4e3b0'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(-30, -27); g.lineTo(-24, -27); g.stroke(); }
   } else if (BUILD[item]) {
     const b = BUILD[item], dir = b.rot ? (b.kind === 'engine' ? 1 : (b.kind === 'inserter' || b.kind === 'pump' || b.kind === 'combi' || b.kind === 'sema' ? 0 : 1)) : 0;
     const w = (dir & 1) ? b.h : b.w, h = (dir & 1) ? b.w : b.h, S = Math.min(56 / w, 56 / h);
@@ -416,6 +418,10 @@ function drawSplitter(c, e, px, py, S) {
   c.fillStyle = '#4a4540'; rr(c, -W / 2 + S * 0.06, -S * 0.2, W - S * 0.12, S * 0.4, S * 0.08); c.fill();
   c.fillStyle = '#c2473a'; rr(c, -W / 2 + S * 0.1, -S * 0.16, W - S * 0.2, S * 0.1, S * 0.04); c.fill();
   c.strokeStyle = '#d9c38a'; c.lineWidth = S * 0.06; c.beginPath(); c.moveTo(-W / 4, S * 0.1); c.lineTo(0, -S * 0.02); c.lineTo(W / 4, S * 0.1); c.stroke();
+  // a favoured output: a bright chevron over that lane (left is -x here, the frame faces up), and its filter item
+  if (e.prio === 'left' || e.prio === 'right') { const ox = e.prio === 'left' ? -W / 4 : W / 4;
+    c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(ox - S * 0.18, -S * 0.22); c.lineTo(ox, -S * 0.42); c.lineTo(ox + S * 0.18, -S * 0.22); c.closePath(); c.fill();
+    if (e.filter && !e.icon) { c.rotate(-e.dir * Math.PI / 2); const s2 = S * 0.42, [rx, ry] = [[ox, S * 0.28], [-S * 0.28, ox], [-ox, -S * 0.28], [S * 0.28, -ox]][e.dir]; c.drawImage(icon(e.filter), rx - s2 / 2, ry - s2 / 2, s2, s2); } }
   c.restore();
 }
 // the building layer: machines are drawn on their own canvas, then lit as a set: a warm rim where the sun falls (top left),
@@ -610,6 +616,8 @@ function drawEntity(c, e, px, py, S, time) {
       c.fillStyle = 'rgba(0,0,0,.25)'; c.beginPath(); c.arc(cx + S * 0.08, cy + S * 0.1, S * 0.3, 0, 7); c.fill();
       c.fillStyle = '#3a3532'; rr(c, cx - S * 0.28, cy - S * 0.28, S * 0.56, S * 0.56, S * 0.1); c.fill();
       c.fillStyle = col; c.beginPath(); c.arc(cx, cy, S * 0.16, 0, 7); c.fill();
+      if (BUILD[e.type].reach > 1) { c.strokeStyle = col; c.lineWidth = S * 0.05; c.beginPath(); c.arc(cx, cy, S * 0.24, 0, 7); c.stroke(); }
+      if (e.filter && !e.icon) { const s2 = S * 0.36; c.drawImage(icon(e.filter), cx + S * 0.05, cy + S * 0.05, s2, s2); }
       break;
     }
     case 'pole': {
@@ -1054,7 +1062,7 @@ function drawEntity(c, e, px, py, S, time) {
 function inserterHand(e, S, px, py) {
   const cx = px + S / 2, cy = py + S / 2;
   const a0 = ((e.dir + 2) & 3) * Math.PI / 2 - Math.PI / 2, s = e.phase === 1 ? e.t : e.phase === 2 ? 1 - e.t : 0;
-  const a = a0 + Math.PI * s, L = S * 0.78;
+  const a = a0 + Math.PI * s, L = S * (0.78 + ((BUILD[e.type].reach || 1) - 1));
   return [cx, cy, cx + Math.cos(a) * L, cy + Math.sin(a) * L, a];
 }
 function drawInserterArm(c, e, px, py, S) {
@@ -1244,6 +1252,7 @@ function draw(time, ui) {
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke();
     }
   }
+  drawSmog(ctx, P, ox, oy, S, x0, y0, x1, y1);
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
   if (deep) drawDark(P, vis, ox, oy, S, time);
   else { if (GFX.hd) { if (NIGHT.on && !P.plat) { const sk = NIGHT.hold ? 0 : skyLight(); if (sk > 0.02) { ctx.globalAlpha = sk; gradeHD(); } if (sk < 0.98) { ctx.globalAlpha = 1 - sk; gradeNight(); } ctx.globalAlpha = 1; const gold = Math.max(0, 1 - Math.abs(sk - 0.55) * 2.4); if (gold > 0.02) { ctx.save(); ctx.globalCompositeOperation = 'soft-light'; const g = ctx.createLinearGradient(0, 0, 0, CH); g.addColorStop(0, `rgba(255,150,70,${(0.55 * gold).toFixed(3)})`); g.addColorStop(1, `rgba(170,80,120,${(0.35 * gold).toFixed(3)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); ctx.restore(); } } else if (NIGHT.on) gradeNight(); else gradeHD(); } const nt = nightLevel(P); if (nt > 0.02) drawDark(P, vis, ox, oy, S, time, nt); if (NIGHT.on) nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time); drawTraitGlow(ctx, P, x0, y0, x1, y1, ox, oy, S, time); }
@@ -1290,6 +1299,10 @@ function draw(time, ui) {
       ctx.globalAlpha = 0.6;
       const fake = { type: gh.type, k: BUILD[gh.type].kind, w, h: hh, dir: BUILD[gh.type].rot ? gh.dir : 0, anim: 0, items: [], inFrom: -1, phase: 0, t: 0, load: 0 };
       drawEntity(ctx, fake, gx, gy, S, time); if (fake.k === 'inserter') drawInserterArm(ctx, fake, gx, gy, S);
+      // a drill that mines wider than it stands: the square it will mine
+      if (BUILD[gh.type].area) { const A = BUILD[gh.type].area, ax = gx + Math.floor((w - A) / 2) * S, ay = gy + Math.floor((hh - A) / 2) * S; ctx.save(); ctx.globalAlpha = 0.8; ctx.setLineDash([S * 0.2, S * 0.15]); ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = Math.max(1, S * 0.05); ctx.strokeRect(ax, ay, A * S, A * S); ctx.restore(); }
+      // a long-arm inserter: where it takes from and drops to
+      if (BUILD[gh.type].reach > 1) { const { sx, sy, tx, ty } = inserterEnds({ type: gh.type, x: gh.x, y: gh.y, dir: fake.dir }); ctx.save(); ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffd36a'; ctx.lineWidth = Math.max(1, S * 0.06); ctx.strokeRect(ox + sx * S + 2, oy + sy * S + 2, S - 4, S - 4); ctx.strokeStyle = '#8fe08a'; ctx.strokeRect(ox + tx * S + 2, oy + ty * S + 2, S - 4, S - 4); ctx.restore(); }
       ctx.globalAlpha = 1; drawPeopleReach(ctx, fake, gx, gy, S);
       ctx.fillStyle = gh.ok ? 'rgba(90,220,120,.18)' : 'rgba(240,70,60,.3)'; ctx.fillRect(gx, gy, w * S, hh * S);
       // direction arrow
@@ -1454,6 +1467,17 @@ function gradeNight() { // cool air and a deep vignette instead of the warm sun
   ctx.save(); const v = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.3, CW / 2, CH / 2, Math.max(CW, CH) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(2,4,14,.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH); ctx.restore();
 }
 // light laid on after the dark: ore glints so patches stay readable, moonlight on water, belts and wires that carry something
+// the smoke cloud (links.js smogTick): soft brown-grey blobs, one per 8x8 cell, thicker where more hangs
+function drawSmog(c, P, ox, oy, S, x0, y0, x1, y1) {
+  if (!P.smog || !P.smogOn || P.z !== 0) return;
+  const C = SMOG.cell, i0 = Math.max(0, Math.floor(x0 / C) - 1), i1 = Math.min(P.smogW - 1, Math.ceil(x1 / C) + 1), j0 = Math.max(0, Math.floor(y0 / C) - 1), j1 = Math.min(P.smogH - 1, Math.ceil(y1 / C) + 1);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const v = P.smog[j * P.smogW + i]; if (v < 0.5) continue;
+    const a = Math.min(0.38, 0.05 + v / 160), cx = ox + (i + 0.5) * C * S, cy = oy + (j + 0.5) * C * S, R = C * S * 0.95;
+    const g = c.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(78,70,62,${a.toFixed(3)})`); g.addColorStop(1, 'rgba(78,70,62,0)');
+    c.fillStyle = g; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+  }
+}
 function nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time) {
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   if (S > 7) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {

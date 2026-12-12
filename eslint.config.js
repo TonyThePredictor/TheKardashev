@@ -31,5 +31,5 @@ export default [
     },
   },
   // stats.js strips control characters from pasted blueprint strings on purpose.
-  { files: ['stats.js'], rules: { 'no-control-regex': 'off' } },
+  { files: ['src/simulation/stats.js'], rules: { 'no-control-regex': 'off' } },
 ];

@@ -57,7 +57,7 @@ async function serve() {
   if (!SCENARIOS[scenario]) { console.error('unknown scenario ' + scenario + '. Known: ' + Object.keys(SCENARIOS).join(', ')); process.exit(1); }
 
   const server = new Server({ name: 'kardashev', version: JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version }, {
-    capabilities: { tools: {} },
+    capabilities: { tools: { listChanged: true } },
     instructions: `You are playing The Kardashev, a factory game: build industry on the planet Ember from the Steam Age to the stars and climb its milestone ladder.
 The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call kardashev_finish_run when no game time is left.
 Call kardashev_guide once for the full rules, then kardashev_state and kardashev_look. Coordinates are tiles; everything you touch must be within 14 tiles of the engineer.
@@ -67,7 +67,7 @@ Results are short by default; add "detail": true to any call's arguments to see 
   });
 
   // one game for the life of the server; kardashev_new_run starts it again
-  let game = null, log = null, done = null, gameTools = [], opening = null, seen = {}, load = new LoadMeter();
+  let game = null, log = null, done = null, gameTools = [], opening = null, seen = {}, load = new LoadMeter(), listed = 0;
   const who = () => {
     const c = server.getClientVersion && server.getClientVersion();
     return arg('player', c ? `${c.name}${c.version ? ' ' + c.version : ''} (MCP)` : 'anonymous (MCP)');
@@ -96,7 +96,9 @@ Results are short by default; add "detail": true to any call's arguments to see 
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     await ready();
-    return { tools: [...gameTools.map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema: inputSchema || { type: 'object', properties: {} }, ...(annotations ? { annotations } : {}) })), ...RUN_TOOLS] };
+    // only the tools whose systems are open (disclosure.js); the list grows as systems open
+    const open = await game.openTools(); listed = open.size;
+    return { tools: [...gameTools.filter(t => open.has(t.name)).map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema: inputSchema || { type: 'object', properties: {} }, ...(annotations ? { annotations } : {}) })), ...RUN_TOOLS] };
   });
 
   const text = (o, isError = false) => {
@@ -133,6 +135,8 @@ Results are short by default; add "detail": true to any call's arguments to see 
       const schema = (gameTools.find(t => t.name === name) || {}).inputSchema;
       const p = present(r, { tool: name, input, schema, bench: benchLine({ gameSeconds: out.gameSeconds, clock: m.gameSeconds, maxGameSeconds: SCENARIOS[scenario].maxGameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) }), seen });
       load.add(name, p.text, !!p.body.shortened);
+      // a system opened: tell the client its tool list changed
+      if (listed && (await game.openTools()).size !== listed) { listed = 0; server.sendToolListChanged().catch(() => {}); }
       const content = [...(p.headline ? [{ type: 'text', text: p.headline }] : []), { type: 'text', text: JSON.stringify(p.body) }, ...(p.map ? [{ type: 'text', text: p.map.join('\n') }] : [])];
       return { content, ...(r.ok === false ? { isError: true } : {}) };
     } catch (e) {

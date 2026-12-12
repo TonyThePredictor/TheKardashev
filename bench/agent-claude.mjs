@@ -39,9 +39,11 @@ let usage = { input: 0, output: 0, cacheRead: 0 }, end = 'budget';
 
 loop: while (true) {
   let r;
+  // only the tools whose systems are open (disclosure.js); the list grows as systems open
+  const open = await game.openTools();
   try {
     r = await client.beta.messages.create({
-      model, max_tokens: 16000, system, tools, messages,
+      model, max_tokens: 16000, system, tools: tools.filter(t => open.has(t.name)), messages,
       thinking: { type: 'adaptive' }, output_config: { effort },
       cache_control: { type: 'ephemeral' },
       // old map dumps are the bulk of the context; let the server drop the oldest ones

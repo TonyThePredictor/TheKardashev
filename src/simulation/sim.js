@@ -873,6 +873,19 @@ function useStairs() {
   G.events.push({ type: 'layer', z: to.z });
   return true;
 }
+// an engineer cut off on a patch of ground (an islet start from an older world, a lava flow) gets a sand causeway out
+function freeEngineer() {
+  const p = G.player, P = G.planet, w = curWorld();
+  if (!P || P.z !== 0 || G.flight || !w || w.plat || isGasW(P)) return 0;
+  const x = Math.floor(p.x), y = Math.floor(p.y);
+  if (!P.inb(x, y) || SOLID[P.tile[P.idx(x, y)]] || P.landAround(x, y) >= MAINLAND) return 0;
+  const laid = P.causeway(x, y);
+  for (const k of laid) { P.changed.add(k); if (P.col) setTileCol(P, k); }
+  if (!laid.length) return 0;
+  P.shore = null; P.dirty = true; World.dirty = true;
+  G.events.push({ type: 'causeway', n: laid.length });
+  return laid.length;
+}
 function walkable(P, x, y) {
   for (const [ox, oy] of [[-0.3, -0.2], [0.3, -0.2], [-0.3, 0.3], [0.3, 0.3]]) {
     const tx = Math.floor(x + ox), ty = Math.floor(y + oy);
@@ -1068,5 +1081,6 @@ function loadGame(data) {
   for (const W of worlds) applyWater(worldOf(W.id).layers, W.layers);
   G.flight = d.flight || null;
   G.planet = G.layers[-G.player.z];
+  freeEngineer();
   return true;
 }

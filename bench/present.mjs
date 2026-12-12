@@ -68,8 +68,8 @@ const TERSE = {
     const o = { ...r };
     if (o.progress && typeof o.progress === 'object') {
       const p = { ...o.progress };
-      if (Array.isArray(p.production10m)) p.production10m = p.production10m.map(x => `${x.item} ${x.madePerMin}/${x.usedPerMin}`).join(', ') + ' (made/used per min)';
-      if (Array.isArray(p.falling)) p.falling = p.falling.map(x => `${x.item} ${x.netPerMin}/min (${x.inPockets} in pockets)`).join(', ');
+      if (Array.isArray(p.production10m)) p.production10m = p.production10m.length ? p.production10m.map(x => `${x.item} ${x.madePerMin}/${x.usedPerMin}`).join(', ') + ' (made/used per min)' : 'nothing made yet';
+      if (Array.isArray(p.falling)) p.falling = p.falling.length ? p.falling.map(x => `${x.item} ${x.netPerMin}/min (${x.inPockets} in pockets)`).join(', ') : 'none';
       o.progress = p;
     }
     if (o.research && typeof o.research === 'object') {
@@ -110,7 +110,7 @@ function capBody(o, cap) {
     let best = null;
     const visit = (obj, depth) => {
       for (const [k, v] of Object.entries(obj)) {
-        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench') continue;
+        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench' || k === 'briefing') continue;
         const s = len(v);
         if ((Array.isArray(v) && v.length > 1) || (typeof v === 'string' && v.length > 200)) { if (!best || s > best.s) best = { obj, k, s }; }
         else if (v && typeof v === 'object' && depth < 2) visit(v, depth + 1);
@@ -144,6 +144,9 @@ export function headline(r) {
     else if (n.type === 'power-out') items.push([2, 'POWER OUT: ' + n.why]);
     else if (n.type === 'rival-state' && n.to === 'war') items.push([1, 'WAR: the rival is now at war with you (kardashev_rivals)']);
   }
+  // a new age or a system that just opened: its briefing is in the result (never cut)
+  const brief = [...(r.briefing || []), ...(Array.isArray(r.results) ? r.results.flatMap(s => s.briefing || []) : [])];
+  if (brief.length) items.push([2.5, 'NEW: ' + brief.map(b => b.title).join('; ') + '. Read the briefing in this result (kardashev_manual repeats each topic).']);
   // a reminder is shown whole, here only (present() takes it out of the body)
   if (r.reminder) items.push([3, 'REMINDER (answer it in your next note): ' + r.reminder]);
   if (Array.isArray(r.results) && r.ok === false && r.stoppedAt) {
@@ -175,6 +178,11 @@ export function present(result, { tool, input = {}, schema, bench, seen = {}, ca
     const argErr = schemaInputError(schema, input || {}) || (ARG_ERROR.test(String(o.error || '')) ? 'argument' : null);
     if (argErr || detail) o.usage = detail ? schema : shortSchema(schema);
   }
+  // briefings from a batch's steps are lifted to the top, so they are read once and whole
+  if (Array.isArray(o.results) && o.results.some(x => x && x.briefing)) {
+    o.briefing = [...(o.briefing || []), ...o.results.flatMap(x => (x && x.briefing) || [])];
+    o.results = o.results.map(x => { if (!x || !x.briefing) return x; const { briefing, ...rest } = x; return rest; });
+  }
   let map = null;
   if (Array.isArray(o.map)) { map = o.map; delete o.map; }
   if (!detail) {
@@ -186,7 +194,10 @@ export function present(result, { tool, input = {}, schema, bench, seen = {}, ca
       if (x && Array.isArray(x.map)) { map = x.map; x = { ...x }; delete x.map; }
       return x;
     });
+    // a briefing is never cut and does not count against the cap
+    const brief = o.briefing; delete o.briefing;
     if (!UNCAPPED.has(tool) && capBody(o, cap)) o.shortened = `cut to fit ${cap} characters; add "detail": true to see it all`;
+    if (brief) o.briefing = brief;
   }
   if (bench !== undefined) o._bench = bench;
   const text = (head ? head + '\n' : '') + (map ? map.join('\n') + '\n' : '') + JSON.stringify(o);
@@ -194,14 +205,16 @@ export function present(result, { tool, input = {}, schema, bench, seen = {}, ca
 }
 
 // the free tool list, short: core tools with their arguments, the rest by name
-export function toolIndex(tools) {
+// open: the names of the tools open now (Game.openTools); the others are not listed
+export function toolIndex(tools, open) {
+  if (open) tools = tools.filter(t => open.has(t.name));
   const byName = new Map(tools.map(t => [t.name, t]));
   const args = t => Object.entries((t.inputSchema && t.inputSchema.properties) || {}).filter(([k]) => k !== 'note' && k !== 'detail')
     .map(([k, p]) => k + ((t.inputSchema.required || []).includes(k) ? '' : '?')).join(', ');
   const firstLine = d => cut(String(d || '').split(/(?<=\.)\s/)[0], 160);
   const core = CORE_TOOLS.filter(n => byName.has(n)).map(n => { const t = byName.get(n); return `${n.replace('kardashev_', '')}(${args(t)}): ${firstLine(t.description)}`; });
   const rest = tools.filter(t => !CORE_TOOLS.includes(t.name)).map(t => t.name.replace('kardashev_', ''));
-  return { core, more: rest.join(', '), how: 'help <tool> shows one tool in full (free). Every tool also takes "note" (your reason, kept in the log) and "detail": true (the result in full).' };
+  return { core, more: rest.join(', '), how: 'help <tool> shows one tool in full (free). Every tool also takes "note" (your reason, kept in the log) and "detail": true (the result in full). More tools are listed as their systems open (research, a new age, first contact).' };
 }
 
 // what an agent read over a run: kept in the run summary beside the score

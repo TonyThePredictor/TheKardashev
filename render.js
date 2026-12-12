@@ -426,11 +426,28 @@ function shadow(c, px, py, w, h, S) {
   if (GFX.hd && (c === ctx || c === ENTX)) { c = ctx; for (const [o, a] of [[0.55, 0.08], [0.38, 0.1], [0.22, 0.16]]) { c.fillStyle = `rgba(10,8,20,${a})`; rr(c, px + S * o * 0.9, py + S * o, w + S * o * 0.2, h + S * o * 0.2, S * (0.15 + o)); c.fill(); } return; }
   c.fillStyle = 'rgba(0,0,0,.28)'; rr(c, px + S * 0.18, py + S * 0.22, w - S * 0.1, h - S * 0.1, S * 0.15); c.fill();
 }
+// the one tile a drill drops onto: the middle of its front edge, and for an even side the upper or left of the two middle tiles (sim.js outTarget)
+function dropTile(e) {
+  const [dx, dy] = DIRS[e.dir], mx = e.x + ((e.w - 1) >> 1), my = e.y + ((e.h - 1) >> 1);
+  return dx ? [dx > 0 ? e.x + e.w : e.x - 1, my] : [mx, dy > 0 ? e.y + e.h : e.y - 1];
+}
+// the spout sits on the edge of that tile and nowhere else, with an arrow out of it, so the art says where the ore lands
 function chute(c, e, px, py, S, col) {
-  const w = e.w * S, h = e.h * S, cx = px + w / 2, cy = py + h / 2, [dx, dy] = DIRS[e.dir];
-  c.save(); c.translate(cx + dx * w / 2, cy + dy * h / 2); c.rotate(e.dir * Math.PI / 2);
-  c.fillStyle = col; c.beginPath(); c.moveTo(-S * 0.3, S * 0.05); c.lineTo(S * 0.3, S * 0.05); c.lineTo(S * 0.18, -S * 0.25); c.lineTo(-S * 0.18, -S * 0.25); c.closePath(); c.fill();
-  c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(-S * 0.12, -S * 0.2, S * 0.24, S * 0.14);
+  const [dx, dy] = DIRS[e.dir], [tx, ty] = dropTile({ x: 0, y: 0, w: e.w, h: e.h, dir: e.dir });
+  c.save(); c.translate(px + (tx + 0.5 - dx * 0.5) * S, py + (ty + 0.5 - dy * 0.5) * S); c.rotate(e.dir * Math.PI / 2);
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.moveTo(-S * 0.36, S * 0.2); c.lineTo(S * 0.36, S * 0.2); c.lineTo(S * 0.3, -S * 0.2); c.lineTo(-S * 0.3, -S * 0.2); c.closePath(); c.fill();
+  c.fillStyle = col; c.beginPath(); c.moveTo(-S * 0.33, S * 0.2); c.lineTo(S * 0.33, S * 0.2); c.lineTo(S * 0.25, -S * 0.17); c.lineTo(-S * 0.25, -S * 0.17); c.closePath(); c.fill();
+  c.fillStyle = '#17130f'; c.beginPath(); c.moveTo(-S * 0.22, S * 0.14); c.lineTo(S * 0.22, S * 0.14); c.lineTo(S * 0.17, -S * 0.12); c.lineTo(-S * 0.17, -S * 0.12); c.closePath(); c.fill();
+  c.fillStyle = '#f2d27a'; c.beginPath(); c.moveTo(0, -S * 0.1); c.lineTo(S * 0.13, S * 0.08); c.lineTo(-S * 0.13, S * 0.08); c.closePath(); c.fill();
+  c.restore();
+}
+// the drop tile marked on the ground: while a drill is being placed, under the mouse, or dropping onto nothing
+function dropMark(c, e, ox, oy, S, a) {
+  const [tx, ty] = dropTile(e), x = ox + tx * S, y = oy + ty * S;
+  c.save(); c.fillStyle = `rgba(120,230,140,${0.16 * a})`; c.fillRect(x + 2, y + 2, S - 4, S - 4);
+  c.strokeStyle = `rgba(120,230,140,${0.9 * a})`; c.lineWidth = 2; c.setLineDash([4, 4]); c.strokeRect(x + 2, y + 2, S - 4, S - 4); c.setLineDash([]);
+  c.translate(x + S / 2, y + S / 2); c.rotate(e.dir * Math.PI / 2); c.fillStyle = `rgba(190,255,200,${0.9 * a})`;
+  c.beginPath(); c.moveTo(0, -S * 0.2); c.lineTo(S * 0.17, S * 0.02); c.lineTo(S * 0.06, S * 0.02); c.lineTo(S * 0.06, S * 0.2); c.lineTo(-S * 0.06, S * 0.2); c.lineTo(-S * 0.06, S * 0.02); c.lineTo(-S * 0.17, S * 0.02); c.closePath(); c.fill();
   c.restore();
 }
 function shade2(hex, k) { const n = parseInt(hex.slice(1), 16), f = v => Math.round(Math.max(0, Math.min(255, k > 0 ? v + (255 - v) * k : v * (1 + k)))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; }
@@ -1242,6 +1259,7 @@ function draw(time, ui) {
   }
   ctx.globalAlpha = 1;
   // hover / ghost
+  for (const e of vis) if (e.k === 'drill' && e.status === 'notarget') dropMark(ctx, e, ox, oy, S, 0.7 + 0.3 * Math.sin(time / 300));
   if (ui.hover) {
     const h = ui.hover;
     if (ui.ghost) {
@@ -1255,11 +1273,12 @@ function draw(time, ui) {
       ctx.globalAlpha = 1; drawPeopleReach(ctx, fake, gx, gy, S);
       ctx.fillStyle = gh.ok ? 'rgba(90,220,120,.18)' : 'rgba(240,70,60,.3)'; ctx.fillRect(gx, gy, w * S, hh * S);
       // direction arrow
-      if (BUILD[gh.type].rot) {
+      if (BUILD[gh.type].rot && BUILD[gh.type].kind !== 'drill') {
         const [dx, dy] = DIRS[gh.dir], ax = gx + w * S / 2 + dx * (w * S / 2 + S * 0.3), ay = gy + hh * S / 2 + dy * (hh * S / 2 + S * 0.3);
         ctx.save(); ctx.translate(ax, ay); ctx.rotate(gh.dir * Math.PI / 2); ctx.fillStyle = '#f2d27a';
         ctx.beginPath(); ctx.moveTo(0, -S * 0.25); ctx.lineTo(S * 0.22, S * 0.08); ctx.lineTo(-S * 0.22, S * 0.08); ctx.closePath(); ctx.fill(); ctx.restore();
       }
+      if (BUILD[gh.type].kind === 'drill') dropMark(ctx, { x: gh.x, y: gh.y, w, h: hh, dir: gh.dir }, ox, oy, S, 1);
       if (BUILD[gh.type].kind === 'inserter') {
         const [dx, dy] = DIRS[gh.dir];
         ctx.strokeStyle = 'rgba(242,210,122,.7)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
@@ -1280,6 +1299,7 @@ function draw(time, ui) {
       for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + bw * S, y, -1, 1], [x, y + bh * S, 1, -1], [x + bw * S, y + bh * S, -1, -1]]) { ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L); }
       ctx.stroke();
       if (e) drawPeopleReach(ctx, e, x, y, S);
+      if (e && e.k === 'drill') dropMark(ctx, e, ox, oy, S, 1);
       if (e && e.k === 'inserter') {
         const { sx, sy, tx, ty } = inserterEnds(e);
         ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(242,210,122,.7)'; ctx.strokeRect(ox + sx * S + 2, oy + sy * S + 2, S - 4, S - 4);

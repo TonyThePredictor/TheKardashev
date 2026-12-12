@@ -15,7 +15,7 @@ export const LAYERS = [
     'galaxy.js', 'platform.js', 'sim.js', 'planets.js', 'people.js', 'links.js', 'megaprojects.js', 'ruins.js', 'stats.js', 'farworlds.js']],
   ['view', ['render.js', 'diorama.js']],
   ['ui', ['guide.js', 'ui.js', 'space.js', 'manual.js', 'share.js', 'update.js', 'systems-guide.js']],
-  ['modes', ['api.js', 'demo.js', 'replay-snap.js', 'gym.js', 'bench-mode.js', 'replay.js']],
+  ['modes', ['api.js', 'disclosure.js', 'demo.js', 'replay-snap.js', 'gym.js', 'bench-mode.js', 'replay.js']],
 ];
 
 // file -> names it uses from a higher layer today (drawing helpers from render.js)

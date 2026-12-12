@@ -29,7 +29,7 @@ const seen = {}, load = new LoadMeter();
 const tools = async () => (toolList ||= await game.tools());
 
 async function handle(body) {
-  if (body.op === 'tools') return toolIndex(await tools());
+  if (body.op === 'tools') return toolIndex(await tools(), await game.openTools());
   if (body.op === 'help') { const t = (await tools()).find(t => t.name === body.tool); return t || { ok: false, error: 'unknown tool ' + body.tool }; }
   if (body.op === 'metrics') { const m = await game.metrics(); return { ...m, budgetLeft: log.budgetLeft(m) }; }
   if (body.op === 'note') { log.note(body.text); return { ok: true }; }

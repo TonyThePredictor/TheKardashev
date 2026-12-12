@@ -882,10 +882,14 @@ TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' 
   inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
   run: (a, s) => runBatch(a.steps, s, runOne) });
 K.runBatch = runBatch;
+// WebMCP: the page offers the tools that are open (disclosure.js), and more as systems open
+const registered = new Set();
 async function registerWebMCP() {
   const mc = document.modelContext || navigator.modelContext;
   if (!mc || !mc.registerTool) return false;
   for (const t of TOOLS) {
+    if (registered.has(t.name) || (K.toolOpen && !K.toolOpen(t.name))) continue;
+    registered.add(t.name);
     const { run, ...def } = t;
     try {
       await mc.registerTool({ ...def, execute: async (input, opts) => { try { const r = await run(input || {}, opts && opts.signal); return JSON.stringify(r); } catch (e) { return JSON.stringify({ ok: false, error: String(e && e.message || e) }); } } });
@@ -1034,6 +1038,11 @@ for (const t of TOOLS) {
     return run(a, s);
   };
 }
+// disclosure.js reads which buildings and items each manual topic covers
+K.manualKinds = MANUAL_KINDS; K.manualItems = MANUAL_ITEMS; K.manual = manual;
+// a tool of a system that is not open yet still runs nothing: it says what opens it (disclosure.js)
+for (const t of TOOLS) { const run0 = t.run; t.run = (a, s) => { const lock = K.toolLock && K.toolLock(t.name); return lock ? fail(lock) : run0(a, s); }; }
 K.tools = TOOLS;
-registerWebMCP().then(ok => { K.webmcp = ok; });
+// disclosure.js (loaded next) registers the open tools, and more as systems open
+K.registerNewTools = () => registerWebMCP().then(ok => { K.webmcp = ok; });
 }

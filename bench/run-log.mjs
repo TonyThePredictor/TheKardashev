@@ -19,7 +19,8 @@ export const SCENARIOS = {
   // still, hand-feeding over and over, the same failure again and again; api.js K.reminder)
   // rules v5 (round 5 on): the workshop, a coal-fired machine for gears, cable, circuits and pipes with no
   // research, and a milestone for it after Copper wire (Wheels that turn themselves): one more milestone to score
-  'steam-sprint': { seed: 20261205, rules: 5, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v6 (round 6 on): progressive disclosure: briefings as ages and systems open, locked tools hidden from lists, a short llms.txt
+  'steam-sprint': { seed: 20261205, rules: 6, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
@@ -99,7 +100,7 @@ const BATCH_MAX = 20;
 const compact = (r, full) => {
   if (!r || typeof r !== 'object' || full) return r;
   const j = JSON.stringify(r);
-  return j.length <= 400 ? r : { ...(r.reminder ? { reminder: r.reminder } : {}), ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), note: 'result shortened in a batch: read it with its own call' };
+  return j.length <= 400 ? r : { ...(r.reminder ? { reminder: r.reminder } : {}), ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), ...(r.briefing ? { briefing: r.briefing } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
 // why: the player's own words on what this call is for, kept in the log for replays (optional)

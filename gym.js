@@ -164,12 +164,12 @@ const SCENARIOS = [
     check: () => { const n = Object.keys(G.tech.done).length - G.gym.base.techs; return [n >= 1, `research completed: ${n} of 1; under way: ${G.tech.cur || 'none'}`]; } },
 
   { id: 'plan-row', system: 'layout', name: 'A row of assemblers', calls: 60, seconds: 1800,
-    goal: 'Build a row of 4 assemblers making iron gear wheels, each with one inserter that takes from an input belt and one that puts onto an output belt, all powered. A power plant runs west of you. (Agents may plan the row with kardashev_plan_row and build it with kardashev_build_planned.)',
-    give: { items: { assembler: 4, inserter: 8, belt: 60, pole: 12 }, techs: ['automation'] },
+    goal: 'Build a row of 4 assemblers making iron gear wheels, each with one inserter that takes from an input belt and one that puts onto an output belt, all powered, and get 20 gears made by them from plates that came along the input belt (no plates into the assemblers by hand). A power plant runs west of you. (Agents may plan the row with kardashev_plan_row and build it with kardashev_build_planned.)',
+    give: { items: { assembler: 4, inserter: 9, belt: 60, pole: 12, chest: 1, 'iron-plate': 200 }, techs: ['automation'] },
     setup: () => { powerPlant(); },
     check: () => {
       const P = G.planet, V = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-      const ok = ents('assembler').filter(a => a.recipe === 'iron-gear' && a.powered !== false).filter(a => {
+      const ok = ents('assembler').filter(a => a.recipe === 'iron-gear' && !/nopower|nopole/.test(a.status || '')).filter(a => {
         let inn = false, out = false;
         for (const i of ents('inserter')) {
           const [dx, dy] = V[i.dir], f = P.entAt(i.x + dx, i.y + dy), b = P.entAt(i.x - dx, i.y - dy);
@@ -178,7 +178,8 @@ const SCENARIOS = [
         }
         return inn && out;
       }).length;
-      return [ok >= 4, `assemblers making gears with a belt inserter in and out: ${ok} of 4`];
+      const n = delta('assembled', 'iron-gear'), fed = ents('assembler').some(a => handOf(a, 'iron-plate') > 0);
+      return [ok >= 4 && n >= 20 && !fed, `powered gear assemblers with a belt inserter in and out: ${ok} of 4; gears made: ${n} of 20${fed ? '; plates were put into an assembler by hand (not allowed)' : ''}`];
     } },
 
   { id: 'blueprints', system: 'layout', name: 'Copy a cell with a blueprint', calls: 50, seconds: 1200,
@@ -215,13 +216,14 @@ const SCENARIOS = [
     } },
 
   { id: 'caves', system: 'caves', name: 'A safe hall underground', calls: 80, seconds: 1800,
-    goal: 'Go underground and dig a hall of at least 24 floor tiles yourself. Keep the roof up: no cave-in at any time, and no unsupported tiles at the end. You have mine stairs and timber props.',
+    goal: 'Go underground and dig a hall of at least 24 floor tiles yourself. Keep the roof up: no cave-in at any time, and no unsupported tiles for a full minute at the end. You have mine stairs and timber props.',
     give: { items: { 'mine-stairs': 1, 'timber-prop': 40 } },
     check: () => {
       const L = G.layers[1]; if (!L) return [false, 'not underground yet'];
       const dug = L.changed ? L.changed.size : 0; let unsup = 0; for (const c of L.comps || []) unsup += c.unsup.length && c.tiles.some(k => L.changed.has(k)) ? c.unsup.length : 0;
       const falls = G.gym.ev.fall || 0;
-      return [dug >= 24 && unsup === 0 && falls === 0, `tiles dug: ${dug} of 24; unsupported tiles: ${unsup}; cave-ins: ${falls}`];
+      const good = dug >= 24 && unsup === 0 && falls === 0; G.gym.flags.since = good ? (G.gym.flags.since ?? G.time) : null; const held = good ? G.time - G.gym.flags.since : 0;
+      return [good && held >= 60, `tiles dug: ${dug} of 24; unsupported tiles: ${unsup}; cave-ins: ${falls}; roof held for ${Math.floor(held)} of 60 s`];
     } },
 
   { id: 'lift', system: 'lift', name: 'Up the shaft', calls: 60, seconds: 1800,

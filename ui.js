@@ -22,7 +22,9 @@ function sfx(kind) {
     const wob = window.__sfxLegacy ? Math.random() : (AC.currentTime * 7.31) % 1;
     const t = AC.currentTime, notes = { place: [[180, .06, 'square', .05]], pick: [[420, .05, 'triangle', .06]], mine: [[300 + wob * 80, .03, 'triangle', .035]], craft: [[660, .05, 'sine', .05]],
       creak: [[70, .5, 'sawtooth', .03], [55, .7, 'sawtooth', .025, .3]], cavein: [[45, 1.2, 'sawtooth', .09], [38, 1.4, 'square', .05, .1], [90, .3, 'triangle', .06, .05]],
-      launch: [[48, 2.6, 'sawtooth', .07], [72, 2.2, 'square', .03, .2], [110, 1.6, 'triangle', .05, .5]], goal: [[523, .12, 'triangle', .07], [659, .12, 'triangle', .07, .1], [784, .25, 'triangle', .07, .2]], research: [[392, .1, 'sine', .07], [523, .1, 'sine', .07, .09], [659, .1, 'sine', .07, .18], [1046, .35, 'sine', .06, .27]], deny: [[110, .08, 'sawtooth', .04]] }[kind] || [];
+      launch: [[48, 2.6, 'sawtooth', .07], [72, 2.2, 'square', .03, .2], [110, 1.6, 'triangle', .05, .5]], goal: [[523, .12, 'triangle', .07], [659, .12, 'triangle', .07, .1], [784, .25, 'triangle', .07, .2]], research: [[392, .1, 'sine', .07], [523, .1, 'sine', .07, .09], [659, .1, 'sine', .07, .18], [1046, .35, 'sine', .06, .27]], deny: [[110, .08, 'sawtooth', .04]],
+      win: [[392, .14, 'triangle', .07], [523, .14, 'triangle', .07, .1], [659, .14, 'triangle', .07, .2], [784, .3, 'triangle', .08, .3], [196, .7, 'sine', .06, .3], [1046, .5, 'sine', .04, .42]],
+      age: [[98, 2.4, 'sawtooth', .035], [147, 2.2, 'sine', .07, .05], [392, .3, 'triangle', .07, .1], [494, .3, 'triangle', .07, .32], [587, .3, 'triangle', .07, .54], [784, .9, 'triangle', .08, .76], [988, 1.1, 'sine', .05, .98], [1175, 1.4, 'sine', .04, 1.2]] }[kind] || [];
     for (const [f, d, type, v, delay = 0] of notes) {
       const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f;
       g.gain.setValueAtTime(v, t + delay); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + d + 0.08);
@@ -41,6 +43,18 @@ function powerWatch(dt) {
   powerSaid = key;
 }
 // ---------- toasts ----------
+// a moment: the big card for the 48 wins of the game (40 milestones, 8 ages). One at a time; a newer one replaces the older.
+let momentT = 0;
+function moment(cls, html, ms) {
+  const m = $('moment'); m.className = 'card ' + cls; m.innerHTML = html; m.hidden = false;
+  m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
+  clearTimeout(momentT); momentT = setTimeout(() => { m.classList.add('out'); momentT = setTimeout(() => { m.hidden = true; }, 450); }, ms);
+}
+// the middle of what the player has built on this layer, for the look back over the works
+function worksCentre() {
+  let n = 0, sx = 0, sy = 0; for (const e of G.planet.ents.values()) if (e.k !== 'rival' && e.k !== 'belt' && e.k !== 'pole') { n++; sx += e.x + (e.w || 1) / 2; sy += e.y + (e.h || 1) / 2; }
+  return n >= 4 ? [sx / n, sy / n] : null;
+}
 function toast(html, ms = 3600) {
   const d = document.createElement('div'); d.className = 'toast card'; d.innerHTML = html; $('toasts').appendChild(d);
   setTimeout(() => d.remove(), ms);
@@ -130,7 +144,7 @@ function primaryDown(x, y) {
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
-    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi', 'still', 'ward', 'dish'].includes(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
+    if (ent && ['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi', 'still', 'ward', 'dish'].includes(ent.k) || (ent && ent.k === 'belt' && isWired(G.planet, ent))) openEntity(ent);
     else if (!ent && ruinAt(G.planet, t.x, t.y)) openWin('ruins');
     else if (ent && ent.k === 'rival') { const r = rivalOf(ent.rid); if (r && r.state === 'assimilated') openEntity(ent); else if (r && r.contact) openWin('rivals'); else toast('Strangers live here. You have not made contact yet: get closer.', 2500); }
   }
@@ -363,6 +377,7 @@ $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); 
 $('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
 $('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
+$('pulse').onclick = ev => { ev.stopPropagation(); toggleWin('stats'); };
 $('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals'); $('bRuin').onclick = () => toggleWin('ruins');
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
@@ -436,8 +451,14 @@ function renderWin(force) {
     const shown = open.filter(([g]) => tab === 'All' || g === tab).map(([g, ids]) => [g, ids.filter(id => !q || name(Object.keys(RECIPE[id].out)[0]).toLowerCase().includes(q))]).filter(([, ids]) => ids.length);
     html += `<input id="craftQ" class="srch" type="search" placeholder="Search: drill, belt, furnace…" value="${esc(ui.craftQ || '')}" autocomplete="off">
       <div class="ctabs">${['All', ...open.map(([g]) => g)].map(g => `<button class="ctab${g === tab ? ' on' : ''}" data-act="ctab:${esc(g)}">${esc(g)}</button>`).join('')}</div>`;
+    // the machine that makes a factory a factory is locked at the start and so not in this list: say that it exists and how to get it
+    if (!q && tab === 'All' && !ui.demo) {
+      const has = Object.keys(BUILD).some(k => BUILD[k].kind === 'assembler' && ((G.inv[k] || 0) > 0 || (G.stats.built && G.stats.built[k])));
+      if (!G.tech.done['automation']) html += `<div class="fact">${img('assembler', 40)}<div><b>Factories come with Automation</b><small>An assembling machine builds gears, wire, belts and science packs for you, so nothing here has to be made by hand for long. Research <b>Automation</b>: 10 brass packs in a powered lab.</small></div><button class="btn sm" data-act="gotech">Research</button></div>`;
+      else if (!has) html += `<div class="fact">${img('assembler', 40)}<div><b>You can build factories now</b><small>Make an <b>Assembling machine</b> (under Production), place it on power, click it and pick what it makes. Inserters feed it from belts and chests.</small></div></div>`;
+    }
     for (const [g, ids] of shown) {
-      if (tab === 'All') html += `<h4>${esc(g)}</h4>`;
+      if (tab === 'All') html += `<h4>${esc(g)}${g === 'Intermediates' ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· by hand here, or in an assembling machine${G.tech.done['automation'] ? '' : ' after Automation'}</span>` : ''}</h4>`;
       html += '<div class="clist">' + ids.map(id => { const r = RECIPE[id], it = Object.keys(r.out)[0], m = maxCraftable(id);
         const need = Object.entries(r.in).map(([k, v]) => `<span class="${(G.inv[k] || 0) >= v ? '' : 'short'}">${img(k, 16)}${v}</span>`).join('');
         return `<div class="crow${m ? '' : ' cant'}" data-craft="${id}" data-tip="recipe:${id}">${img(it, 34)}<div><b>${esc(name(it))}</b><small>${need}</small></div><span class="mk">${m ? 'Make ' + (m >= 50 ? '50+' : m) : 'Short'}</span></div>`; }).join('') + '</div>';
@@ -751,6 +772,7 @@ function winAction(t0, ev) {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act && e && logicAction(e, d.act)) { /* wire logic */ }
+  else if (d.act === 'gotech') { openWin('tech'); return; }
   else if (d.act && d.act.startsWith('ctab:')) { ui.craftTab = d.act.slice(5); renderWin(true); return; }
   else if (d.act === 'tech') openWin('tech');
   else if (d.act === 'climate') openWin('climate');
@@ -874,6 +896,7 @@ function worldTip() {
   if (!h) { tip.style.display = 'none'; worldTipKey = ''; return; }
   if (h !== worldTipKey) { tip.innerHTML = h; worldTipKey = h; }
   tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 290, ui.mouse.x + 18) + 'px'; tip.style.top = Math.min(innerHeight - 90, ui.mouse.y + 18) + 'px';
+  for (const id of ['tl', 'tr']) { const c = $(id).getBoundingClientRect(), r = tip.getBoundingClientRect(); if (c.width && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) tip.style.top = Math.min(innerHeight - r.height - 8, c.bottom + 8) + 'px'; }
 }
 
 // ---------- HUD ----------
@@ -895,6 +918,24 @@ function renderGuide(g) {
   $('ghow').hidden = false;
   $('ghow').innerHTML = (how ? `<span class="kbd">${esc(how)}</span>` : '') + `<span>${esc(s.where)}</span>`;
 }
+// factory pulse: what the works make per minute, on the corner card, so there is a number to push up between milestones.
+// Shows the items pinned in the Production window (O), or else the three busiest products. Last minute against the one before.
+let pulseAt = -1e9, pulseKey = '';
+function renderPulse() {
+  const el = $('pulse'); if (!el || !G.flow || ui.demo) { if (el) el.hidden = true; return; }
+  if (performance.now() - pulseAt < 1000) return; pulseAt = performance.now();
+  const s = flowSeries('10m', G.player.w), n = s.length, sum = (it, a, b) => { let v = 0; for (let i = Math.max(0, a); i < Math.min(n, b); i++) v += s[i].p[it] || 0; return v; };
+  const tot = {}; for (let i = Math.max(0, n - 12); i < n; i++) for (const k in s[i].p) if (!k.startsWith('fl-')) tot[k] = (tot[k] || 0) + s[i].p[k];
+  const pins = (typeof flowUI !== 'undefined' ? flowUI.pick : []).filter(it => ITEMS[it]).slice(0, 3);
+  const items = pins.length ? pins : Object.keys(tot).sort((a, b) => tot[b] - tot[a]).slice(0, 3);
+  if (!items.length) { el.hidden = true; return; }
+  const span = Math.min(12, n) * 5 / 60;
+  const h = '<div class="ph">Made per minute</div>' + items.map(it => { const now = sum(it, n - 12, n) / span, was = n >= 24 ? sum(it, n - 24, n - 12) : null, d = was === null ? 0 : now - was;
+    const pts = []; for (let i = 0; i < 12; i++) pts.push(sum(it, n - 60 + i * 5, n - 55 + i * 5)); const mx = Math.max(1, ...pts);
+    const bars = pts.map((v, i) => `<rect x="${i * 4}" y="${(14 - Math.max(1, v / mx * 14)).toFixed(1)}" width="3" height="${Math.max(1, v / mx * 14).toFixed(1)}"/>`).join('');
+    return `<div class="pr" title="${esc(name(it))}: made per minute over the last minute, and the last five minutes as bars">${img(it, 20)}<span>${esc(name(it))}</span><svg width="47" height="14" viewBox="0 0 47 14">${bars}</svg><b>${fmtRate(now)}</b><i class="${d > now * 0.05 + 0.5 ? 'up' : d < -(now * 0.05 + 0.5) ? 'dn' : ''}">${d > now * 0.05 + 0.5 ? '▲' : d < -(now * 0.05 + 0.5) ? '▼' : '·'}</i></div>`; }).join('');
+  el.hidden = false; if (h !== pulseKey) { pulseKey = h; el.innerHTML = h; }
+}
 function renderHUD() {
   // on phones the milestone card sits under the age card
   if (matchMedia('(max-width:700px),(max-height:500px)').matches) { const r = $('tl').getBoundingClientRect(); $('tr').style.top = Math.round(r.bottom + 6) + 'px'; } else $('tr').style.top = '';
@@ -908,12 +949,16 @@ function renderHUD() {
   const cave = G.player.z < 0 && G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y));
   $('caveRow').hidden = !cave;
   if (cave) { $('wlev').textContent = Math.round(cave.level * 100) + '%'; const st = cave.strain / STRAIN_MAX; $('strain').textContent = Math.round(st * 100) + '%'; $('strain').style.color = st > 0.6 ? 'var(--bad)' : st > 0.3 ? 'var(--copper)' : ''; $('wlev').style.color = cave.level > 0.4 ? 'var(--bad)' : ''; $('wlev').parentNode.classList.toggle('zero', cave.level < 0.005); $('strain').parentNode.classList.toggle('zero', st < 0.005); }
-  $('kval').textContent = k === null ? 'K —' : 'K ' + (k >= 0 ? '' : '−') + Math.abs(k).toFixed(3);
+  // below K 0 the index is a negative number that reads like a loss: show the way to the first rung instead
+  { const low = k === null || k < 0, w = G.power.smooth + sphereWatts(); $('krow').hidden = !low || !(G.power.peak > 0);
+    $('kto').textContent = (w >= 1e5 ? Math.min(99, Math.floor(w / 1e4)) : (w / 1e4).toFixed(1)) + '%';
+    $('kval').textContent = low ? 'K —' : 'K ' + k.toFixed(3); }
+  renderPulse();
   $('pnow').textContent = fmtW(G.power.now); $('pcap').textContent = fmtW(G.power.cap);
   // show a row only once it means something: power after the first engine runs, climate after the first smoke
   { const powered = G.power.peak > 0 || G.power.cap > 0; $('pnow').parentNode.hidden = !powered; $('pcap').parentNode.hidden = !powered; $('pbar').parentNode.hidden = !powered;
     $('bTech').hidden = !(G.goal >= GOALS.findIndex(g => g.id === 'lab') || G.tech.cur || Object.keys(G.tech.done).length); $('res').hidden = $('bTech').hidden;
-    $('kval').hidden = k === null; $('kval').title = 'Kardashev scale: how much power your civilization commands. 1 = a whole planet, 2 = a star, 3 = a galaxy.';
+    $('kval').hidden = k === null || k < 0; $('kval').title = 'Kardashev scale: how much power your civilization commands. 1 = a whole planet, 2 = a star, 3 = a galaxy.';
     $('depth').parentNode.hidden = G.player.z === 0 && G.worlds.length < 2;
     $('apct').previousElementSibling.textContent = 'Research done'; }
   { const built = Object.values(G.stats.built || {}).reduce((a, b) => a + b, 0);
@@ -964,7 +1009,11 @@ function drainEvents() {
     else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> ${PLAYER_SLOTS} stacks is all you can carry. Put things in a chest, or build belts and let the factory carry them.`, 4500); sfx('deny'); }
     else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
-    else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward); toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }
+    else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward);
+      if (ui.demo) { toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }
+      else { const gi = GOALS.indexOf(ev.goal), nx = GOALS[gi + 1];
+        moment('goal', `<small>Milestone ${gi + 1} of ${GOALS.length}</small><b>${esc(ev.goal.name)}</b>${rk.length ? `<div class="rw">${rk.map(it => `<span>${img(it, 30)}+${ev.goal.reward[it]} ${esc(name(it))}</span>`).join('')}</div>` : ''}${nx ? `<p>Next: ${esc(nx.name)}</p>` : ''}`, 4800);
+        sfx('win'); flash = Math.max(flash, 0.25); } }
     else if (ev.type === 'research') { const t = TECH[ev.id]; toast(`<b>Researched</b> ${esc(t.name)} ${RECIPES.filter(r => r.tech === ev.id && Object.keys(r.out).length).map(r => img(Object.keys(r.out)[0], 26)).join('')}`, 4500); sfx('research'); }
     else if (ev.type === 'layer') { parts.length = 0; floats.length = 0; toast(`<b>${ev.z === 0 ? 'Surface' : 'Depth ' + -ev.z}</b>${ev.z === 0 ? 'Back in daylight.' : ev.z === -1 ? 'Dig rock with right mouse. Ore here is richer.' : 'Deeper still: richer seams.'}`, 2600); }
     else if (ev.type === 'dig') { for (let i = 0; i < 6; i++) parts.push({ x: ev.x + 0.5, y: ev.y + 0.5, vx: (Math.random() - .5) * 1.5, vy: (Math.random() - .5) * 1.5, r: .08, life: .6, max: .6, col: 'rgba(150,130,110,A)', alpha: .8 }); sfx('mine'); }
@@ -999,7 +1048,14 @@ function drainEvents() {
     else if (ev.type === 'ai') { const T = { grab: '<b>The AI grabbed power</b> Its compute farms are drawing three times their share for a minute. Build oversight centers, or shut farms down.', retool: `<b>The AI retooled ${ev.n} assembler${ev.n === 1 ? '' : 's'}</b> They now make processors for its farms. It is ${Math.round(aiGap())} points ahead of oversight.`, dismantle: `<b>The AI is taking the factory apart</b> Drones stripped ${ev.n} building${ev.n === 1 ? '' : 's'} for parts. Build oversight, or pull the plug: pick up its compute farms.` }; toast(T[ev.kind], 7000); sfx('deny'); if (ev.kind === 'dismantle') shake = Math.max(shake, 6); }
     else if (ev.type === 'closewin') closeWin();
     else if (ev.type === 'people') toast(ev.html, ev.ms || 6000);
-    else if (ev.type === 'age') { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); if (!ui.demo) openWin('ages'); }
+    else if (ev.type === 'age') {
+      if (ui.demo) { toast(`<b>${esc(AGES[G.age].name)}</b> ${esc(AGE_TEXT[ev.id] || '')}`, 8000); sfx('goal'); }
+      else { // a new age stops the game for a look back: the camera lifts over the works while the card names the age
+        closeWin(); sfx('age'); flash = Math.max(flash, 0.6);
+        moment('age', `<small>Age ${G.age + 1} of ${AGES.length}</small><b>${esc(AGES[G.age].name)}</b><p>${esc(AGE_TEXT[ev.id] || '')}</p><div class="mb"><button class="btn sm" id="mAges">The ages</button>${window.KARDASHEV.share ? '<button class="btn sm" id="mShare">Share my works</button>' : ''}</div>`, 9000);
+        const ba = $('mAges'), bs = $('mShare'); if (ba) ba.onclick = () => { $('moment').hidden = true; openWin('ages'); }; if (bs) bs.onclick = () => { $('moment').hidden = true; window.KARDASHEV.share(); };
+        const c = G.player.z === 0 && !G.flight && !ui.system ? worksCentre() : null;
+        if (c) { ui.zoomHome = cam.zoom; ui.pan = { x: c[0], y: c[1], zoom: Math.min(cam.zoom, 0.62), until: performance.now() + 6500 }; } } }
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }
     else if (ev.type === 'liftoff') { if (G.time - (warnAt.lift || -1e9) > 6) { toast(`<b>Liftoff</b> ${ev.payload ? esc(name(ev.payload)) + ' on its way to orbit' : 'Cargo rocket on its way'}. Launch ${ev.n.toLocaleString()}.`, 3500); warnAt.lift = G.time; } sfx('launch'); }
     else if (ev.type === 'milestone-launch') { toast(`<b>${ev.step.n.toLocaleString()} launch${ev.step.n > 1 ? 'es' : ''}: ${esc(ev.step.name)}</b> ${esc(ev.step.text)}. New research is open.`, 6000); sfx('goal'); }
@@ -1103,7 +1159,7 @@ function frame(now) {
     while (acc >= TICK && n < 8) { tick(); acc -= TICK; n++; }
     if (n === 8) acc = 0;
     if (World.dirty || G.worlds.some(w => w.layers.some(L => L.dirty))) rebuildAll();
-    stairsHint();
+    stairsHint(); blockedHint(dt);
     drainEvents();
     spawnParticles(dt);
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
@@ -1116,11 +1172,16 @@ function frame(now) {
   // during a liftoff the camera stays on the silo and leans after the rocket
   const F = G.flight, onPad = F && F.t < FLIGHT.up && G.planet.id === F.from;
   // the demos can point the camera somewhere other than the engineer, and glide the zoom
-  const look = ui.demo && ui.look && !onPad ? ui.look : null;
+  // outside the demos a short pan can do the same: the opening shot of a new game, and the look back over the works at a new age.
+  // Any step of the engineer ends it.
+  const nowMs = performance.now();
+  if (ui.pan && (nowMs > ui.pan.until || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright || Math.hypot(analog.x, analog.y) > 0.3)) { ui.panBack = nowMs + 1400; ui.pan = null; }
+  const look = ui.demo && ui.look && !onPad ? ui.look : !ui.demo && ui.pan && !onPad ? [ui.pan.x, ui.pan.y] : null;
   const fx = onPad ? F.x : look ? look[0] : G.player.x, fy = onPad ? F.y - Math.min(9, Math.max(0, F.t - 1) ** 2 * 1.4) : look ? look[1] : G.player.y;
-  const glide = look ? 2.5 : 10;
+  const glide = look ? 2.5 : nowMs < (ui.panBack || 0) ? 3.2 : 10;
   cam.x += (fx - cam.x) * Math.min(1, dt * glide); cam.y += (fy - cam.y) * Math.min(1, dt * (onPad ? 3 : glide));
   if (ui.demo && ui.zoomTo) cam.zoom += (ui.zoomTo - cam.zoom) * Math.min(1, dt * 1.5);
+  if (!ui.demo && ui.pan && ui.pan.zoom) cam.zoom += (ui.pan.zoom - cam.zoom) * Math.min(1, dt * 1.6); else if (!ui.demo && ui.zoomHome && nowMs < (ui.panBack || 0)) cam.zoom += (ui.zoomHome - cam.zoom) * Math.min(1, dt * 2.5); else if (ui.zoomHome && !ui.pan) ui.zoomHome = 0;
   document.body.classList.toggle('demo', !!ui.demo);
   if (F && F.arrived) { const k = Math.max(0, FLIGHT.land - F.t); if (k < 0.1 && F.kind === 'colony' && !F.thud) { F.thud = true; shake = 12; sfx('cavein'); } }
   flash = Math.max(0, flash - dt * 1.2); $('flash').style.opacity = flash.toFixed(2);
@@ -1142,6 +1203,21 @@ function frame(now) {
 
 // a big tap-friendly button when standing by stairs
 let lastHint = '';
+// a walk that goes nowhere because trees or a boulder stand in the way: say that they can be cleared
+let blkT = 0, blkAt = -1e9, blkX = 0, blkY = 0;
+function blockedHint(dt) {
+  const p = G.player; if (!p || ui.demo || ui.win || !ui.started || G.flight) { blkT = 0; return; }
+  let mx = (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0), my = (keys.s || keys.arrowdown ? 1 : 0) - (keys.w || keys.arrowup ? 1 : 0);
+  if (!mx && !my) { mx = analog.x; my = analog.y; }
+  const l = Math.hypot(mx, my);
+  if (l < 0.3 || Math.hypot(p.x - blkX, p.y - blkY) > 0.04) { blkX = p.x; blkY = p.y; blkT = 0; return; }
+  blkT += dt; if (blkT < 0.6 || performance.now() - blkAt < 45000) return;
+  const P = G.planet; let f = 0;
+  for (const d of [0.7, 1.2]) for (const s of [0, -0.45, 0.45]) { const tx = Math.floor(p.x + mx / l * d - my / l * s), ty = Math.floor(p.y + my / l * d + mx / l * s); if (P.inb(tx, ty) && P.feat[P.idx(tx, ty)]) f = f || P.feat[P.idx(tx, ty)]; }
+  if (!f) return;
+  blkAt = performance.now(); blkT = 0;
+  toast(`<b>${f === 1 ? 'Trees' : 'A boulder'} in the way</b> ${HOW.mine[inputMode(ui.pad)]} on ${f === 1 ? 'a tree to chop it' : 'it to break it up'}, or walk round.`, 4200);
+}
 function stairsHint() {
   const p = G.player; let s = null;
   for (const e of G.planet.ents.values()) if (e.k === 'stairs' && e.pair && Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y) < 1.3) s = e;
@@ -1152,7 +1228,11 @@ $('stairs').addEventListener('pointerdown', e => { e.preventDefault(); if (useSt
 function startGame(cont) {
   if (!(cont && loadGame())) newGame((Math.random() * 1e9) | 0);
   for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
-  cam.x = G.player.x; cam.y = G.player.y;
+  cam.x = G.player.x; cam.y = G.player.y; ui.pan = null; ui.panBack = 0;
+  // a new game on a small screen can open on bare grass: when the first thing to mine is off screen, open on it and glide back to the engineer
+  if (!cont) { const P = G.planet, p = G.player, S = 32 * cam.zoom, hw = CW / 2 / S - 1.5, hh = CH / 2 / S - 1.5; let best = null;
+    for (let dy = -40; dy <= 40; dy++) for (let dx = -40; dx <= 40; dx++) { const x = Math.floor(p.x) + dx, y = Math.floor(p.y) + dy; if (P.inb(x, y) && P.ore[P.idx(x, y)] === ORE_ID['stone'] && !P.feat[P.idx(x, y)]) { const d = Math.hypot(dx, dy); if (!best || d < best.d) best = { x: x + 0.5, y: y + 0.5, d, dx, dy }; } }
+    if (best && (Math.abs(best.dx) > hw || Math.abs(best.dy) > hh)) { cam.x = best.x; cam.y = best.y; ui.pan = { x: best.x, y: best.y, until: performance.now() + 1100 }; } }
   ui.started = true; ui.cursor = null; hbKey = ''; ui.demo = false;
   $('intro').style.display = 'none'; renderHUD();
 }

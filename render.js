@@ -245,6 +245,20 @@ function drawItem(g, item, x, y, s) {
     g.fillStyle = lg(g, 0, 0, 0, 26, liq[1], liq[0]); g.beginPath(); g.moveTo(-13, 4); g.lineTo(13, 4); g.lineTo(21, 20); g.quadraticCurveTo(23, 25, 16, 25); g.lineTo(-16, 25); g.quadraticCurveTo(-23, 25, -21, 20); g.closePath(); g.fill();
     g.stroke(); g.fillStyle = '#8a6a3a'; g.fillRect(-9, -30, 18, 7);
   } else if (TRAIT_ICONS[item]) { TRAIT_ICONS[item](g);
+  } else if (BUILD[item] && BUILD[item].kind === 'inserter') {
+    // a picture of what it does: a swivel base, a jointed arm, a claw with a plate in it, and the way the plate goes
+    const col = item === 'burner-inserter' ? '#b0703c' : BUILD[item].color || '#c99a2e';
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(-10, 22, 19, 7, 0, 0, 7); g.fill();
+    g.fillStyle = '#4a4440'; g.strokeStyle = '#1f1b19'; g.lineWidth = 2.5; g.beginPath(); g.roundRect(-26, 8, 30, 14, 4); g.fill(); g.stroke();
+    g.fillStyle = '#6b625b'; g.beginPath(); g.roundRect(-20, 2, 18, 9, 3); g.fill(); g.stroke();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    g.strokeStyle = '#1f1b19'; g.lineWidth = 12; g.beginPath(); g.moveTo(-11, 4); g.lineTo(-4, -18); g.lineTo(16, -10); g.stroke();
+    g.strokeStyle = col; g.lineWidth = 7.5; g.beginPath(); g.moveTo(-11, 4); g.lineTo(-4, -18); g.lineTo(16, -10); g.stroke();
+    g.fillStyle = '#2b2725'; g.beginPath(); g.arc(-4, -18, 4.5, 0, 7); g.fill(); g.beginPath(); g.arc(-11, 4, 5, 0, 7); g.fill();
+    g.strokeStyle = '#1f1b19'; g.lineWidth = 4; g.beginPath(); g.moveTo(14, -12); g.lineTo(12, 1); g.moveTo(18, -10); g.lineTo(25, 1); g.stroke();
+    g.fillStyle = '#b9c4cc'; g.strokeStyle = '#3a4046'; g.lineWidth = 2; g.beginPath(); g.roundRect(11, 1, 15, 9, 2); g.fill(); g.stroke();
+    g.strokeStyle = '#f4e3b0'; g.lineWidth = 3.5; g.beginPath(); g.moveTo(-24, -27); g.lineTo(20, -27); g.moveTo(13, -32); g.lineTo(21, -27); g.lineTo(13, -22); g.stroke();
+    if (item === 'burner-inserter') { g.fillStyle = '#e8772e'; g.beginPath(); g.moveTo(-22, 8); g.quadraticCurveTo(-27, 0, -21, -6); g.quadraticCurveTo(-20, -1, -17, -3); g.quadraticCurveTo(-13, 3, -16, 8); g.closePath(); g.fill(); }
   } else if (BUILD[item]) {
     const b = BUILD[item], dir = b.rot ? (b.kind === 'engine' ? 1 : (b.kind === 'inserter' || b.kind === 'pump' || b.kind === 'combi' || b.kind === 'sema' ? 0 : 1)) : 0;
     const w = (dir & 1) ? b.h : b.w, h = (dir & 1) ? b.w : b.h, S = Math.min(56 / w, 56 / h);
@@ -1004,8 +1018,11 @@ function drawInserterArm(c, e, px, py, S) {
 
 function drawPlayer(c, p, S, time) {
   const x = (p.x - cam.x) * S + CW / 2, y = (p.y - cam.y) * S + CH / 2;
-  c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x + S * 0.1, y + S * 0.18, S * 0.34, S * 0.22, 0, 0, 7); c.fill();
-  c.save(); c.translate(x, y); c.scale(1.35, 1.35); c.rotate(p.face - Math.PI / 2);
+  // drawn large, and never smaller than about 26 px on screen, with a pale ring on the ground: the engineer must be easy to find
+  const pk = Math.max(1.75, 26 / S), pr = S * 0.3 * pk;
+  c.fillStyle = 'rgba(0,0,0,.3)'; c.beginPath(); c.ellipse(x + pr * 0.25, y + pr * 0.45, pr * 1.05, pr * 0.7, 0, 0, 7); c.fill();
+  c.strokeStyle = 'rgba(255,232,170,.5)'; c.lineWidth = Math.max(1.5, S * 0.05); c.beginPath(); c.arc(x, y, pr * 1.25, 0, 7); c.stroke();
+  c.save(); c.translate(x, y); c.scale(pk, pk); c.rotate(p.face - Math.PI / 2);
   const sw = Math.sin(p.walk * 14) * S * 0.14;
   c.fillStyle = '#2e2a26'; c.beginPath(); c.ellipse(-S * 0.12, sw, S * 0.09, S * 0.14, 0, 0, 7); c.ellipse(S * 0.12, -sw, S * 0.09, S * 0.14, 0, 0, 7); c.fill();
   // coat
@@ -1374,7 +1391,9 @@ function nightLevel(P) {
   if (!NIGHT.on) return P.plat ? 0 : (1 - skyLight()) * 0.6;
   if (P.plat) return 0.45;
   // a real day: bright at noon, the dark comes in through dusk and the factory's glow takes over at night
-  const dark = NIGHT.hold ? 1 : 1 - skyLight(); return dark < 0.02 ? 0 : (GFX.hd ? 0.76 : 0.67) * Math.pow(dark, 0.85);
+  // seen from far off there are few lamps per screen, so the night is held lighter there: the works must stay readable at every zoom
+  const far = Math.max(0, Math.min(1, (1.15 - cam.zoom) / 0.6));
+  const dark = NIGHT.hold ? 1 : 1 - skyLight(); return dark < 0.02 ? 0 : ((GFX.hd ? 0.76 : 0.67) - 0.2 * far) * Math.pow(dark, 0.85);
 }
 function gradeNight() { // cool air and a deep vignette instead of the warm sun
   ctx.save(); const v = ctx.createRadialGradient(CW / 2, CH / 2, Math.min(CW, CH) * 0.3, CW / 2, CH / 2, Math.max(CW, CH) * 0.75); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(2,4,14,.5)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH); ctx.restore();
@@ -1388,6 +1407,14 @@ function nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time) {
     else if ((t === T_WATER || t === T_DEEP) && hash2(x, y, 7) < 0.3) { const a = Math.sin(time * 1.2 + hash2(x, y, 7) * 30 + x * 0.5) * 0.5 + 0.5; ctx.globalAlpha = 0.14 * a; ctx.fillStyle = '#7fa6e8'; ctx.fillRect(ox + (x + hash2(x, y, 8)) * S, oy + (y + 0.4) * S, S * 0.5, Math.max(1, S * 0.05)); }
   }
   ctx.globalAlpha = 1;
+  // moonlight: every building keeps a pale face and a brighter top-left edge, so a dark or unpowered machine is still a shape
+  const lv = nightLevel(P), moon = Math.min(1, lv / 0.5);
+  if (moon > 0.05) { ctx.lineWidth = Math.max(1, S * 0.05);
+    for (const e of vis) { if (e.k === 'belt' || e.k === 'rail' || e.k === 'road' || e.k === 'pipe' || e.k === 'pole' || e.k === 'inserter' || e.k === 'rival' || !e.w) continue;
+      const px = ox + e.x * S, py = oy + e.y * S, w = e.w * S, h = e.h * S, m = S * 0.07;
+      ctx.fillStyle = `rgba(110,140,215,${0.11 * moon})`; ctx.fillRect(px + m, py + m, w - 2 * m, h - 2 * m);
+      ctx.strokeStyle = `rgba(175,200,255,${0.34 * moon})`; ctx.beginPath(); ctx.moveTo(px + m, py + h - m); ctx.lineTo(px + m, py + m); ctx.lineTo(px + w - m, py + m); ctx.stroke();
+      if (e.k === 'house' && (e.pop || 0) >= 0.5) tglow(ctx, px + w / 2, py + h * 0.62, S * (1.1 + e.w * 0.45), 0.3 * moon, '255,205,130'); } }
   for (const e of vis) {
     if (e.k === 'belt' && e.items && e.items.length) { ctx.fillStyle = 'rgba(255,150,60,.09)'; ctx.fillRect(ox + e.x * S, oy + e.y * S, S, S); }
     else if (e.k === 'lamp' && e.lit) tglow(ctx, ox + (e.x + 0.5) * S, oy + (e.y + 0.32) * S, S * 3.2, 0.35, '255,214,130');

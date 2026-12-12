@@ -61,6 +61,13 @@ canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:
 #tr p{margin:4px 0 0;font-size:14px;color:#d9ccb2}
 #tr .rw{display:flex;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--mute)}
 #tr .rw img{width:22px;height:22px}
+.trx{position:absolute;top:6px;right:6px;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--mute);font:600 18px/1 Barlow,sans-serif;cursor:pointer;padding:0}
+.trx:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+#tr h3,#tr .g{padding-right:22px}
+#tr.min{cursor:pointer;padding-top:8px;padding-bottom:8px}
+#tr.min #ghint,#tr.min #gsteps,#tr.min #ghow,#tr.min #grew,#tr.min #res{display:none!important}
+#tr.min .g{font-size:17px}#tr.min .bar{margin-top:6px}
+body.touch .trx{width:34px;height:34px;top:2px;right:2px;font-size:22px}
 #res{margin-top:10px;padding-top:10px;border-top:1px solid rgba(201,151,63,.25);cursor:pointer}
 #hotbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:5px;padding:7px;max-width:calc(100vw - 24px);overflow-x:auto}
 .slot{position:relative;width:50px;height:50px;flex:none;border-radius:7px;background:rgba(0,0,0,.35);border:1px solid rgba(201,151,63,.3);display:grid;place-items:center;cursor:pointer;user-select:none}
@@ -311,6 +318,7 @@ body.touch #hand{bottom:236px}
 .why{font-size:12px;color:var(--mute);margin-top:6px}
 @media (max-width:700px),(max-height:500px){
   #tr.guided{max-width:none;left:8px;right:8px;width:auto}
+  #tr.guided.min{right:auto;max-width:220px}
   #tr.guided #ghint{display:none}
   .gstep:not(.cur){display:none}
   .gstep{font-size:13px}
@@ -406,6 +414,7 @@ canvas#world{will-change:transform}
 </div>
 
 <div id="tr" class="card">
+  <button class="trx" id="trMin" type="button" aria-label="Minimize the milestone card" aria-expanded="true">−</button>
   <h3 id="gnum">Milestone 1</h3>
   <div class="g" id="gname"></div>
   <p id="ghint"></p>

@@ -244,7 +244,8 @@ const SHORTCUTS = [
   { id: 'overclocking', buys: 'Every machine runs 30% faster.', costs: 'Waste heat from all power used raises climate damage.', clean: [] },
   { id: 'planet-breaking', buys: 'Planet breakers work at full speed.', costs: 'Debris storms raise climate damage on every world while one works.', clean: ['shielded-breaking'], needs: 'shielded-breaking' },
 ];
-const SHORTCUT = Object.fromEntries(SHORTCUTS.map(s => [s.id, s]));
+// looked up live: later files (planets.js) add their own shortcuts to SHORTCUTS
+const SHORTCUT = new Proxy({}, { get: (_, id) => SHORTCUTS.find(s => s.id === id) });
 function ecoState() { return G.eco || (G.eco = { off: {}, scar: {}, planted: {} }); }
 function shortcutOn(id, w) {
   if (!G.tech.done[id]) return false;
@@ -379,7 +380,7 @@ function climateWinHTML(esc) {
   if (!known.length) h += `<p style="font-size:14px;color:var(--mute);margin:0">None researched. Shortcut techs are marked in the research tree: each one is faster, and each one costs climate damage for as long as it runs.</p>`;
   for (const s of known) {
     const on = shortcutOn(s.id, w), can = shortcutSwitchable(s.id);
-    h += `<div style="padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(TECH[s.id].name)}</b>${can ? `<button class="btn${on ? '' : ' primary'}" data-act="eco:${s.id}">${s.id === 'planet-breaking' ? (on ? 'Shield the breaking here' : 'Break fast here') : on ? 'Switch off here' : 'Switch on here'}</button>` : `<span style="font-size:12px;color:var(--mute)">always on until ${esc(TECH[s.needs].name)}</span>`}</div>
+    h += `<div style="padding:8px 0;border-top:1px solid rgba(201,151,63,.2)"><div style="display:flex;gap:8px;align-items:center"><b style="flex:1">${esc(TECH[s.id].name)}</b>${can ? `<button class="btn${on ? '' : ' primary'}" data-act="eco:${s.id}">${s.id === 'planet-breaking' ? (on ? 'Shield the breaking here' : 'Break fast here') : on ? 'Switch off here' : 'Switch on here'}</button>` : `<span style="font-size:12px;color:var(--mute)">always on until ${esc(s.needs && TECH[s.needs] ? TECH[s.needs].name : 'its clean tech')}</span>`}</div>
       <div style="font-size:13px;color:${on ? 'var(--copper)' : 'var(--mute)'}">${s.id === 'planet-breaking' ? (on ? 'Breaking fast.' : 'Shielded: half speed, no debris.') : on ? 'On.' : 'Off.'} ${esc(s.buys)} ${esc(s.costs)}</div>${s.clean.length ? `<div style="font-size:12px;color:var(--mute)">Clean path: ${s.clean.map(id => esc(TECH[id].name) + (G.tech.done[id] ? ' ✓' : '')).join(', ')}</div>` : ''}</div>`;
   }
   return h + '</div></div>';

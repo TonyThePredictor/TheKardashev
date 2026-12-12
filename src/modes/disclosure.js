@@ -65,7 +65,7 @@ const TOOL_SYSTEM = {
   kardashev_megaprojects: ['beyond', 'galaxy'],
 };
 // a few tools open with their own research rather than their system
-const TOOL_TECH = { kardashev_request: ['drones'] };
+const TOOL_TECH = { kardashev_request: ['drones'], kardashev_set_filter: ['sorting-inserters'], kardashev_splitter: ['logistics'] };
 
 const isOpen = id => { const s = SYSTEMS[id]; try { return !s || s.open(); } catch (e) { return false; } };
 function toolOpen(name) {

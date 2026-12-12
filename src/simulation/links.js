@@ -27,7 +27,40 @@ const LINK = {
 // ---- smoke: how much climate damage you put out on a world, per second (smoothed), net of scrubbers ----
 function smokeRate(w) { return Math.max(0, (w && w.emitRate) || 0); }
 function smokeShare(w) { const a = (w && w.emit) || 0, b = (w && w.remit) || 0; return a + b > 0 ? a / (a + b) : 0; }
-function smokeAnger(w) { return Math.min(LINK.smokeAngerMax, smokeRate(w) * LINK.smokeAnger); }
+function smokeAnger(w) { return Math.min(LINK.smokeAngerMax, smokeRate(w) * LINK.smokeAnger) * smogFelt(w); }
+
+// ---- the smoke cloud: burners puff into 8x8-tile cells of the surface; it drifts to neighbouring cells,
+// and grass, water and above all trees soak it up. Where it reaches the rival's land it angers them more. ----
+const SMOG = { cell: 8, perMJ: 3, spreadAt: 5, spread: 0.02, grass: 0.0004, water: 0.0006, tree: 0.004, felt: 20 };
+function smogGrid(P) { const cw = Math.ceil(P.W / SMOG.cell), ch = Math.ceil(P.H / SMOG.cell); if (!P.smog || P.smog.length !== cw * ch) { P.smog = new Float32Array(cw * ch); P.smogW = cw; P.smogH = ch; } return P.smog; }
+function smogAt(P, x, y) { if (!P || !P.smog) return 0; const c = SMOG.cell, i = Math.floor(y / c) * P.smogW + Math.floor(x / c); return P.smog[i] || 0; }
+function smogTick(P) {
+  const g = smogGrid(P), cw = P.smogW, ch = P.smogH, c = SMOG.cell;
+  let any = false;
+  for (const e of P.ents.values()) if (e.smog) { const i = Math.min(ch - 1, Math.floor((e.y + e.h / 2) / c)) * cw + Math.min(cw - 1, Math.floor((e.x + e.w / 2) / c)); g[i] += e.smog / 1e6 * SMOG.perMJ; e.smog = 0; any = true; }
+  if (!any && !P.smogOn) return;
+  // what each cell soaks up a second: its grass, water and trees
+  if (!P.smogSink) { P.smogSink = new Float32Array(cw * ch); P.smogSinkAt = -1e9; }
+  if (G.time - P.smogSinkAt >= 30) { P.smogSinkAt = G.time; P.smogSink.fill(0);
+    for (let y = 0; y < P.H; y++) for (let x = 0; x < P.W; x++) { const k = P.idx(x, y), i = Math.floor(y / c) * cw + Math.floor(x / c), t = P.tile[k];
+      P.smogSink[i] += P.feat[k] === 1 ? SMOG.tree : t === T_WATER || t === T_DEEP ? SMOG.water : t === T_GRASS || t === T_DRY ? SMOG.grass : 0; } }
+  const next = g.slice(); let total = 0;
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) {
+    const k = j * cw + i, v = g[k]; if (v < SMOG.spreadAt) continue;
+    const d = v * SMOG.spread;
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { next[k] -= d; const ni = i + di, nj = j + dj; if (ni >= 0 && nj >= 0 && ni < cw && nj < ch) next[nj * cw + ni] += d; }
+  }
+  for (let k = 0; k < next.length; k++) { next[k] = Math.max(0, next[k] - P.smogSink[k]); total += next[k]; }
+  g.set(next); P.smogOn = total > 0.01; P.smogTotal = total;
+}
+// how much of the cloud lies over the rival's land on world w, and how much more it angers them: x0.5 with none, up to x1.5
+function smogOverRival(w) {
+  const r = rivalOf(w.id), P = w.layers && w.layers[0]; if (!r || !P || !P.smog) return 0;
+  const c = SMOG.cell, R = r.claim || 12; let sum = 0, n = 0;
+  for (let y = r.hy - R; y <= r.hy + R; y += c) for (let x = r.hx - R; x <= r.hx + R; x += c) if (P.inb(x, y) && Math.hypot(x - r.hx, y - r.hy) <= R) { sum += smogAt(P, x, y); n++; }
+  return n ? sum / n : 0;
+}
+function smogFelt(w) { return w && w.layers ? 0.5 + Math.min(1, (w.smogRival || 0) / SMOG.felt) : 1; }
 const smokePerHour = w => smokeRate(w) * 3600; // in points of climate damage an hour
 
 // ---- the state of a world each second: smoke, blackout, raiders ----
@@ -42,6 +75,7 @@ function linkWorld(w) {
   if (dark && !w.dark) w.darkAt = G.time;
   w.dark = dark;
   w.raiders = (G.units || []).some(u => !u.dead && u.w === w.id && u.side === 'rival');
+  if (P && P.z === 0 && !P.plat) { smogTick(P); w.smogRival = smogOverRival(w); }
 }
 function linkWeakness(w) {
   if (!w) return null;

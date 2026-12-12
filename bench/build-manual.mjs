@@ -10,7 +10,7 @@ const TOPIC = [
   [/^Hand-mine|^Pockets|^Paved roads|^Machines/, 'basics'], [/^Mine stairs|^Mine lifts/, 'caves'], [/^Belts|^Inserters|^Furnaces and assemblers/, 'belts'], [/^Layout/, 'belts', 'basics'],
   [/^Fluids/, 'fluids', 'power'], [/^Oil/, 'oil'], [/^Research packs/, 'research'], [/^Trains|^Rail semaphores/, 'trains'],
   [/^Signal wiring/, 'signals'], [/^Power|^Electricity/, 'power'], [/^Launch plume|^Space programme|^Colonization|^Trade|^Dyson/, 'space'],
-  [/^Climate damage|^Shortcuts/, 'climate'], [/^People/, 'people'], [/^Nuclear|^Cold fusion/, 'nuclear'],
+  [/^Climate damage|^Shortcuts/, 'climate'], [/^Smoke drifts/, 'climate', 'rivals'], [/^People/, 'people'], [/^Nuclear|^Cold fusion/, 'nuclear'],
   [/^Galactic Age|^Far worlds/, 'galaxy'], [/^Beyond|^Heat Death/, 'beyond'], [/^Rivals/, 'rivals'],
   [/^Blueprints|^Builder swarms/, 'blueprints'], [/^Machine minds/, 'ai'], [/^Strange worlds/, 'planets'],
   [/^Orbital platforms/, 'platforms'], [/^Thren ruins|^The Call/, 'ruins'],

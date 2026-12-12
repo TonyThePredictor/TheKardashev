@@ -991,7 +991,8 @@ function renderHUD() {
   const steam = TECHS.length, done = TECHS.filter(t => G.tech.done[t.id]).length;
   $('apct').textContent = `${done} of ${steam}`; $('apct').parentNode.hidden = done === 0;
   const g = GOALS[G.goal];
-  if (g) {
+  if (ui.gym) { renderGuide(null); ui.gym.hud(); } // #gym: the corner card shows the task, not the milestone (gym.js)
+  else if (g) {
     const [c, t] = g.check(G);
     $('gnum').textContent = `Milestone ${G.goal + 1} of ${GOALS.length}`; $('gname').textContent = g.name; $('ghint').textContent = g.hint;
     renderGuide(g);
@@ -1014,6 +1015,7 @@ function drainEvents() {
     else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> ${PLAYER_SLOTS} stacks is all you can carry. Put things in a chest, or build belts and let the factory carry them.`, 4500); sfx('deny'); }
     else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
+    else if ((ev.type === 'goal' || ev.type === 'age') && ui.gym) continue; // #gym: no milestone or age cards
     else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward);
       if (ui.demo) { toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }
       else { const gi = GOALS.indexOf(ev.goal), nx = GOALS[gi + 1];

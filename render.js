@@ -986,6 +986,21 @@ function drawEntity(c, e, px, py, S, time) {
     }
     case 'assembler': {
       shadow(c, px, py, w, h, S);
+      if (e.type === 'workshop') {
+        // a brick-and-timber bench: firebox at the back, a chimney, a flywheel on the side
+        c.fillStyle = lg(c, px, py, px, py + h, '#a0714a', '#5b3a22'); rr(c, px + S * 0.08, py + S * 0.1, w - S * 0.16, h - S * 0.18, S * 0.18); c.fill();
+        c.strokeStyle = 'rgba(40,24,14,.4)'; c.lineWidth = S * 0.035;
+        for (let j = 0; j < 3; j++) { const yy = py + S * (0.5 + j * 0.42); c.beginPath(); c.moveTo(px + S * 0.18, yy); c.lineTo(px + w - S * 0.18, yy); c.stroke(); }
+        c.fillStyle = '#6e5a44'; rr(c, px + S * 0.25, py + S * 0.28, w - S * 0.5, S * 0.55, S * 0.08); c.fill(); // workbench top
+        c.fillStyle = '#2a1d15'; rr(c, px + S * 0.3, py + h - S * 0.62, S * 0.62, S * 0.4, S * 0.08); c.fill(); // firebox mouth
+        if (e.working) { const f = 0.7 + Math.sin(t * 11) * 0.15; glow(c, px + S * 0.61, py + h - S * 0.42, S * 0.55 * f, 0.85); }
+        c.fillStyle = '#4a4440'; rr(c, px + w - S * 0.55, py + S * 0.02, S * 0.34, S * 0.5, S * 0.06); c.fill(); // chimney
+        c.save(); c.translate(px + w - S * 0.62, py + h - S * 0.55); c.rotate(e.working ? t * 2.2 : 0);
+        c.fillStyle = '#c9b48a'; c.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? S * 0.26 : S * 0.34; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill();
+        c.fillStyle = '#5b3a22'; c.beginPath(); c.arc(0, 0, S * 0.1, 0, 7); c.fill(); c.restore();
+        if (e.recipe && !e.icon) { const s = S * 0.62; c.drawImage(icon(Object.keys(RECIPE[e.recipe].out)[0]), px + S * 0.4, py + S * 0.24, s, s); }
+        break;
+      }
       const two = e.type === 'assembler-2', fab = e.type === 'fabricator';
       c.fillStyle = lg(c, px, py, px, py + h, fab ? '#b88a4a' : two ? '#5f7a9a' : '#7b8590', fab ? '#5e3f1c' : two ? '#2f4057' : '#434b54'); rr(c, px + S * 0.08, py + S * 0.08, w - S * 0.16, h - S * 0.16, S * 0.2); c.fill();
       c.fillStyle = 'rgba(0,0,0,.25)'; rr(c, px + S * 0.4, py + S * 0.4, w - S * 0.8, h - S * 0.8, S * 0.15); c.fill();
@@ -1439,6 +1454,7 @@ function spawnParticles(dt) {
     const cx = e.x + e.w / 2, cy = e.y + e.h / 2;
     if (GFX.hd && (e.k === 'furnace' && e.working || e.k === 'boiler' && e.load > 0.3) && Math.random() < dt * 2.5) parts.push({ x: cx + (Math.random() - .5) * .5, y: cy + .4, vx: (Math.random() - .5) * .8, vy: -.6 - Math.random() * .8, r: .05, life: .7, max: .7, col: 'rgba(255,170,70,A)', alpha: .9, spark: true });
     if (e.k === 'furnace' && e.working && Math.random() < dt * 5) parts.push({ x: cx + (Math.random() - .5) * .3, y: cy - .3, vx: .15 + Math.random() * .1, vy: -.5, r: .14, life: 2.4, max: 2.4, col: 'rgba(70,64,60,A)', alpha: .55 });
+    if (e.type === 'workshop' && e.working && Math.random() < dt * 3) parts.push({ x: e.x + e.w - .38, y: e.y + .1, vx: .12, vy: -.45, r: .11, life: 2, max: 2, col: 'rgba(66,58,52,A)', alpha: .5 });
     if (e.k === 'drill' && e.status === 'working' && BUILD[e.type].burner && Math.random() < dt * 3) parts.push({ x: cx + .4, y: cy + .3, vx: .15, vy: -.4, r: .1, life: 1.8, max: 1.8, col: 'rgba(60,55,50,A)', alpha: .5 });
     if (e.k === 'boiler' && e.load > 0.02 && Math.random() < dt * (2 + 6 * e.load)) parts.push({ x: e.x + e.w - .4, y: e.y + .3, vx: .2, vy: -.6, r: .16, life: 2.6, max: 2.6, col: 'rgba(60,50,45,A)', alpha: .6 });
     if (e.k === 'engine' && e.load > 0.02 && Math.random() < dt * 4 * e.load) parts.push({ x: cx + (Math.random() - .5), y: cy + (Math.random() - .5), vx: (Math.random() - .5) * .6, vy: -.5, r: .14, life: 1.4, max: 1.4, col: 'rgba(235,240,245,A)', alpha: .55 });

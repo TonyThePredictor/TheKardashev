@@ -43,7 +43,7 @@ function powerWatch(dt) {
   powerSaid = key;
 }
 // ---------- toasts ----------
-// a moment: the big card for the 48 wins of the game (40 milestones, 8 ages). One at a time; a newer one replaces the older.
+// a moment: the big card for the wins of the game (every milestone and the 8 ages). One at a time; a newer one replaces the older.
 let momentT = 0;
 function moment(cls, html, ms) {
   const m = $('moment'); m.className = 'card ' + cls; m.innerHTML = html; m.hidden = false;
@@ -383,7 +383,7 @@ $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode ==
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
 const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
-  ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'assembler', 'assembler-2', 'lab']],
+  ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'workshop', 'assembler', 'assembler-2', 'lab']],
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']],
   ['Industrial and Computer Ages', ['engine-unit', 'concrete', 'steel-furnace', 'blue-science', 'processor', 'solar-panel', 'purple-science']],
   ['Rails and signals', ['rail', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp']],
@@ -453,12 +453,14 @@ function renderWin(force) {
       <div class="ctabs">${['All', ...open.map(([g]) => g)].map(g => `<button class="ctab${g === tab ? ' on' : ''}" data-act="ctab:${esc(g)}">${esc(g)}</button>`).join('')}</div>`;
     // the machine that makes a factory a factory is locked at the start and so not in this list: say that it exists and how to get it
     if (!q && tab === 'All' && !ui.demo) {
-      const has = Object.keys(BUILD).some(k => BUILD[k].kind === 'assembler' && ((G.inv[k] || 0) > 0 || (G.stats.built && G.stats.built[k])));
-      if (!G.tech.done['automation']) html += `<div class="fact">${img('assembler', 40)}<div><b>Factories come with Automation</b><small>An assembling machine builds gears, wire, belts and science packs for you, so nothing here has to be made by hand for long. Research <b>Automation</b>: 10 brass packs in a powered lab.</small></div><button class="btn sm" data-act="gotech">Research</button></div>`;
+      const has = Object.keys(BUILD).some(k => BUILD[k].kind === 'assembler' && !BUILD[k].only && ((G.inv[k] || 0) > 0 || (G.stats.built && G.stats.built[k])));
+      const shop = (G.inv.workshop || 0) > 0 || (G.stats.built && G.stats.built.workshop);
+      if (!shop && !G.tech.done['automation']) html += `<div class="fact">${img('workshop', 40)}<div><b>Your first factory: the workshop</b><small>A coal-fired <b>Workshop</b> (under Production) makes gears, copper cable, circuits and pipes on its own. Give it coal, pick what it makes, feed it plates with inserters. Assembling machines for everything else come with <b>Automation</b> research.</small></div></div>`;
+      else if (!G.tech.done['automation']) html += `<div class="fact">${img('assembler', 40)}<div><b>Bigger factories come with Automation</b><small>Workshops make basic parts. An assembling machine runs on power and makes anything you can craft, science packs included. Research <b>Automation</b>: 10 brass packs in a powered lab.</small></div><button class="btn sm" data-act="gotech">Research</button></div>`;
       else if (!has) html += `<div class="fact">${img('assembler', 40)}<div><b>You can build factories now</b><small>Make an <b>Assembling machine</b> (under Production), place it on power, click it and pick what it makes. Inserters feed it from belts and chests.</small></div></div>`;
     }
     for (const [g, ids] of shown) {
-      if (tab === 'All') html += `<h4>${esc(g)}${g === 'Intermediates' ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· by hand here, or in an assembling machine${G.tech.done['automation'] ? '' : ' after Automation'}</span>` : ''}</h4>`;
+      if (tab === 'All') html += `<h4>${esc(g)}${g === 'Intermediates' ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· by hand here, or in a machine: gears, cable, circuits and pipes in a workshop, the rest in an assembling machine${G.tech.done['automation'] ? '' : ' after Automation'}</span>` : ''}</h4>`;
       html += '<div class="clist">' + ids.map(id => { const r = RECIPE[id], it = Object.keys(r.out)[0], m = maxCraftable(id);
         const need = Object.entries(r.in).map(([k, v]) => `<span class="${(G.inv[k] || 0) >= v ? '' : 'short'}">${img(k, 16)}${v}</span>`).join('');
         return `<div class="crow${m ? '' : ' cant'}" data-craft="${id}" data-tip="recipe:${id}">${img(it, 34)}<div><b>${esc(name(it))}</b><small>${need}</small></div><span class="mk">${m ? 'Make ' + (m >= 50 ? '50+' : m) : 'Short'}</span></div>`; }).join('') + '</div>';
@@ -670,9 +672,9 @@ function entityHTML(e) {
       <h4 style="margin-top:12px">Recipe: pick what it makes</h4><div class="rgrid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="rc${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q), 24)}<span>${esc(name(Object.keys(q.out)[0] || q.id))}</span></div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
   }
   if (e.k === 'assembler') {
-    h += `<div class="mach">${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
+    h += `<div class="mach">${b.burner ? slot(e.fuel && e.fuel.item, e.fuel && e.fuel.n, 'fuel', 'Fuel') : ''}${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
       ${e.recipe ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
-      <h4 style="margin-top:12px">Recipe: pick what it makes</h4><div class="rgrid">${RECIPES.filter(r => !r.by && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
+      <h4 style="margin-top:12px">Recipe: pick what it makes</h4>${b.only ? `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">A workshop makes only basic parts. Assembling machines (research Automation) make everything else.</p>` : ''}<div class="rgrid">${RECIPES.filter(r => machineMakes(e.type, r) && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
   }
   if (e.k === 'lab') {
     const tc = G.tech.cur && TECH[G.tech.cur];

@@ -201,8 +201,11 @@ function whereToGet(item) {
   if (has.length) out += ` Within reach: ${has.slice(0, 4).join('; ')} (kardashev_take or kardashev_collect).`;
   return out;
 }
+// where a hand recipe can be made besides by hand
+const recipeWhere = r => Object.keys(BUILD).some(k => BUILD[k].only && BUILD[k].only.includes(r.id)) ? 'hand, workshop or assembler' : 'hand or assembler';
 // why a building refused an item put in by hand
 function whyRefused(e, item) {
+  if (e.k === 'assembler' && BUILD[e.type].burner && isFuel(item)) return 'its fuel slot is full (50) or holds another fuel';
   if (e.k === 'assembler' || e.k === 'chem') return !e.recipe ? 'it has no recipe yet: kardashev_set_recipe first' : `${item} is not an ingredient of ${e.recipe} (it needs ${Object.keys(RECIPE[e.recipe].in).join(', ')})`;
   if (e.k === 'lab') return 'labs take only science packs';
   if (e.k === 'inserter') return BUILD[e.type].burner ? (isFuel(item) ? 'its fuel slot is full (10) or holds another fuel' : 'it burns fuel only') : 'electric inserters take no items';
@@ -262,7 +265,7 @@ const LINKS_TEXT = [
   `Storms: above 25% climate damage storms come (see the climate topic). When most of the smoke on a world is yours, the rival blames you for each storm (-${LINK.blame} relations).`,
   `Digging: dug floor without support (keep halls 4 tiles wide, or place timber props) builds roof strain, much faster once the cave floods (kardashev_state cave.strain; a warning in hud.warnings from 30%). At full strain the roof falls in a circle about 5 to 8 tiles across, on that layer and every layer above it up to the surface: every building there is lost and a sinkhole opens on the surface. Newcomen pumps drain water.`,
   `Power: generators run only what poles link to them. When a network runs short every machine on it slows, and a boiler with no fuel or water stops making steam (hud.warnings and power.problems say which). A blackout also invites raids (above) and hurts morale.`,
-  `Fuel: burner drills, stone furnaces, boilers and burner inserters stop when they run out of coal or wood; hud.warnings lists them with where they are. Inserters can feed them from a belt or chest.`,
+  `Fuel: burner drills, stone furnaces, workshops, boilers and burner inserters stop when they run out of coal or wood; hud.warnings lists them with where they are. Inserters can feed them from a belt or chest.`,
 ];
 // the buildings each manual topic shows with their tooltips (by building kind), and items it adds
 const MANUAL_KINDS = {
@@ -450,9 +453,9 @@ const API = {
     const o = { ok: true, id: item, name: it.name, stack: it.stack, about: DESC[item] || null };
     if (it.fuel) o.fuelJoules = it.fuel;
     if (b) { o.building = { kind: b.kind, width: b.w || 1, height: b.h || 1, rotates: !!b.rot, onePerTile: (b.w || 1) === 1 && (b.h || 1) === 1 };
-      for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range', 'ammo', 'fuelItem', 'spent', 'cool', 'hp', 'dmg', 'surface', 'tunnel', 'water', 'store', 'fluid']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
+      for (const k of ['power', 'out', 'burner', 'elec', 'slots', 'reach', 'supply', 'speed', 'rate', 'range', 'ammo', 'fuelItem', 'spent', 'cool', 'hp', 'dmg', 'surface', 'tunnel', 'water', 'store', 'fluid', 'only']) if (b[k] !== undefined && typeof b[k] !== 'function') o.building[k] = b[k]; }
     if (ITEMS[item].tile) o.placedOn = item === 'hull-plate' ? 'empty space next to the deck of an orbital platform' : ITEMS[item].tile === 'deck' ? 'open cloud on a gas giant, next to an existing deck' : 'sinkholes, water or lava at the surface';
-    if (r) o.recipe = { needs: r.in, makes: r.out, seconds: r.t, in: r.by || 'hand or assembler', research: r.tech ? (TECH[r.tech] ? TECH[r.tech].name : r.tech) : null, unlocked: recipeUnlocked(r) };
+    if (r) o.recipe = { needs: r.in, makes: r.out, seconds: r.t, in: r.by || recipeWhere(r), research: r.tech ? (TECH[r.tech] ? TECH[r.tech].name : r.tech) : null, unlocked: recipeUnlocked(r) };
     return o;
   },
   // a straight row of one-tile buildings (belts, pipes, rails, roads, walls...) in one go
@@ -479,7 +482,7 @@ const API = {
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
     return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
   },
-  recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || 'hand or assembler', canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },
+  recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || recipeWhere(r), canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },
   insert(x, y, item, count = 1) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
     if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
@@ -496,7 +499,7 @@ const API = {
     for (const e of G.planet.ents.values()) {
       if (seen.has(e.id) || e.k === 'belt' || e.k === 'splitter' || e.k === 'rival') continue;
       if (want ? !want.has(e.type) && !want.has(e.k) : FEED_SKIP.has(e.k)) continue;
-      if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
+      if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) && !shopFuel(e, item) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
       if (reachTo(e) > REACH) { far++; continue; }
       seen.add(e.id); list.push(e);
     }
@@ -600,9 +603,10 @@ const API = {
     return fail('action: fuel or pick_up');
   },
   setRecipe(x, y, recipe) {
-    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail(`no assembling machine, distiller, reactor vat or centrifuge at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '.' + nearBuilding(x, y, 3, b => b.k === 'assembler' || b.k === 'chem'));
+    need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'assembler' && e.k !== 'chem')) return fail(`no workshop, assembling machine, distiller, reactor vat or centrifuge at ${x},${y}` + (e ? ` (it is ${tileSays(G.planet, x, y)})` : '') + '.' + nearBuilding(x, y, 3, b => b.k === 'assembler' || b.k === 'chem'));
     // chemical machines (distiller, reactor vat, centrifuge) take the recipes made in them, as their panel does
-    const by = e.k === 'chem' ? BUILD[e.type].makes : undefined, r = RECIPE[recipe];
+    const by = e.k === 'chem' ? BUILD[e.type].makes : undefined, r = RECIPE[recipe], only = BUILD[e.type].only;
+    if (only && r && !r.by && !only.includes(recipe)) return fail(`a workshop makes only basic parts: ${only.join(', ')}. ${recipe} needs an assembling machine (research Automation).`);
     if (!r || r.by !== by || !recipeUnlocked(r)) return fail(e.k === 'chem' ? `not a recipe for this machine: it makes ${RECIPES.filter(q => q.by === by && recipeUnlocked(q)).map(q => q.id).join(', ') || 'nothing unlocked yet'}` : !r ? `unknown recipe ${recipe}` + idHint(recipe, RECIPES.filter(q => !q.by).map(q => q.id)) : r.by ? `${recipe} is made in a ${r.by === 'vat' ? 'reactor vat' : r.by}, not an assembling machine` : `${recipe} needs research: ${r.tech}`);
     if (e.recipe !== recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.fbuf = {}; e.recipe = recipe; }
     return { ok: true, building: entInfo(e) };

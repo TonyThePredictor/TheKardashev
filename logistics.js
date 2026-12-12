@@ -142,7 +142,7 @@ function buildGhost(P, f) {
   const [w, h] = P.dims(g.t, g.d);
   for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const q = P.idx(g.x + k, g.y + j); if (P.feat[q]) { P.feat[q] = 0; if (P.z === 0) P.featGone.add(q); } }
   const e = P.place(g.t, g.x, g.y, g.d); e.net = -1; // joins a power network at the next rebuild
-  if (g.r && (e.k === 'assembler' || e.k === 'chem')) e.recipe = g.r;
+  if (g.r && (e.k === 'assembler' || e.k === 'chem') && machineMakes(e.type, RECIPE[g.r])) e.recipe = g.r;
   if (g.q) e.req = { ...g.q };
   G.ghosts.splice(i, 1); bump(G.stats.built, g.t); bump(G.stats, 'droneBuilt');
   G.events.push({ type: 'dronebuilt', x: g.x + w / 2, y: g.y + h / 2, w: g.w, z: g.z });

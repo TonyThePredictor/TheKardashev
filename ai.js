@@ -74,7 +74,7 @@ function aiIncident(gap) {
   if (gap <= 5) { A.grab = 60; G.events.push({ type: 'ai', kind: 'grab' }); return; }
   if (gap <= 15) {
     let n = 0;
-    for (const [, P] of farms) for (const e of P.ents.values()) if (n < 4 && e.k === 'assembler' && e.recipe && e.recipe !== 'processor' && recipeUnlocked(RECIPE.processor) && BUILD[e.type].speed) { e.recipe = 'processor'; e.inv = {}; e.out = null; e.prog = 0; n++; }
+    for (const [, P] of farms) for (const e of P.ents.values()) if (n < 4 && e.k === 'assembler' && e.recipe && e.recipe !== 'processor' && recipeUnlocked(RECIPE.processor) && machineMakes(e.type, RECIPE.processor)) { e.recipe = 'processor'; e.inv = {}; e.out = null; e.prog = 0; n++; }
     G.events.push({ type: 'ai', kind: 'retool', n }); return;
   }
   // worst case: drones take buildings apart for parts, nearest to the farms first

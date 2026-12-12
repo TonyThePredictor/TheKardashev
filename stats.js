@@ -206,7 +206,7 @@ function buildGhostByHand(P, g) {
   const [w, h] = P.dims(g.t, g.d);
   for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const q = P.idx(g.x + k, g.y + j); if (P.feat[q]) { P.feat[q] = 0; if (P.z === 0) P.featGone.add(q); } }
   const e = P.place(g.t, g.x, g.y, g.d); e.net = -1;
-  if (g.r && (e.k === 'assembler' || e.k === 'chem')) e.recipe = g.r;
+  if (g.r && (e.k === 'assembler' || e.k === 'chem') && machineMakes(e.type, RECIPE[g.r])) e.recipe = g.r;
   if (g.q) e.req = { ...g.q };
   invTake(G.inv, g.t); cancelGhost(g); bump(G.stats.built, g.t);
   return '';

@@ -43,6 +43,16 @@ const isFuel = it => !!ITEMS[it].fuel;
 function recipeIcon(r) { return Object.keys(r.out)[0] || 'fl-' + Object.keys(r.fout || r.fin || { water: 1 })[0]; }
 function isPack(item) { return item.endsWith('-science') || item === 'orbit-pack' || item === 'thren-relic'; } // relics: ruins.js
 function recipeUnlocked(r) { return !r.tech || G.tech.done[r.tech]; }
+// can a machine of this type make recipe r? Assembling machines make every hand recipe;
+// a workshop only the basic parts on its list (BUILD.only); chemical machines their own (by)
+function machineMakes(type, r) {
+  const b = BUILD[type]; if (!b || !r) return false;
+  if (b.kind === 'chem') return r.by === b.makes;
+  if (b.kind !== 'assembler' || r.by) return false;
+  return !b.only || b.only.includes(r.id);
+}
+// a burner assembler (the workshop) takes fuel that is not an ingredient of its recipe
+const shopFuel = (e, item) => !!(BUILD[e.type].burner && isFuel(item) && !(e.recipe && RECIPE[e.recipe].in[item]));
 function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' && r.in[item] && recipeUnlocked(r)); }
 
 // What can entity e accept of item? returns true/false (side-effect free)
@@ -65,7 +75,8 @@ function accepts(e, item) {
     case 'turret': return !b.elec && item === 'rounds' && (e.inv.rounds || 0) < 200;
     case 'barracks': { const c = squadCost(); return !!c[item] && (e.inv[item] || 0) < c[item] * 3; }
     case 'tradepost': return !ITEMS[item].place && stacks(e.inv) < 10;
-    case 'assembler': case 'chem': { if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
+    case 'assembler': case 'chem': { if (shopFuel(e, item)) return !e.fuel || (e.fuel.item === item && e.fuel.n < 50);
+      if (!e.recipe) return false; const need = RECIPE[e.recipe].in[item]; return !!need && (e.inv[item] || 0) < need * 2 + 2; }
     case 'lab': return isPack(item) && (e.inv[item] || 0) < 20;
     case 'lift': return stacks(e.inv) < 8 || ((e.inv[item] || 0) % ITEMS[item].stack !== 0);
     case 'house': case 'market': return peopleAccepts(e, item);
@@ -89,6 +100,7 @@ function handInsert0(e, item, n) {
     moved = Math.max(0, Math.min(n, 10 - (e.fuel ? e.fuel.n : 0))); if (moved) e.fuel ? e.fuel.n += moved : e.fuel = { item, n: moved };
     return moved;
   }
+  if (e.k === 'assembler' && shopFuel(e, item)) { if (e.fuel && e.fuel.item !== item) return 0; moved = Math.max(0, Math.min(n, 50 - (e.fuel ? e.fuel.n : 0))); if (moved) e.fuel ? e.fuel.n += moved : e.fuel = { item, n: moved }; return moved; }
   if (e.k === 'assembler' || e.k === 'chem') { if (!e.recipe || !RECIPE[e.recipe].in[item]) return 0; invAdd(e.inv, item, n); return n; }
   if (e.k === 'lab') { if (!isPack(item)) return 0; invAdd(e.inv, item, n); return n; }
   while (moved < n && insert(e, item)) moved++;
@@ -98,7 +110,8 @@ function insert(e, item) {
   if (e.k === 'belt' || e.k === 'splitter') return beltInsert(e, item, 0.5, 1);
   if (!accepts(e, item)) return false;
   switch (e.k) {
-    case 'chest': case 'hub': case 'wagon': case 'assembler': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': case 'turret': case 'barracks': case 'tradepost': invAdd(e.inv, item); return true;
+    case 'assembler': if (shopFuel(e, item)) { e.fuel ? e.fuel.n++ : e.fuel = { item, n: 1 }; return true; } invAdd(e.inv, item); return true;
+    case 'chest': case 'hub': case 'wagon': case 'chem': case 'lab': case 'lift': case 'booster': case 'dock': case 'compute': case 'turret': case 'barracks': case 'tradepost': invAdd(e.inv, item); return true;
     case 'house': case 'market': invAdd(e.inv || (e.inv = {}), item); return true;
     case 'silo': if (payloadKind(item)) e.payload = item; else if (RECIPE['rocket-part'].in[item]) invAdd(e.inv, item); else invAdd(e.cargo || (e.cargo = {}), item); return true;
     case 'pad': case 'chute': invAdd(e.inv, item); return true;
@@ -371,11 +384,12 @@ function tickLayer(P, sat, want) {
         if (e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
         if (e.prog === 0 && Object.keys(r.in).some(k => (e.inv[k] || 0) < r.in[k])) { e.status = 'noinput'; break; }
         if (e.prog === 0) { for (const k in r.in) invTake(e.inv, k, r.in[k]); flowUsedAll(r.in); }
-        const ba = boostOf(e); want(e, b.power * (1 + ba.power)); const f = sat(e);
-        if (!f) { e.status = 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
+        const ba = boostOf(e); let f;
+        if (b.burner) f = burn(e, b.power * (1 + ba.power) * TICK); else { want(e, b.power * (1 + ba.power)); f = sat(e); }
+        if (!f) { e.status = b.burner ? 'nofuel' : 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + ba.speed) * OC() / r.t;
-        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); }
+        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
         break;
       }
       case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;

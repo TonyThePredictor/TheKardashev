@@ -40,6 +40,11 @@ const GUIDE = {
       { it: 'burner-drill', text: 'Put a drill and furnace on copper', n: g => _n(g.stats.mined, 'copper-ore') > 0 ? 1 : 0, of: 1, target: { ore: 'copper-ore' }, how: 'place', where: 'on the orange ore marked Copper ore. Craft another drill if you need one' },
       { it: 'copper-plate', text: 'Smelt copper plates', n: g => _n(g.stats.smelted, 'copper-plate'), of: 20, target: { ore: 'copper-ore' }, how: null, where: 'Keep both fires fed with coal.' } ],
     why: 'Copper becomes cable, and cable becomes circuits.' },
+  shop: { steps: [
+      { it: 'workshop', text: 'Craft a workshop', n: g => Math.min(1, _n(g.inv, 'workshop') + _n(g.stats.built, 'workshop') + _ents('workshop')), of: 1, how: 'craft', where: 'and pick Workshop (a furnace, gears and plates)' },
+      { it: 'workshop', text: 'Place it and give it coal', n: g => _fuelled('workshop'), of: 1, how: 'place', where: 'near your furnaces, then open it and put coal in its fuel slot' },
+      { it: 'iron-gear', text: 'Pick gears and feed it plates', n: g => Math.min(20, g.stats.shop || 0), of: 20, target: { ent: 'workshop' }, how: 'open', where: 'choose Iron gear wheel, put iron plates in. Later, a burner inserter from a furnace does it for you' } ],
+    why: 'Your first factory: it makes parts while you do something else.' },
   deep: { steps: [
       { it: 'mine-stairs', text: 'Craft mine stairs', n: g => Math.min(1, _n(g.inv, 'mine-stairs') + _n(g.stats.built, 'mine-stairs') + _ents('mine-stairs')), of: 1, how: 'craft', where: 'and pick Mine stairs' },
       { it: 'mine-stairs', text: 'Place them and go down', n: g => Math.min(1, g.stats.deepest || 0), of: 1, how: 'stairs', where: 'standing on the stairs' } ],

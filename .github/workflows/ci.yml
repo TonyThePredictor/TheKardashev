@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            bench/package-lock.json
+            mcp/package-lock.json
+      - name: Install harness and MCP package
+        run: npm run setup
+      - name: Install Chromium for Playwright
+        run: cd bench && npx playwright install --with-deps chromium
+      - name: llms.txt and manual.js agree
+        run: npm run test:manual
+      - name: Same actions, same seed, same end state
+        run: npm run test:replay
+      - name: Parity tests (every system works from the agent tools)
+        run: npm run test:parity
+      - name: Gym coverage and selftest
+        run: npm run test:gym
+      - name: MCP server smoke test
+        run: npm run test:mcp

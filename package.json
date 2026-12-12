@@ -1,0 +1,17 @@
+{
+  "name": "the-kardashev",
+  "private": true,
+  "description": "A browser factory game from the Steam Age to the heat death of the universe, playable by people and AI agents",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "setup": "npm --prefix bench ci && npm --prefix mcp ci",
+    "serve": "npx --yes http-server -p 8123 -c-1 .",
+    "test": "npm run test:manual && npm run test:replay && npm run test:parity && npm run test:gym && npm run test:mcp",
+    "test:manual": "node bench/build-manual.mjs --check",
+    "test:replay": "node bench/replay-check.mjs",
+    "test:parity": "node bench/parity/run.mjs",
+    "test:gym": "node bench/gym/coverage.mjs && node bench/gym/selftest.mjs",
+    "test:mcp": "npm --prefix mcp test"
+  }
+}

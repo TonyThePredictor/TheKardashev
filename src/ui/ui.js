@@ -846,7 +846,10 @@ function perMin(r, speed) { return 60 / (r.t / speed); }
 function makerOf(item) { return RECIPES.find(r => r.out[item] && r.by !== 'silo'); }
 function ratioHTML(r, speed, label) {
   if (!r || r.by === 'silo') return '';
-  const cyc = perMin(r, speed), out = Object.keys(r.out)[0];
+  const cyc = perMin(r, speed), rate = n => Math.round(cyc * n * 10) / 10, fname = f => esc(FLUIDS[f] ? FLUIDS[f].name : f);
+  // what it makes: items and fluids (a distiller or vat recipe may make only fluids)
+  const outs = [...Object.keys(r.out).map(k => `${rate(r.out[k])} ${esc(name(k))}`), ...Object.keys(r.fout || {}).map(f => `${rate(r.fout[f])} ${fname(f)}`)];
+  const fins = Object.keys(r.fin || {}).map(f => `<div style="color:var(--mute)">${fname(f)}: ${rate(r.fin[f])}/min</div>`).join('');
   const lines = Object.keys(r.in).map(k => {
     const need = cyc * r.in[k];
     let feed = '';
@@ -854,7 +857,7 @@ function ratioHTML(r, speed, label) {
     else { const m = makerOf(k); if (m) { const one = perMin(m, m.by === 'furnace' ? 1 : 0.5) * m.out[k]; feed = `${Math.round(need / one * 10) / 10} ${m.by === 'furnace' ? 'stone furnaces' : 'assemblers'}`; } }
     return `<div style="color:var(--mute)">${esc(name(k))}: ${Math.round(need * 10) / 10}/min${feed ? ` ≈ ${feed}` : ''}</div>`;
   }).join('');
-  return `<div style="margin-top:4px">${label}: ${Math.round(cyc * r.out[out] * 10) / 10} ${esc(name(out))}/min</div>${lines}`;
+  return `<div style="margin-top:4px">${label}: ${outs.map(o => o + '/min').join(', ')}</div>${lines}${fins}`;
 }
 function tipHTML(kind, id) {
   if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];

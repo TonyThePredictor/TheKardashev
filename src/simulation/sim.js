@@ -163,6 +163,26 @@ function dropLane(b, d) { return d === ((b.dir + 3) & 3) ? 0 : 1; }
 function insertFacing(t, item, d) { return t.k === 'belt' || t.k === 'splitter' ? beltInsert(t, item, 0.5, t.k === 'belt' ? dropLane(t, d) : 1) : insert(t, item); }
 function beltLen(b) { return b.len || 1; }
 
+// Belts join the way a player means them to. Placing belt e, the game turns one dead-end belt so the
+// two meet in a corner instead of running past each other:
+//  - behind: the belt behind e runs across e's way and ends in nothing: it turns to feed e.
+//  - ahead (only at the end of a line, `end`): e itself ends in nothing, and a belt beside it starts
+//    there running away from it: e turns into that belt. Carrying the line straight on undoes it.
+// The rules read only tiles and directions, so a replay of the same calls joins the same belts.
+const plainBelt = b => b && b.k === 'belt' && !BUILD[b.type].tunnel;
+function beltDeadEnd(P, b) { const [dx, dy] = DIRS[b.dir], f = P.entAt(b.x + dx, b.y + dy); return !f || (f.k !== 'belt' && f.k !== 'splitter'); }
+function beltAutoJoin(P, e, end = true) {
+  if (!plainBelt(e)) return null;
+  const t = G._beltTurn; G._beltTurn = null;
+  if (t && P.ents.has(t.e.id) && t.e.dir !== t.d && e.dir === t.d && e.x === t.e.x + DIRS[t.d][0] && e.y === t.e.y + DIRS[t.d][1]) { t.e.dir = t.d; P.dirty = true; }
+  const [dx, dy] = DIRS[e.dir], back = P.entAt(e.x - dx, e.y - dy);
+  if (plainBelt(back) && (back.dir & 1) !== (e.dir & 1) && beltDeadEnd(P, back)) { back.dir = e.dir; P.dirty = true; return { turned: back, dir: e.dir }; }
+  if (!end || !beltDeadEnd(P, e)) return null;
+  const outs = [(e.dir + 1) & 3, (e.dir + 3) & 3].filter(s => { const n = P.entAt(e.x + DIRS[s][0], e.y + DIRS[s][1]); return plainBelt(n) && n.dir === s; });
+  if (outs.length !== 1) return null;
+  G._beltTurn = { e, d: e.dir }; e.dir = outs[0]; P.dirty = true; return { turned: e, dir: outs[0] };
+}
+
 // burn fuel for `joules`; returns fraction actually available (0..1)
 const OC = () => (shortcutOn('overclocking', CLIMATE_W) ? 1.3 : 1) * aiMachineBonus();
 function burn(e, joules) {

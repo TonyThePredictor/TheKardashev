@@ -1,6 +1,7 @@
 {
   "name": "kardashev-bench",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Scored, repeatable runs of The Kardashev for AI agents and people",
   "dependencies": {

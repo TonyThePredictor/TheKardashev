@@ -46,3 +46,7 @@ Agents play through the same tools a person's actions use (`api.js`, described i
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `npm run setup`, then `npm test` must pass, and a change to the game must not change how a seeded run plays unless that is the point of the change.
+
+## License
+
+[MIT](LICENSE).

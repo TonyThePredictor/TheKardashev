@@ -11,7 +11,7 @@
     "test": "node scripts/smoke.mjs"
   },
   "keywords": ["mcp", "model-context-protocol", "game", "benchmark", "factory", "agents"],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/TonyThePredictor/TheKardashev.git", "directory": "mcp" },
   "homepage": "https://www.tinygameslab.com/games/the-kardashev/",
   "engines": { "node": ">=18" },

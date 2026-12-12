@@ -471,7 +471,7 @@ function renderWin(force) {
   } else if (w === 'tech') {
     title = 'Research';
     const pick = TECHS.filter(t => techResearchable(t)).sort((a, b) => (G.tech.cur === b.id) - (G.tech.cur === a.id) || (!!b.age) - (!!a.age));
-    const Q = G.tech.queue || [], doing = TECHS.filter(t => t.trigger && !G.tech.done[t.id]);
+    const Q = (G.tech.queue || []).filter(id => TECH[id]), doing = TECHS.filter(t => t.trigger && !G.tech.done[t.id]);
     html = `<p style="margin:0 0 12px;color:#d4c6aa">Pick what to research; labs with power and packs work on it. <span style="color:var(--copper)">Shortcuts</span> are faster but harm the climate; <span style="color:#8fc78a">clean paths</span> are slower and cost nothing. <button class="btn sm" data-act="climate">Climate and shortcuts</button></p>
       ${Q.length ? `<h4>Queue: next when the current one is done</h4><div class="uns" style="margin-bottom:10px">${Q.map((id, i) => `<span class="un">${i + 1}. ${esc(TECH[id].name)}</span>`).join('')} <button class="btn sm" data-act="qclear">Clear queue</button></div>` : ''}
       ${doing.length ? `<h4>Unlocked by doing, not in labs</h4><div class="uns" style="margin-bottom:10px">${doing.map(t => `<span class="un">${esc(t.name)}: ${esc(t.trigger.text)}${t.needs.some(n => !G.tech.done[n]) ? ` (after ${t.needs.map(n => esc(TECH[n].name)).join(', ')})` : ''} · ${triggerCount(t)} of ${t.trigger.n}</span>`).join('')}</div>` : ''}

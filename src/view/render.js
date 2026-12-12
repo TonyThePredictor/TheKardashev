@@ -1473,7 +1473,7 @@ function drawSmog(c, P, ox, oy, S, x0, y0, x1, y1) {
   const C = SMOG.cell, i0 = Math.max(0, Math.floor(x0 / C) - 1), i1 = Math.min(P.smogW - 1, Math.ceil(x1 / C) + 1), j0 = Math.max(0, Math.floor(y0 / C) - 1), j1 = Math.min(P.smogH - 1, Math.ceil(y1 / C) + 1);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const v = P.smog[j * P.smogW + i]; if (v < 0.5) continue;
-    const a = Math.min(0.38, 0.05 + v / 160), cx = ox + (i + 0.5) * C * S, cy = oy + (j + 0.5) * C * S, R = C * S * 0.95;
+    const a = Math.min(0.42, 0.08 + v / 30), cx = ox + (i + 0.5) * C * S, cy = oy + (j + 0.5) * C * S, R = C * S * 0.95;
     const g = c.createRadialGradient(cx, cy, 0, cx, cy, R); g.addColorStop(0, `rgba(78,70,62,${a.toFixed(3)})`); g.addColorStop(1, 'rgba(78,70,62,0)');
     c.fillStyle = g; c.fillRect(cx - R, cy - R, R * 2, R * 2);
   }

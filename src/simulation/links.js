@@ -31,7 +31,7 @@ function smokeAnger(w) { return Math.min(LINK.smokeAngerMax, smokeRate(w) * LINK
 
 // ---- the smoke cloud: burners puff into 8x8-tile cells of the surface; it drifts to neighbouring cells,
 // and grass, water and above all trees soak it up. Where it reaches the rival's land it angers them more. ----
-const SMOG = { cell: 8, perMJ: 1, spreadAt: 5, spread: 0.02, grass: 0.0004, water: 0.0006, tree: 0.004, felt: 20 };
+const SMOG = { cell: 8, perMJ: 3, spreadAt: 5, spread: 0.02, grass: 0.0004, water: 0.0006, tree: 0.004, felt: 20 };
 function smogGrid(P) { const cw = Math.ceil(P.W / SMOG.cell), ch = Math.ceil(P.H / SMOG.cell); if (!P.smog || P.smog.length !== cw * ch) { P.smog = new Float32Array(cw * ch); P.smogW = cw; P.smogH = ch; } return P.smog; }
 function smogAt(P, x, y) { if (!P || !P.smog) return 0; const c = SMOG.cell, i = Math.floor(y / c) * P.smogW + Math.floor(x / c); return P.smog[i] || 0; }
 function smogTick(P) {

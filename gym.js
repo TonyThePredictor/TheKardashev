@@ -22,6 +22,7 @@ const SYSTEMS = [
   { id: 'smelting', name: 'Smelting: stone, steel and electric furnaces', files: ['sim.js'], tools: ['place', 'feed', 'insert', 'collect', 'take'], builds: ['stone-furnace', 'steel-furnace', 'electric-furnace'] },
   { id: 'drills', name: 'Mining drills', files: ['sim.js'], tools: ['place', 'rotate', 'insert'], builds: ['burner-drill', 'electric-drill'] },
   { id: 'steam', name: 'Steam power and the electric grid', files: ['sim.js'], tools: ['place', 'inspect', 'state'], builds: ['offshore-pump', 'boiler', 'steam-engine', 'pole'] },
+  { id: 'workshop', name: 'Workshop (coal-fired basic parts)', files: ['sim.js', 'data.js'], tools: ['place', 'set_recipe', 'insert', 'collect'], builds: ['workshop'] },
   { id: 'assembly', name: 'Assemblers and fabricators', files: ['sim.js', 'data.js'], tools: ['set_recipe', 'insert', 'collect'], builds: ['assembler', 'assembler-2', 'fabricator'] },
   { id: 'inserters', name: 'Chests and inserters', files: ['sim.js'], tools: ['place', 'rotate', 'take', 'inspect'], builds: ['chest', 'iron-chest', 'burner-inserter', 'inserter', 'fast-inserter'] },
   { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js'], tools: ['place_line', 'rotate'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
@@ -129,6 +130,11 @@ const SCENARIOS = [
     goal: 'Build steam power and run an assembler on it: 10 iron gear wheels made by the assembler.',
     give: { items: { ...STEAM_KIT, assembler: 1, 'iron-plate': 50 }, techs: ['automation'] },
     check: () => { const n = delta('assembled', 'iron-gear'); return [n >= 10, `gears made by assemblers: ${n} of 10`]; } },
+
+  { id: 'workshop', system: 'workshop', name: 'Gears from a workshop', calls: 50, seconds: 1800,
+    goal: 'Make 20 basic parts (gears, copper cable, circuits or pipes) in workshops. A workshop burns coal and needs no power or research.',
+    give: { items: { workshop: 1, coal: 20, 'iron-plate': 60 } },
+    check: () => { const n = (G.stats.shop || 0) - (G.gym.base.shop || 0); return [n >= 20, `parts made by workshops: ${n} of 20`]; } },
 
   { id: 'assembly', system: 'assembly', name: 'Brass packs in assemblers', calls: 60, seconds: 1800,
     goal: 'Make 10 brass packs (red-science) in assemblers. A power plant already runs west of you: bring its power to your machines with poles.',
@@ -409,7 +415,7 @@ function apply(id) {
   if (sc.setup) sc.setup();
   for (const w of G.worlds) for (const L of w.layers) L.col = null;
   rebuildAll();
-  G.gym.base = { built: { ...G.stats.built }, smelted: { ...G.stats.smelted }, assembled: { ...G.stats.assembled }, mined: { ...G.stats.mined }, lifted: G.stats.lifted || 0, techs: Object.keys(G.tech.done).length, swarm: G.dyson ? G.dyson.swarm : 0 };
+  G.gym.base = { built: { ...G.stats.built }, smelted: { ...G.stats.smelted }, assembled: { ...G.stats.assembled }, mined: { ...G.stats.mined }, lifted: G.stats.lifted || 0, shop: G.stats.shop || 0, techs: Object.keys(G.tech.done).length, swarm: G.dyson ? G.dyson.swarm : 0 };
   hook();
   return info(id);
 }

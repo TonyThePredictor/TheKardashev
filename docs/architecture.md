@@ -6,43 +6,46 @@ The game is plain browser JavaScript with no build step. `index.html` loads each
 
 The order in `index.html` is part of the program. A file may only use, at load time, names declared by files above it (inside functions it may use anything, since those run after every file has loaded).
 
-1. `replay-boot.js`
-2. `data.js`
-3. `world.js`
-4. `fluids.js`
-5. `trains.js`
-6. `circuits.js`
-7. `logistics.js`
-8. `program.js`
-9. `weather.js`
-10. `ai.js`
-11. `rival.js`
-12. `galaxy.js`
-13. `platform.js`
-14. `sim.js`
-15. `planets.js`
-16. `people.js`
-17. `links.js`
-18. `megaprojects.js`
-19. `ruins.js`
-20. `stats.js`
-21. `farworlds.js`
-22. `render.js`
-23. `diorama.js`
-24. `guide.js`
-25. `ui.js`
-26. `space.js`
-27. `manual.js`
-28. `api.js`
-29. `demo.js`
-30. `share.js`
-31. `replay-snap.js`
-32. `gym.js`
-33. `bench-mode.js`
-34. `replay.js`
-35. `update.js`
+1. `src/boot/replay-boot.js`
+2. `src/simulation/data.js`
+3. `src/simulation/world.js`
+4. `src/simulation/fluids.js`
+5. `src/simulation/trains.js`
+6. `src/simulation/circuits.js`
+7. `src/simulation/logistics.js`
+8. `src/simulation/program.js`
+9. `src/simulation/weather.js`
+10. `src/simulation/ai.js`
+11. `src/simulation/rival.js`
+12. `src/simulation/galaxy.js`
+13. `src/simulation/platform.js`
+14. `src/simulation/sim.js`
+15. `src/simulation/planets.js`
+16. `src/simulation/people.js`
+17. `src/simulation/links.js`
+18. `src/simulation/megaprojects.js`
+19. `src/simulation/ruins.js`
+20. `src/simulation/stats.js`
+21. `src/simulation/farworlds.js`
+22. `src/view/render.js`
+23. `src/view/diorama.js`
+24. `src/ui/guide.js`
+25. `src/ui/ui.js`
+26. `src/ui/space.js`
+27. `src/ui/manual.js`
+28. `src/modes/api.js`
+29. `src/modes/disclosure.js`
+30. `src/modes/demo.js`
+31. `src/ui/share.js`
+32. `src/modes/replay-snap.js`
+33. `src/modes/gym.js`
+34. `src/modes/bench-mode.js`
+35. `src/modes/replay.js`
+36. `src/ui/update.js`
 
 ## Layers
+
+Each layer is a folder, `src/<layer>/`, and a file's folder is its layer.
 
 | Layer | Files | May use |
 |---|---|---|
@@ -50,7 +53,7 @@ The order in `index.html` is part of the program. A file may only use, at load t
 | Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
 | View | `render.js`, `diorama.js` | everything above |
 | UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `update.js` | everything above |
-| Modes | `api.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
+| Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 
 `npm run lint` checks this (`tools/layers.mjs`). Some system files still draw themselves with helpers from `render.js` (platform, planets, people, ruins, weather, megaprojects) and some update the terrain cache with `setTileCol`; those uses are listed as known in the check, and the list may only shrink. Moving that drawing code into the view layer is planned.
 

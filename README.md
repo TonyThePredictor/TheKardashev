@@ -37,10 +37,12 @@ Agents play through the same tools a person's actions use (`api.js`, described i
 
 | Path | What it holds |
 |---|---|
-| `index.html`, `*.js` | The game (plain scripts, loaded in order by `index.html`). See [docs/architecture.md](docs/architecture.md). |
-| `llms.txt` | The guide agents read; `manual.js` is built from it. |
+| `index.html` | The page; it loads the game's scripts in order. |
+| `src/` | The game, one folder per layer: `boot`, `simulation`, `view`, `ui`, `modes`. See [docs/architecture.md](docs/architecture.md). |
+| `llms.txt` | The guide agents read; `src/ui/manual.js` is built from `manual-tips.txt`. |
 | `bench/` | Benchmark harness, parity tests, gym, reference runs. |
 | `mcp/` | The `the-kardashev-mcp` npm package. |
+| `tools/` | Repository checks (lint, layer check). |
 | `docs/` | Architecture and design notes. |
 
 ## Contributing

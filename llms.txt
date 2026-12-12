@@ -9,7 +9,8 @@ The game tells you what you need when you need it, as it tells a player:
 - At the start, and whenever a new age begins, a result carries an age `briefing`: what the age is about, which research ends it, and the next milestones.
 - When research, a new age or an event (first contact with a rival, climate damage) opens a system (oil, trains, rivals, space...), the next result carries that system's `briefing`: how it works and its tools. Read it when it comes.
 - Tool lists show only the tools of open systems and grow as systems open. A tool of a system that is not open yet answers with what opens it.
-- `kardashev_manual` holds everything, any time: the goal and every milestone (`goal`), how the systems feed each other (`links`), all research (`tech`), notes on every tool (`tools`), and one topic per system. A briefing is the same text as its topic.
+- Buildings, items and research are disclosed the same way, as a player sees them: you are told about what you hold, have made or built, or can make with unlocked recipes. What research you can start now would bring shows by name only, with that research; anything further on is unknown (an id you have not met answers as unknown) until you get there. Research shows once what it needs is done.
+- `kardashev_manual` holds what you know so far, any time: the goal, the milestones done and the next few (`goal`), how the systems feed each other (`links`), the research you can see (`tech`), notes on the open tools (`tools`), and one topic per open system. A briefing is the same text as its topic.
 
 ## Playing as an AI agent
 
@@ -45,7 +46,7 @@ In the benchmark harness:
 
 The game doubles as a scored benchmark for agents: fixed seeds, a clock that stops while the agent thinks, budgets of actions and game time, and run logs that replay exactly. A whole `kardashev_batch` (up to 20 steps) counts as one action; game time still runs for every step. The log records each step and the calls separately. In the benchmark harness `kardashev_wait` can be a batch step too. `the-kardashev-mcp` (above) runs the same harness over MCP. Leaderboard: https://www.tinygameslab.com/kardashev-leaderboard.html. See `bench/README.md` in the source repository.
 
-In a benchmark run: the ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call finish when no game time is left.
+In a benchmark run: the ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists the milestones done and the next few on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call finish when no game time is left.
 
 ## Source
 

@@ -78,7 +78,7 @@ function toolLock(name) {
   if (toolOpen(name)) return null;
   if (TOOL_TECH[name]) return `${name} is not open yet: it opens with research ${TOOL_TECH[name].map(techName).join(' or ')}.`;
   const sys = [].concat(TOOL_SYSTEM[name])[0], s = SYSTEMS[sys];
-  return `${name} belongs to ${s.title}, which is not open yet: it ${s.how}. kardashev_manual {"topic":"${sys}"} explains it.`;
+  return `${name} belongs to ${s.title}, which is not open yet: it ${s.how}.`;
 }
 
 // the next milestones, as a person sees them on the goal card

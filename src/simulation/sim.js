@@ -743,6 +743,42 @@ function checkTriggers() {
 }
 // can labs work on it now? (trigger research is done by doing, never in labs)
 function techResearchable(t) { return !t.trigger && (t.repeat ? t.needs.every(n => G.tech.done[n]) && (!t.req || t.req()) : techAvailable(t)); }
+// ---------- progressive disclosure of things: what you know exists ----------
+// Players and agents are shown only what they have met: buildings and items they hold, made or
+// built, made or used by a recipe they have unlocked, or paid for research they can start. One step
+// ahead is a silhouette: what research you can start now would unlock (its shape, and the research
+// that brings it). Research shows when its needs are done; the rest is a count.
+// Read-only: nothing here changes the simulation. Cached for a game second.
+let _knownAt = '', _known = null, _next = null;
+function knownSets() {
+  const key = G.time > 0 ? Math.floor(G.time) + ':' + Object.keys(G.tech.done).length + ':' + G.goal : '';
+  if (_known && key && key === _knownAt) return;
+  const s = new Set(), nx = new Map();
+  for (const r of RECIPES) if (recipeUnlocked(r)) { for (const k in r.out) s.add(k); for (const k in r.in) s.add(k); }
+  for (const k in G.inv) if (G.inv[k] > 0) s.add(k);
+  for (const st of Object.values(G.stats || {})) if (st && typeof st === 'object') for (const k in st) if (ITEMS[k]) s.add(k);
+  // what stands in your worlds, and what it holds
+  for (const w of G.worlds || []) for (const L of w.layers || []) if (L.ents) for (const e of L.ents.values()) if (e.k !== 'rival' && ITEMS[e.type]) {
+    s.add(e.type);
+    for (const inv of [e.inv, e.recv]) if (inv && typeof inv === 'object') for (const k in inv) if (inv[k] > 0) s.add(k);
+    for (const sl of [e.out, e.fuel, e.inp]) if (sl && sl.item) s.add(sl.item);
+  }
+  // the ground itself: ores, stone, wood (the map and its legend show them from the first minute)
+  for (const k of Object.values(ORE)) if (k && ITEMS[k]) s.add(k);
+  for (const k of ['wood', 'stone', 'coal']) if (ITEMS[k]) s.add(k);
+  for (const t of TECHS) if (G.tech.done[t.id] || techAvailable(t)) for (const k in t.cost) s.add(k);
+  for (const r of RECIPES) if (r.tech && !G.tech.done[r.tech] && TECH[r.tech] && techResearchable(TECH[r.tech])) for (const k in r.out) if (!s.has(k) && ITEMS[k] && !nx.has(k)) nx.set(k, r.tech);
+  _known = s; _next = nx; _knownAt = key;
+}
+// have you met this item or building?
+function itemKnown(it) { knownSets(); return _known.has(it); }
+// the research you can start now that brings it, if it is one step away (a silhouette), else null
+function itemNext(it) { knownSets(); return _next.get(it) || null; }
+function knownItemIds() { knownSets(); return [..._known].filter(k => ITEMS[k]); }
+function nextItemIds() { knownSets(); return [..._next.keys()]; }
+// research is shown once all it needs is done (or it is done); a recipe once its research is shown
+// (or is being researched, or queued: then what follows it can be queued too)
+function techShown(t) { return !!t && (!!G.tech.done[t.id] || t.needs.every(n => G.tech.done[n] || G.tech.cur === n || (G.tech.queue || []).includes(n))); }
 function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------

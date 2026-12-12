@@ -548,12 +548,23 @@ if (/^#gym/.test(hash) && !/^#replay/.test(hash)) {
   #gymList th{color:#b9a988;font-weight:500;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em} #gymList a{color:#e8b765} #gymList .d{color:#b9a988}`;
   document.head.appendChild(css);
   if (!want || !BY_ID[want]) {
+    // progressive disclosure, as on the website's systems guide: only the systems open in your game
+    // (localStorage 'kardashev-systems', kept by systems-guide.js while you play) or open from the start;
+    // the rest stay closed behind a count until you ask for spoilers (or open #gym-all)
     const b = best(), L = document.createElement('div'); L.id = 'gymList';
-    L.innerHTML = `<h1>The gym</h1><div class="d" style="max-width:760px">Every system of the game on its own: one small task each, on the same map an AI agent gets, with the same items and the same check. Your best game time for each is kept in this browser. Agents play these through the kardashev_* tools (bench/gym in the repository).</div>
-      <table><tr><th>#</th><th>System</th><th>Task</th><th>Goal</th><th>Your best</th></tr>${SCENARIOS.map((s, i) => `<tr><td class="d">${i + 1}</td><td>${esc(SYSTEMS.find(q => q.id === s.system).name)}</td><td><a href="#gym=${s.id}" data-id="${s.id}">${esc(s.name)}</a></td><td class="d">${esc(s.goal)}</td><td>${b[s.id] ? '✓ ' + fmtT(b[s.id]) : '—'}</td></tr>`).join('')}</table>
+    let openIds = null; try { const v = JSON.parse(get.call(localStorage, 'kardashev-systems') || 'null'); if (v && Array.isArray(v.open)) openIds = v.open; } catch (e) {}
+    const startOpen = id => { const g = typeof GUIDE_SYSTEMS !== 'undefined' && GUIDE_SYSTEMS.find(q => q.id === id); return !g || !!(g.open && g.open.start); };
+    const isOpen = s => (openIds ? openIds.includes(s.system) : false) || startOpen(s.system) || !!b[s.id];
+    const draw = all => {
+      const shown = SCENARIOS.filter(s => all || isOpen(s)), hid = SCENARIOS.length - shown.length;
+      L.innerHTML = `<h1>The gym</h1><div class="d" style="max-width:760px">Every system of the game on its own: one small task each, on the same map an AI agent gets, with the same items and the same check. Your best game time for each is kept in this browser. Agents play these through the kardashev_* tools (bench/gym in the repository).</div>
+      <table><tr><th>#</th><th>System</th><th>Task</th><th>Goal</th><th>Your best</th></tr>${shown.map((s, i) => `<tr><td class="d">${i + 1}</td><td>${esc(SYSTEMS.find(q => q.id === s.system).name)}</td><td><a href="#gym=${s.id}" data-id="${s.id}">${esc(s.name)}</a></td><td class="d">${esc(s.goal)}</td><td>${b[s.id] ? '✓ ' + fmtT(b[s.id]) : '—'}</td></tr>`).join('')}</table>
+      ${hid ? `<p class="d" style="margin-top:14px;max-width:760px"><b style="color:#e8c272">${hid} more tasks</b> are for systems your game has not opened yet. They appear here as you open them in your game, so the later ones stay a surprise. <button type="button" id="gymAll" style="margin-left:6px;font:inherit;color:#e8b765;background:none;border:1px solid #6b5a3a;border-radius:6px;padding:3px 10px;cursor:pointer">Show them anyway (spoilers)</button></p>` : ''}
       <p class="d"><a href="./">Back to the game</a> · <a href="#replay">Replay an agent's gym run</a></p>`;
+    };
+    draw(/^#gym-all/.test(hash));
     document.body.appendChild(L);
-    L.onclick = e => { const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); location.hash = '#gym=' + a.dataset.id; location.reload(); } };
+    L.onclick = e => { if (e.target.id === 'gymAll') { draw(true); return; } const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); location.hash = '#gym=' + a.dataset.id; location.reload(); } };
   } else {
     let s = SEED;
     Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };

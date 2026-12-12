@@ -49,6 +49,7 @@ async function serve() {
   const { ListToolsRequestSchema, CallToolRequestSchema } = await import('@modelcontextprotocol/sdk/types.js');
   const { Game, score } = await import('./lib/game.mjs');
   const { RunLog, SCENARIOS, act } = await import('./lib/run-log.mjs');
+  const { present, benchLine, LoadMeter } = await import('./lib/present.mjs');
 
   const runsDir = path.resolve(arg('runs', path.join(os.homedir(), '.kardashev', 'runs')));
   const guide = fs.readFileSync(path.join(PKG, 'game', 'llms.txt'), 'utf8');
@@ -61,11 +62,12 @@ async function serve() {
 The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and only call kardashev_finish_run when no game time is left.
 Call kardashev_guide once for the full rules, then kardashev_state and kardashev_look. Coordinates are tiles; everything you touch must be within 14 tiles of the engineer.
 Fair clock: game time is frozen while you think. It moves only while an action plays out (walking, mining, crafting) or when you call kardashev_wait (1 to 300 game seconds), which is how machines, smelting and research get work done.
-Each scenario has a budget of actions and game time; every game action counts, reads included, and a whole kardashev_batch (up to 20 steps) counts as one. kardashev_run_status, kardashev_screenshot, kardashev_guide, kardashev_finish_run and kardashev_new_run are free. Finish with kardashev_finish_run to get the score and the run log.`,
+Each scenario has a budget of actions and game time; every game action counts, reads included, and a whole kardashev_batch (up to 20 steps) counts as one. kardashev_run_status, kardashev_screenshot, kardashev_guide, kardashev_finish_run and kardashev_new_run are free. Finish with kardashev_finish_run to get the score and the run log.
+Results are short by default; add "detail": true to any call's arguments to see its result in full. When a result has more than one text part, the first is the most urgent thing (buildings lost, a raid, power out, a reminder question).`,
   });
 
   // one game for the life of the server; kardashev_new_run starts it again
-  let game = null, log = null, done = null, gameTools = [], opening = null;
+  let game = null, log = null, done = null, gameTools = [], opening = null, seen = {}, load = new LoadMeter();
   const who = () => {
     const c = server.getClientVersion && server.getClientVersion();
     return arg('player', c ? `${c.name}${c.version ? ' ' + c.version : ''} (MCP)` : 'anonymous (MCP)');
@@ -73,7 +75,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
   async function open() {
     if (!game) { game = await Game.open({ headless: !flag('headful'), root: path.join(PKG, 'game') }); gameTools = await game.tools(); }
     await game.start(SCENARIOS[scenario].seed);
-    log = null; done = null;
+    log = null; done = null; seen = {}; load = new LoadMeter();
   }
   // the log starts with the first call, once the client has said who it is
   const ensureLog = () => {
@@ -104,7 +106,7 @@ Each scenario has a budget of actions and game time; every game action counts, r
     return { content, ...(isError ? { isError: true } : {}) };
   };
   async function finish() {
-    if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) });
+    if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20), load: load.summary() });
     return { ...done, log: log.file, submit: `node "${path.join(PKG, 'server.mjs')}" submit "${log.file}" --player "<your name>"` };
   }
 
@@ -127,7 +129,12 @@ Each scenario has a budget of actions and game time; every game action counts, r
       const m0 = await game.metrics(), left = log.budgetLeft(m0);
       if (left.actions <= 0 || left.gameSeconds <= 0) { const s = await finish(); return text({ ok: false, error: 'budget spent: the run is over', summary: s }, true); }
       const out = await act(game, log, name, input), m = out.metrics, r = out.result || {};
-      return text({ ...r, _run: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, milestone: m.milestone, budgetLeft: log.budgetLeft(m) } }, r.ok === false);
+      // the information budget (present.mjs): a headline first, terse results unless "detail": true
+      const schema = (gameTools.find(t => t.name === name) || {}).inputSchema;
+      const p = present(r, { tool: name, input, schema, bench: benchLine({ gameSeconds: out.gameSeconds, clock: m.gameSeconds, maxGameSeconds: SCENARIOS[scenario].maxGameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) }), seen });
+      load.add(name, p.text, !!p.body.shortened);
+      const content = [...(p.headline ? [{ type: 'text', text: p.headline }] : []), { type: 'text', text: JSON.stringify(p.body) }, ...(p.map ? [{ type: 'text', text: p.map.join('\n') }] : [])];
+      return { content, ...(r.ok === false ? { isError: true } : {}) };
     } catch (e) {
       return text({ ok: false, error: String(e && e.message || e) }, true);
     }

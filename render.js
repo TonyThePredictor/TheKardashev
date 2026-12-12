@@ -298,6 +298,25 @@ function drawBelt(c, e, px, py, S, time) {
     c.beginPath(); c.moveTo(x - Math.cos(a - 0.9) * S * 0.2, y - Math.sin(a - 0.9) * S * 0.2); c.lineTo(x, y); c.lineTo(x - Math.cos(a + 0.9) * S * 0.2, y - Math.sin(a + 0.9) * S * 0.2); c.stroke();
   }
 }
+// where a belt ends: a lip reaching into the side of the belt it loads onto, or a stop bar where it
+// runs into nothing, so a player can see at a glance which belts join and which do not
+function drawBeltJoin(c, e, px, py, S) {
+  if (BUILD[e.type].tunnel || e.icon) return;
+  const n = e.next, [dx, dy] = DIRS[e.dir], cx = px + S / 2 + dx * S / 2, cy = py + S / 2 + dy * S / 2;
+  if (n && n.k === 'belt' && n.dir !== e.dir && n.inFrom < 0) { // side-loading onto n's near lane
+    c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2); // facing up: the lip goes to y < 0
+    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.43, -S * 0.16, S * 0.86, S * 0.16);
+    c.fillStyle = '#2a2724'; c.fillRect(-S * 0.33, -S * 0.2, S * 0.66, S * 0.2);
+    c.strokeStyle = 'rgba(240,214,150,.95)'; c.lineWidth = Math.max(1.5, S * 0.08); c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(-S * 0.18, S * 0.02); c.lineTo(0, -S * 0.16); c.lineTo(S * 0.18, S * 0.02); c.stroke();
+    c.restore();
+  } else if (!n && S > 10) { // a dead end
+    c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+    c.fillStyle = '#17140f'; c.fillRect(-S * 0.45, -S * 0.01, S * 0.9, S * 0.1);
+    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.45, S * 0.01, S * 0.9, S * 0.04);
+    c.restore();
+  }
+}
 // a hood over the half of the tile where items go under (way in) or come up (way out)
 function drawTunnelHood(c, e, px, py, S) {
   const cx = px + S / 2, cy = py + S / 2;
@@ -1153,6 +1172,7 @@ function draw(time, ui) {
     for (const e of vis) if (e.k === 'pole' || e.k === 'lift') ctx.fillRect(ox + (e.x - 2) * S, oy + (e.y - 2) * S, S * (e.w + 4), S * (e.h + 4));
   }
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
+  for (const e of vis) if (e.k === 'belt') drawBeltJoin(ctx, e, ox + e.x * S, oy + e.y * S, S);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
   const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = P.plat ? 0 : 1 - skyLight();

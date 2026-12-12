@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the topic of each tip, by how the tip starts
 const TOPIC = [
-  [/^Hand-mine|^Pockets|^Paved roads|^Machines/, 'basics'], [/^Mine stairs|^Mine lifts/, 'caves'], [/^Belts|^Inserters|^Furnaces and assemblers/, 'belts'],
+  [/^Hand-mine|^Pockets|^Paved roads|^Machines/, 'basics'], [/^Mine stairs|^Mine lifts/, 'caves'], [/^Belts|^Inserters|^Furnaces and assemblers/, 'belts'], [/^Layout/, 'belts', 'basics'],
   [/^Fluids/, 'fluids', 'power'], [/^Oil/, 'oil'], [/^Research packs/, 'research'], [/^Trains|^Rail semaphores/, 'trains'],
   [/^Signal wiring/, 'signals'], [/^Power|^Electricity/, 'power'], [/^Launch plume|^Space programme|^Colonization|^Trade|^Dyson/, 'space'],
   [/^Climate damage|^Shortcuts/, 'climate'], [/^People/, 'people'], [/^Nuclear|^Cold fusion/, 'nuclear'],

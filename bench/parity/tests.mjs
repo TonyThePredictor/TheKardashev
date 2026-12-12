@@ -811,4 +811,19 @@ export const TESTS = [
       await a.do('mine', { x: t[0], y: t[1] });
     },
     judge: () => [(G.inv.wood || 0) >= 4, 'wood ' + (G.inv.wood || 0)] },
+  // A planned production row: chest -> assembler (gears) -> chest, linked by inserters and powered through the row's poles.
+  { name: 'plan-row', system: 'layout: kardashev_plan_row and build_planned', give: { items: { ...STEAM_KIT, assembler: 1, inserter: 2, chest: 2, 'iron-plate': 40 }, techs: ['automation'] },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(20);
+      const spot = a.block(lk, 7, 3, OPEN, [s.pole[0] + 3, s.pole[1]]); need(spot, 'no room for a row');
+      const r = await a.do('plan_row', { x: spot[0], y: spot[1], dir: 'east', steps: [{ item: 'chest' }, { item: 'assembler', recipe: 'iron-gear' }, { item: 'chest' }] });
+      need(r.planned >= 7 && r.needs && r.needs.inserter === 2 && /kardashev_build_planned/.test(r.note), 'plan_row result: ' + JSON.stringify(r));
+      const bad = await a.call('plan_row', { x: spot[0], y: spot[1], dir: 'east', steps: [{ item: 'chest' }, { item: 'belt' }] }); need(bad.ok === false && /machines, labs and chests/.test(bad.error), 'plan_row error: ' + bad.error);
+      await a.near(spot[0] + 3, spot[1] + 1); const b = await a.do('build_planned'); need(b.left === 0, 'not all built: ' + JSON.stringify(b));
+      const first = r.buildings.find(x => x.item === 'chest'), firstPole = r.buildings.find(x => x.item === 'pole');
+      need(Math.hypot(firstPole.x - s.pole[0], firstPole.y - s.pole[1]) <= 7.5, 'the row is out of wire reach of the steam pole (test layout)');
+      await a.do('insert', { x: first.x, y: first.y, item: 'iron-plate', count: 40 });
+      await a.wait(60);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['iron-gear'] || 0); return [Math.max(0, ...c) >= 3, 'gears in the last chest: ' + c.join(',')]; } },
 ];

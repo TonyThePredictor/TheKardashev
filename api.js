@@ -680,6 +680,40 @@ const API = {
   },
   blueprintExport(id) { need(); const bp = G.blueprints.find(b => b.id === id); return bp ? { ok: true, id: bp.id, name: bp.name, string: bpToString(bp) } : fail('no blueprint with that id'); },
   blueprintImport(str) { need(); const r = bpImport(str); return r.error ? fail(r.error) : { ok: true, id: r.bp.id, name: r.bp.name, w: r.bp.w, h: r.bp.h, buildings: r.bp.items.length }; },
+  // plan a production row: buildings in a line, an inserter between each pair carrying the first's output into the
+  // next, and (for electric ones) a pole in each gap. It becomes planned buildings, as a blueprint does.
+  planRow(x, y, dir, steps, poles = true) {
+    need(); const P = G.planet, d = dirOf(dir), horiz = d === 1 || d === 3, s = d === 1 || d === 2 ? 1 : -1;
+    if (!Array.isArray(steps) || steps.length < 2 || steps.length > 12) return fail('steps: 2 to 12 buildings, each {item, recipe}');
+    for (const st of steps) {
+      if (!st || !BUILD[st.item] || !ITEMS[st.item]) return fail(`no building ${st && st.item}` + idHint(st && st.item, Object.keys(BUILD)));
+      if (['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop', 'pipe'].includes(BUILD[st.item].kind)) return fail(`${st.item} is not a machine or chest: a row holds machines, labs and chests`);
+      if (st.recipe && !RECIPE[st.recipe]) return fail(`unknown recipe ${st.recipe}` + idHint(st.recipe, Object.keys(RECIPE)));
+    }
+    const items = []; let lo = null, hi = null;
+    steps.forEach((st, i) => {
+      const [w, h] = P.dims(st.item, 0), len = horiz ? w : h;
+      let a0;
+      if (i === 0) a0 = horiz ? x : y;
+      else { const prev = steps[i - 1], [pw, ph] = P.dims(prev.item, 0), cross = Math.min(horiz ? ph : pw, horiz ? h : w);
+        const gap = s > 0 ? hi + 1 : lo - 1; a0 = s > 0 ? gap + 1 : gap - len;
+        const io = cross >= 2 ? 1 : 0, ins = horiz ? [gap, y + io] : [x + io, gap];
+        items.push({ t: 'inserter', x: ins[0], y: ins[1], d });
+        if (poles) { const po = io === 1 ? 0 : -1; items.push({ t: 'pole', x: horiz ? gap : x + po, y: horiz ? y + po : gap }); } }
+      lo = a0; hi = a0 + len - 1;
+      items.push({ t: st.item, x: horiz ? a0 : x, y: horiz ? y : a0, d: 0, r: st.recipe || undefined });
+    });
+    // everything must fit, or nothing is planned
+    const bad = [];
+    for (const it of items) { const e = P.entAt(it.x, it.y); if (e && e.type === it.t && e.x === it.x && e.y === it.y) continue;
+      if (!P.canPlace(it.t, it.x, it.y, it.d, true)) { const [w, h] = P.dims(it.t, it.d); let why = ''; for (let j = 0; j < h && !why; j++) for (let k = 0; k < w && !why; k++) { const t = tileSays(P, it.x + k, it.y + j); if (!/^(grass|dry|sand|open)/.test(t) && !/tree|boulder/.test(t)) why = `${it.x + k},${it.y + j} is ${t}`; } bad.push(`${it.t} at ${it.x},${it.y}` + (why ? ` (${why})` : '')); } }
+    if (bad.length) return fail(`the row does not fit, nothing planned: ${bad.slice(0, 6).join('; ')}. Pick another start, or clear the way (kardashev_pick_up old buildings).`);
+    const r = bpStamp(P, { w: 1, h: 1, items }, 0, 0, 0);
+    const needs = {}; for (const it of items) needs[it.t] = (needs[it.t] || 0) + 1;
+    const missing = Object.fromEntries(Object.entries(needs).filter(([k, n]) => (G.inv[k] || 0) < n).map(([k, n]) => [k, n - (G.inv[k] || 0)]));
+    return { ok: true, planned: r.planned, already: r.already, buildings: items.map(i => ({ item: i.t, x: i.x, y: i.y, ...(i.t === 'inserter' ? { dir: ['north', 'east', 'south', 'west'][i.d] } : {}), ...(i.r ? { recipe: i.r } : {}) })), needs, ...(Object.keys(missing).length ? { missing } : {}),
+      note: 'Planned only. Stand within reach and run kardashev_build_planned to build them from your inventory (walk along the row for a long one). The first building still needs its input and the last one an output (a chest, belt or inserter); electric ones need the row\'s poles linked to your power.' };
+  },
   buildPlanned() { need(); const r = buildGhostsInReach(G.planet); return { ok: true, built: r.built, missing: r.missing, left: ghostsOn(G.planet).length }; },
   // items made and used per minute, from the production history
   production(range = '10m', planet = null, limit = 30) {
@@ -789,6 +823,7 @@ const TOOLS = [
   { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings: build them from the inventory with kardashev_build_planned, or drones (after Builder swarms) build them from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
   { name: 'kardashev_blueprint_export', description: 'A saved blueprint as one line of text (starts KDBP1.) that can be shared and pasted into any game with kardashev_blueprint_import.', inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] }, annotations: { readOnlyHint: true }, run: a => API.blueprintExport(a.id) },
   { name: 'kardashev_blueprint_import', description: 'Save a blueprint from a blueprint string (starts KDBP1.). Returns its new id for kardashev_blueprint_place.', inputSchema: { type: 'object', properties: { string: { type: 'string' } }, required: ['string'] }, run: a => API.blueprintImport(a.string) },
+  { name: 'kardashev_plan_row', description: 'Plan a production row: 2 to 12 machines, labs or chests in a straight line from the first one\'s top-left x,y towards dir, with an inserter between each pair carrying items from one into the next (facing dir) and a pole in each gap. Each step is {item, recipe}. Nothing is built yet: it lays planned buildings, like a blueprint, for kardashev_build_planned. Fails, planning nothing, if any of it does not fit.', inputSchema: { type: 'object', properties: { ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'] }, steps: { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, recipe: { type: 'string' } }, required: ['item'] } }, poles: { type: 'boolean', default: true } }, required: ['x', 'y', 'dir', 'steps'] }, run: a => API.planRow(a.x, a.y, a.dir, a.steps, a.poles !== false) },
   { name: 'kardashev_build_planned', description: 'Build every planned (blueprint) building within reach of the engineer from the inventory, with its planned direction, recipe and requests. Says which buildings were missing.', inputSchema: { type: 'object', properties: {} }, run: () => API.buildPlanned() },
   { name: 'kardashev_production', description: 'Production statistics: items (and fluids, as fl-<fluid>) made and used per minute, averaged over the last 10 minutes, hour or 10 hours of game time, on one colonized planet or all of them. Busiest first.', inputSchema: { type: 'object', properties: { range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string', description: 'a colonized planet or platform id; leave out for all' }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 30 } } }, annotations: { readOnlyHint: true }, run: a => API.production(a.range || '10m', a.planet || null, a.limit || 30) },
   { name: 'kardashev_production_history', description: 'The made and used per-minute history of one item (120 points at most, oldest first: 5 s apart for 10m, 30 s for 1h, 5 min for 10h).', inputSchema: { type: 'object', properties: { item: { type: 'string' }, range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string' } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.productionHistory(a.item, a.range || '10m', a.planet || null) },
@@ -968,7 +1003,7 @@ K.reminder = (ctx = {}) => {
   // fed by hand over and over
   let hb = null; for (const [k, l] of RM.hand) { const r = l.filter(x => x >= t - REMIND.handWin).length, h = RM.handEnt.get(k); if (r >= REMIND.handN && G.planet.ents.has(h.e.id) && rmAsk('hand', k, t) && !(t < 600 && isFuel(h.item)) && (!hb || r > hb.n)) hb = { k, n: r }; }
   if (hb && can('hand-fed')) { const { e, item } = RM.handEnt.get(hb.k); RM.hand.delete(hb.k); rmAsked('hand', hb.k, t);
-    return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes.` + waitsFor(item, e) + ' Why is it not fed automatically?'); }
+    return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes.` + waitsFor(item, e) + ' Why is it not fed automatically? Hand-feeding does not scale: reworking the layout so inserters and belts carry this (picking up old buildings that are in the way; kardashev_plan_row lays out a linked row) would speed up production.'); }
   // a machine that has stood still
   let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && rmAsk('idle', e.id, t) && (!still || w.since < still.w.since)) still = { e, w }; }
   if (still && can('not-producing')) { RM.idle.delete(still.e.id); rmAsked('idle', still.e.id, t); const e = still.e, w = still.w.why; let fact = '';

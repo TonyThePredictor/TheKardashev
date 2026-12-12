@@ -160,7 +160,7 @@ class Planet {
     if (platPlaceBlock(this, type)) return false; // decks have no ground; platform machines need a deck
     if (!traitCanPlace(this, type, x, y, dir)) return false; // the rules of lava, ice and gas worlds
     if (ruinBlocks(this, x, y, w, h)) return false; // Thren ruins (ruins.js)
-    if (BUILD[type].kind === 'drill') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const o = this.ore[this.idx(x + i, y + j)]; if (o && o !== OIL) any = true; } if (!any) return false; }
+    if (BUILD[type].kind === 'drill') { let any = false; for (const [ax, ay] of drillArea({ type, x, y, w, h })) { const o = this.ore[this.idx(ax, ay)]; if (o && o !== OIL) any = true; } if (!any) return false; }
     if (BUILD[type].kind === 'well') { let any = false; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (this.ore[this.idx(x + i, y + j)] === OIL) any = true; if (!any) return false; }
     return true;
   }
@@ -355,7 +355,7 @@ function initEntity(e) {
   if (e.k === 'lab' || e.k === 'compute' || e.k === 'turret' || e.k === 'rival' || e.k === 'forge' || e.k === 'skimmer') { e.inv = {}; e.prog = 0; }
   if (e.k === 'barracks') { e.inv = {}; e.prog = 0; e.garrison = 0; }
   if (e.k === 'tradepost') { e.inv = {}; e.recv = {}; }
-  if (e.k === 'drill') { e.prog = 0; e.hold = null; }
+  if (e.k === 'drill') { e.prog = 0; e.hold = null; e.extra = 0; }
   if (e.k === 'inserter') { e.hand = null; e.t = 0; e.phase = 0; } // phase 0 idle at pickup, 1 going to drop, 2 returning
   if (e.k === 'boiler' || e.k === 'engine') { e.load = 0; }
   if (e.k === 'lift') { e.inv = {}; e.recv = {}; e.acc = 0; }

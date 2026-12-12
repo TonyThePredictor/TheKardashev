@@ -190,6 +190,7 @@ function burn(e, joules) {
   if (e.energy <= 0) return 0;
   const f = Math.min(1, e.energy / joules); e.energy -= joules * f;
   if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn * burnStrain(e)); // smoke
+  e.smog = (e.smog || 0) + joules * f * burnStrain(e); // and the cloud over the map (links.js smogTick)
   return f;
 }
 
@@ -334,9 +335,12 @@ function tickLayer(P, sat, want) {
   // splitters: each lane alternates between the two belts in front
   for (const e of P.splitters || []) {
     for (let i = 0; i < e.items.length; i++) {
-      const it = e.items[i], outs = e.outs;
+      const it = e.items[i], outs = e.outs, pref = splitterSide(e);
+      // a filter sends its item only to the favoured side and everything else only to the other
+      const only = e.filter && pref >= 0 ? (it.item === e.filter ? pref : pref ^ 1) : -1;
       for (let k = 0; k < 2; k++) {
-        const side = (e.tog[it.lane] + k) & 1, o = outs[side];
+        const side = only >= 0 ? only : pref >= 0 ? pref ^ k : (e.tog[it.lane] + k) & 1, o = outs[side];
+        if (only >= 0 && k) break;
         if (o && beltInsert(o, it.item, 0, it.lane)) { e.tog[it.lane] = side ^ 1; e.items.splice(i, 1); i--; break; }
       }
     }
@@ -357,7 +361,7 @@ function tickLayer(P, sat, want) {
       }
       case 'drill': {
         e.status = 'working';
-        if (e.hold) { const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null; else { e.status = t ? 'blocked' : 'notarget'; break; } }
+        if (e.hold) { const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) dropHeld(e); if (e.hold) { e.status = t ? 'blocked' : 'notarget'; break; } }
         let f = 1;
         if (b.burner) { f = burn(e, b.power * TICK); if (!f) { e.status = 'nofuel'; break; } }
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
@@ -366,12 +370,14 @@ function tickLayer(P, sat, want) {
         if (e.prog >= 1) {
           e.prog -= 1;
           const tiles = [];
-          for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] && P.ore[k] !== OIL && P.amt[k] > 0) tiles.push(k); }
+          for (const [x, y] of drillArea(e)) { const k = P.idx(x, y); if (P.ore[k] && P.ore[k] !== OIL && P.amt[k] > 0) tiles.push(k); }
           if (!tiles.length) { e.status = 'depleted'; e.prog = 0; break; }
           const k = tiles[(Math.random() * tiles.length) | 0], item = ORE[P.ore[k]];
           if (--P.amt[k] <= 0) { P.ore[k] = 0; P.amt[k] = 0; }
           e.hold = item; bump(G.stats.mined, item); flowMade(item); if (strip && P.z === 0) { climateAdd(CLIMATE_W, CLIMATE.strip); scarTile(CLIMATE_W, P, k, e); }
-          const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) e.hold = null;
+          // Deep cutting: every level adds a tenth of an ore to each one dug, paid out whole
+          const yl = techLevel('mining-yield'); if (yl) { e.ybank = (e.ybank || 0) + yl * 0.1; while (e.ybank >= 1) { e.ybank -= 1; e.extra = (e.extra || 0) + 1; bump(G.stats.mined, item); bump(G.stats.extraOre || (G.stats.extraOre = {}), item); flowMade(item); } }
+          const t = outTarget(P, e); if (t && insertFacing(t, e.hold, e.dir)) dropHeld(e);
         }
         break;
       }
@@ -470,7 +476,7 @@ function tickLayer(P, sat, want) {
       }
       case 'lab': {
         e.working = false;
-        const tc = G.tech.cur && TECH[G.tech.cur];
+        const tc = curTech();
         if (!tc) { e.status = 'noresearch'; break; }
         if (e.prog === 0) {
           if (Object.keys(tc.cost).some(k => (e.inv[k] || 0) < tc.cost[k])) { e.status = 'noinput'; break; }
@@ -617,7 +623,30 @@ function outTarget(P, e) {
   if (dx) { tx = dx > 0 ? e.x + e.w : e.x - 1; ty = my; } else { ty = dy > 0 ? e.y + e.h : e.y - 1; tx = mx; }
   return P.entAt(tx, ty);
 }
-function inserterEnds(e) { const [dx, dy] = DIRS[e.dir]; return { sx: e.x - dx, sy: e.y - dy, tx: e.x + dx, ty: e.y + dy }; }
+// a splitter's favoured output as an index into its outs, or -1: outs run west to east (or north to south),
+// so left of the way it faces is the first for north and east and the second for south and west
+function splitterSide(e) { if (e.prio !== 'left' && e.prio !== 'right') return -1; const leftFirst = e.dir === 0 || e.dir === 1; return (e.prio === 'left') === leftFirst ? 0 : 1; }
+// the tiles a drill mines: its footprint, or a wider square round its middle (BUILD.area)
+function drillArea(e) {
+  const b = BUILD[e.type], A = b.area || 0, out = [];
+  if (!A) { for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) out.push([e.x + i, e.y + j]); return out; }
+  const x0 = e.x + Math.floor((e.w - A) / 2), y0 = e.y + Math.floor((e.h - A) / 2);
+  for (let j = 0; j < A; j++) for (let i = 0; i < A; i++) out.push([x0 + i, y0 + j]);
+  return out;
+}
+// a drill hands over what it holds; Deep cutting's extra ore goes out one at a time after it
+function dropHeld(e) { if (e.extra > 0) e.extra--; else e.hold = null; }
+function inserterEnds(e) { const [dx, dy] = DIRS[e.dir], r = BUILD[e.type].reach || 1; return { sx: e.x - dx * r, sy: e.y - dy * r, tx: e.x + dx * r, ty: e.y + dy * r }; }
+// items an electric inserter carries a swing (Bigger grips research); burner inserters always one
+function gripOf(b) { return b.burner ? 1 : 1 + (G.tech.done['inserter-capacity'] ? 1 : 0) + (G.tech.done['inserter-capacity-2'] ? 1 : 0); }
+// an inserter tops up a burner's fuel only to 5, so the rest of the coal on a belt goes on to the next one
+function fuelFull(dst, it) {
+  if (!isFuel(it) || !dst.fuel || dst.fuel.item !== it || dst.fuel.n < 5) return false;
+  if (dst.k === 'furnace') return !furnaceRecipeFor(it);
+  if (dst.k === 'assembler') return shopFuel(dst, it);
+  return ['drill', 'boiler', 'mpump', 'thruster', 'inserter'].includes(dst.k);
+}
+const inserterTakes = (e, dst, it) => (!e.filter && !BUILD[e.type].sort || e.filter === it) && !fuelFull(dst, it);
 
 function updateInserter(P, e, b, sat, want) {
   const { sx, sy, tx, ty } = inserterEnds(e);
@@ -634,9 +663,16 @@ function updateInserter(P, e, b, sat, want) {
       for (const it of provides(src)) if (isFuel(it) && takeFrom(src, it)) { e.fuel = { item: it, n: 1 }; break; }
       if (!e.fuel) { e.status = 'nofuel'; return; }
     }
+    if (b.sort && !e.filter) { e.status = 'nofilter'; return; }
     for (const it of provides(src)) {
+      if (!inserterTakes(e, dst, it)) continue;
       if (dst.k === 'belt' ? beltHasRoom(dst, dropLane(dst, e.dir)) : dst.k === 'splitter' ? false : accepts(dst, it)) {
-        if (takeFrom(src, it)) { e.hand = it; e.phase = 1; e.t = 0; wagonBusy(src); break; }
+        if (takeFrom(src, it)) {
+          e.hand = it; e.hn = 1; e.phase = 1; e.t = 0; wagonBusy(src);
+          // a bigger grip takes more of the same item while there is some and the target would take it
+          for (const grip = gripOf(b); e.hn < grip && provides(src).includes(it) && (dst.k === 'belt' || isFuel(it) ? !fuelFull(dst, it) : true) && takeFrom(src, it); ) e.hn++;
+          break;
+        }
       }
     }
     return;
@@ -646,7 +682,7 @@ function updateInserter(P, e, b, sat, want) {
     if (!bf) {
       // ran dry mid-swing: refuel from the fuel it handles, or burn the fuel in its hand
       if (src) for (const it of provides(src)) if (isFuel(it) && takeFrom(src, it)) { e.fuel = { item: it, n: 1 }; break; }
-      if (!e.fuel && e.hand && isFuel(e.hand)) { e.fuel = { item: e.hand, n: 1 }; e.hand = null; e.phase = 2; e.t = 0; }
+      if (!e.fuel && e.hand && isFuel(e.hand)) { e.fuel = { item: e.hand, n: e.hn || 1 }; e.hand = null; e.hn = 0; e.phase = 2; e.t = 0; }
       if (e.fuel) bf = burn(e, b.power * TICK);
     }
     if (!bf) { e.status = 'nofuel'; return; }
@@ -657,22 +693,56 @@ function updateInserter(P, e, b, sat, want) {
   if (e.phase === 1 && e.t >= 1) {
     e.t = 1;
     if (!dst) return;
-    if (insertFacing(dst, e.hand, e.dir)) { wagonBusy(dst); e.hand = null; e.phase = 2; e.t = 0; } else e.status = 'blocked';
+    while (e.hand && insertFacing(dst, e.hand, e.dir)) { wagonBusy(dst); if (--e.hn > 0) { if (dst.k === 'belt' || dst.k === 'splitter') break; } else { e.hand = null; e.hn = 0; } }
+    if (!e.hand) { e.phase = 2; e.t = 0; } else e.status = 'blocked';
   } else if (e.phase === 2 && e.t >= 1) { e.t = 0; e.phase = 0; }
 }
 function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
 
 // ---------- research ----------
+// a repeat research costs half as much again at every level
+const techLevel = id => (G.tech.level && G.tech.level[id]) || 0;
+function techUnits(t) { return t.repeat ? Math.round(t.units * Math.pow(1.5, techLevel(t.id))) : t.units; }
+// research the labs work on: the one chosen, or else the next in the queue that can start
+function curTech() {
+  if (G.tech.cur && TECH[G.tech.cur] && techResearchable(TECH[G.tech.cur])) return TECH[G.tech.cur];
+  G.tech.cur = null;
+  const q = G.tech.queue || [];
+  while (q.length) { const t = TECH[q[0]]; if (t && techResearchable(t)) { G.tech.cur = q.shift(); return t; } if (!t || G.tech.done[t.id] && !t.repeat || t.trigger) q.shift(); else break; }
+  return null;
+}
+function techDone(id) {
+  const t = TECH[id];
+  if (t.repeat) { G.tech.level = G.tech.level || {}; G.tech.level[id] = techLevel(id) + 1; G.tech.prog[id] = 0; G.tech.cur = null; G.techAt = G.time; G.events.push({ type: 'research', id, level: G.tech.level[id] }); return; }
+  G.tech.done[id] = true; G.tech.cur = null; G.techAt = G.time;
+  G.events.push({ type: 'research', id });
+  if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
+}
 function researchUnit(id) {
   G.tech.prog[id] = (G.tech.prog[id] || 0) + 1;
   if (CLIMATE_W && CLIMATE_W.led) ledAdd(CLIMATE_W, 'r', id, 1); // farworlds.js keeps the books of far worlds
   const t = TECH[id];
-  if (G.tech.prog[id] >= t.units && !G.tech.done[id]) {
-    G.tech.done[id] = true; G.tech.cur = null; G.techAt = G.time;
-    G.events.push({ type: 'research', id });
-    if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
-  }
+  if (G.tech.prog[id] >= techUnits(t) && (!G.tech.done[id] || t.repeat)) techDone(id);
 }
+// put a research at the end of the queue: once what it needs is done or queued ahead of it
+function queueTech(id) {
+  const t = TECH[id], Q = G.tech.queue || (G.tech.queue = []), list = () => [...(G.tech.cur ? [G.tech.cur] : []), ...Q];
+  if (!t) return { ok: false, error: 'no research ' + id };
+  if (t.trigger) return { ok: false, error: `${t.name} is unlocked by doing, not in labs: ${t.trigger.text}` };
+  if (G.tech.done[t.id] && !t.repeat) return { ok: false, error: `${t.id} is already researched` };
+  if (Q.includes(t.id) || G.tech.cur === t.id) return { ok: true, queue: list(), note: `${t.id} is already queued` };
+  const ahead = new Set(list()), miss = t.needs.filter(n => !G.tech.done[n] && !ahead.has(n));
+  if (miss.length) return { ok: false, error: `queue ${miss.join(', ')} first: ${t.id} needs ${miss.length > 1 ? 'them' : 'it'}` };
+  Q.push(t.id); curTech();
+  return { ok: true, queued: t.name, queue: list() };
+}
+// research unlocked by doing: how far along, and done once its prerequisites are and the count is reached
+function triggerCount(t) { const g = t.trigger; return Math.min(g.n, ((G.stats[g.stat] || {})[g.item]) || 0); }
+function checkTriggers() {
+  for (const t of TECHS) if (t.trigger && !G.tech.done[t.id] && t.needs.every(n => G.tech.done[n]) && triggerCount(t) >= t.trigger.n) techDone(t.id);
+}
+// can labs work on it now? (trigger research is done by doing, never in labs)
+function techResearchable(t) { return !t.trigger && (t.repeat ? t.needs.every(n => G.tech.done[n]) && (!t.req || t.req()) : techAvailable(t)); }
 function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------
@@ -821,8 +891,8 @@ function pickUp(e, partner) {
   if (e.out) give(e.out.item, e.out.n);
   if (e.inv) for (const k in e.inv) give(k, e.inv[k]);
   if (e.items) for (const i of e.items) give(i.item, 1);
-  if (e.hand) give(e.hand, 1);
-  if (e.hold) give(e.hold, 1);
+  if (e.hand) give(e.hand, e.hn || 1);
+  if (e.hold) give(e.hold, 1 + (e.extra || 0));
   if (e.payload) give(e.payload, 1);
   if (e.k === 'assembler' && e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) give(k, RECIPE[e.recipe].in[k]);
   give('signal-wire', wireCount(e));
@@ -923,6 +993,7 @@ function tickFlight() {
 
 // ---------- goals ----------
 function checkGoals() {
+  checkTriggers();
   while (G.goal < GOALS.length) {
     const g = GOALS[G.goal], [c, t] = g.check(G);
     if (c < t) break;
@@ -934,7 +1005,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'filter', 'prio', 'extra', 'ybank'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

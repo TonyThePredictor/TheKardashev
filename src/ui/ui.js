@@ -510,14 +510,17 @@ function renderWin(force) {
     html += '</div></div>';
   } else if (w === 'tech') {
     title = 'Research';
-    const pick = TECHS.filter(t => !G.tech.done[t.id] && techAvailable(t)).sort((a, b) => (G.tech.cur === b.id) - (G.tech.cur === a.id) || (!!b.age) - (!!a.age));
+    const pick = TECHS.filter(t => techResearchable(t)).sort((a, b) => (G.tech.cur === b.id) - (G.tech.cur === a.id) || (!!b.age) - (!!a.age));
+    const Q = (G.tech.queue || []).filter(id => TECH[id]), doing = TECHS.filter(t => t.trigger && !G.tech.done[t.id]);
     html = `<p style="margin:0 0 12px;color:#d4c6aa">Pick what to research; labs with power and packs work on it. <span style="color:var(--copper)">Shortcuts</span> are faster but harm the climate; <span style="color:#8fc78a">clean paths</span> are slower and cost nothing. <button class="btn sm" data-act="climate">Climate and shortcuts</button></p>
-      <h4>Pick next: ${pick.length} you can start now</h4><div class="tech">` + pick.map(t => {
-      const done = G.tech.done[t.id], av = techAvailable(t), cur = G.tech.cur === t.id, p = (G.tech.prog[t.id] || 0) / t.units;
+      ${Q.length ? `<h4>Queue: next when the current one is done</h4><div class="uns" style="margin-bottom:10px">${Q.map((id, i) => `<span class="un">${i + 1}. ${esc(TECH[id].name)}</span>`).join('')} <button class="btn sm" data-act="qclear">Clear queue</button></div>` : ''}
+      ${doing.length ? `<h4>Unlocked by doing, not in labs</h4><div class="uns" style="margin-bottom:10px">${doing.map(t => `<span class="un">${esc(t.name)}: ${esc(t.trigger.text)}${t.needs.some(n => !G.tech.done[n]) ? ` (after ${t.needs.map(n => esc(TECH[n].name)).join(', ')})` : ''} · ${triggerCount(t)} of ${t.trigger.n}</span>`).join('')}</div>` : ''}
+      <h4>Pick next: ${pick.length} you can start now <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· Queue (or right-click) lines one up to start when the current one is done</span></h4><div class="tech">` + pick.map(t => {
+      const done = G.tech.done[t.id] && !t.repeat, av = techResearchable(t), cur = G.tech.cur === t.id, p = (G.tech.prog[t.id] || 0) / techUnits(t);
       const unlocks = RECIPES.filter(r => r.tech === t.id && ITEMS[Object.keys(r.out)[0]]).slice(0, 4).map(r => { const it = Object.keys(r.out)[0]; return `<span class="un">${img(it, 20)}${esc(name(it))}</span>`; }).join('');
       return `<div class="tc${cur ? ' cur' : ''}${done ? ' done' : ''}${!av && !done ? ' locked' : ''}" data-tech="${av ? t.id : ''}">
         <b>${esc(t.name)}${done ? ' ✓' : ''}${t.choice && !done ? ' <span style="color:var(--copper)">· choice</span>' : ''}${t.shortcut ? ` <span style="color:var(--copper)">· shortcut${done && G.tech.done[t.id] && !shortcutOn(t.id) ? ' (off here)' : ''}</span>` : ''}${t.clean ? ' <span style="color:#8fc78a">· clean path</span>' : ''}</b><p>${t.excl && G.tech.done[t.excl] ? `Closed: you chose ${esc(TECH[t.excl].name)}.<br>` : ''}${esc(t.text)}${!av && !done ? `<br>Needs: ${t.needs.map(n => esc(TECH[n].name)).join(', ')}${t.launches ? `${t.needs.length ? ', and ' : ''}${t.launches.toLocaleString()} rocket launches (${launches().toLocaleString()} so far)` : ''}${t.reqText ? `, and ${esc(t.reqText)}${t.req && t.req() ? ' ✓' : ''}` : ''}` : ''}</p>
-        ${unlocks ? `<div class="uns">${unlocks}</div>` : t.age ? `<div class="uns"><span class="un">Opens the ${esc(AGES[AGES.findIndex(a => a.id === t.age)].name)}</span></div>` : ''}<div class="c">${Object.keys(t.cost).map(k => img(k, 22)).join('')} × ${t.units}${cur ? ' · researching' : ''}</div>
+        ${unlocks ? `<div class="uns">${unlocks}</div>` : t.age ? `<div class="uns"><span class="un">Opens the ${esc(AGES[AGES.findIndex(a => a.id === t.age)].name)}</span></div>` : ''}<div class="c">${Object.keys(t.cost).map(k => img(k, 22)).join('')} × ${techUnits(t)}${t.repeat ? ` · level ${techLevel(t.id) + 1}` : ''}${cur ? ' · researching' : Q.includes(t.id) ? ` · queued ${Q.indexOf(t.id) + 1}` : ` <button class="btn sm" data-act="q:${t.id}">Queue</button>`}</div>
         ${p > 0 && !done ? `<div class="bar"><i style="width:${p * 100}%"></i></div>` : ''}</div>`;
     }).join('') + '</div>' + techRoad();
   } else if (w === 'climate') {
@@ -594,7 +597,7 @@ function orbitSVG() {
       return `<circle r="${p.orbit}" fill="none" stroke="rgba(201,151,63,.25)"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r}" fill="${p.color}"/>${p.home ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${p.r + 5}" fill="none" stroke="#e8c272" stroke-width="2"/>` : ''}<text x="${(x + p.r + 5).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="${p.home ? '#e8c272' : '#b4a387'}" font-size="13" font-family="Barlow Condensed">${p.name}${p.home ? ' (you)' : ' · locked'}</text>`; }).join('')}</svg>`;
 }
 const STATUS = { stormcrop: ['The storm is ruining the crop', 'bad'], skimfull: ['Full: take the helium-3 out', ''], off: ['Off: its wire condition does not hold', ''], lit: ['Lit', 'ok'], dark: ['Dark', ''], on: ['Sending', 'ok'], sending: ['Sending', 'ok'], quiet: ['Nothing to send', ''], weatherhold: ['Grounded: no launches through lightning or a super-storm', 'bad'], planting: ['Planting saplings', 'ok'], woodsfull: ['No open ground left in reach to plant', ''], reclaiming: ['Reclaiming barren ground', 'ok'], noscars: ['No open barren ground in reach', ''], shieldbreak: ['Breaking inside a debris shield: half speed, no debris storms', 'ok'], nosphere: ['Waiting for a finished sphere around this star', 'bad'], deadstar: ['Its star has gone out', 'bad'], noammo: ['Out of rifle rounds', 'bad'], firing: ['Firing', 'ok'], armed: ['Ready', 'ok'], garrisonfull: ['Full: 10 squads waiting', ''], atwar: ['At war: no trade', 'bad'], nopartner: ['No rival met here to trade with', ''], shielding: ['Shielding: holding the storm off', 'ok'], lowpower: ['Shield down: not enough power (needs full power)', 'bad'], spentfull: ['Full of spent rods: take them out with an inserter', 'bad'], overheat: ['Overheating: pipe cooling water in, or it melts down', 'bad'], plume: [`Launch area blocked: keep machines and other silos ${PLUME} tiles away, the plume would burn them`, 'bad'], ready: ['Rocket ready: choose a planet and launch', 'ok'], nopayload: ['Rocket built: put a colony pod in the silo', 'bad'], flooded: ['Flooded: pump the water out with a Newcomen pump', 'bad'], dry: ['Dry: nothing to pump', ''], liftbottom: ['Bottom of the shaft: the top end needs power', ''], working: ['Working', 'ok'], nofuel: ['No fuel', 'bad'], nopower: ['No power', 'bad'], blocked: ['Output full: what it feeds is full or does not take this item', 'bad'], notarget: ['Nothing in front to take the ore: put a chest, furnace or belt at the arrow', 'bad'], depleted: ['Ore depleted', 'bad'], idle: ['Idle: waiting for input', ''], noinput: ['Waiting for ingredients', ''],
-  norecipe: ['Choose a recipe', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
+  norecipe: ['Choose a recipe', 'bad'], nofilter: ['No filter: pick the one item it should move', 'bad'], fullpipe: ['Output pipe full or missing: give each output fluid its own pipe', 'bad'], noresearch: ['No research selected (press T)', 'bad'], nowater: ['No water: connect a pipe from an offshore pump, or place the pump touching it', 'bad'], noengine: ['Connect steam engines: touching it or by a steam pipe', 'bad'],
   parked: ['Parked: thrusters burn fuel only in flight', ''], full: ['Full: take the rock out', 'bad'], nocolony: ['Waiting to park over a colonized planet', ''], needsorbit: ['Only works in orbit: build it on a platform', 'bad'],
   noboiler: ['Needs a boiler touching it', 'bad'], nopole: ['Not connected: place a pole next to it', 'bad'], waiting: ['Waiting', ''], '': ['', ''], ...RUIN_STATUS };
 function slot(it, n, act, label) { return `<div class="box"><div class="slot" ${act ? `data-take="${act}"` : ''} data-tip="${it ? 'item:' + it : ''}">${it ? img(it) : ''}<span class="n">${it ? n : ''}</span></div>${label}</div>`; }
@@ -677,7 +680,7 @@ function entityHTML(e) {
     h += `<div class="mach">`;
     if (b.burner) h += slot(e.fuel && e.fuel.item, e.fuel && e.fuel.n, 'fuel', 'Fuel');
     if (e.k === 'furnace') h += slot(e.inp && e.inp.item, e.inp && e.inp.n, 'inp', 'Input') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result');
-    if (e.k === 'drill') { let left = 0, tl = []; const P = G.planet; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k]) { left += P.amt[k]; tl.push(ORE[P.ore[k]]); } }
+    if (e.k === 'drill') { let left = 0, tl = []; const P = G.planet; for (const [ax, ay] of drillArea(e)) { const k = P.idx(ax, ay); if (P.ore[k]) { left += P.amt[k]; tl.push(ORE[P.ore[k]]); } }
       h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Ore under drill: <b style="color:var(--ink)">${Math.round(left).toLocaleString()}</b><span>${[...new Set(tl)].map(it => esc(name(it))).join(', ') || 'none'}</span><span>Speed ${b.speed}/s</span></div>`; }
     if (e.k === 'mpump') { const c = G.layers[-e.z].caveAt(e.x, e.y); h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Cave water: <b style="color:var(--ink)">${c ? Math.round(c.level * 100) : 0}%</b><span>Cave size ${c ? c.tiles.length : 0} tiles</span><span>Drains up to ${BUILD['newcomen-pump'].drain} tiles of water a second while it burns coal or wood</span></div>`; }
     if (e.k === 'boiler') h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Water: <b style="color:var(--ink)">${e.water ? 'yes' : 'no'}</b><span>Engines attached: ${e.engines ? e.engines.length : 0} (best is 2)</span><span>Output ${fmtW((e.cap || 0) * (e.load || 0))} of ${fmtW(e.cap || 0)}</span></div>`;
@@ -715,6 +718,11 @@ function entityHTML(e) {
     h += `<div class="mach">${b.burner ? slot(e.fuel && e.fuel.item, e.fuel && e.fuel.n, 'fuel', 'Fuel') : ''}${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
       ${e.recipe ? `<div style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
       <h4 style="margin-top:12px">Recipe: pick what it makes</h4>${b.only ? `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">A workshop makes only basic parts. Assembling machines (research Automation) make everything else.</p>` : ''}<div class="rgrid">${RECIPES.filter(r => machineMakes(e.type, r) && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
+  }
+  if (e.k === 'inserter' && b.sort) h += pickItemHTML(e, 'flt', `Moves only: <b style="color:var(--ink)">${e.filter ? esc(name(e.filter)) : 'nothing yet, pick an item'}</b>`);
+  if (e.k === 'splitter') {
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 6px">Favour an output (left and right as you look the way it faces): it fills that side first and sends the rest to the other.</p><div class="confirm">${['left', 'none', 'right'].map(v => `<button class="btn${(e.prio || 'none') === v ? ' primary' : ''}" data-act="spf:${v}">${v === 'none' ? 'Share evenly' : 'Favour ' + v}</button>`).join('')}</div>`;
+    if (e.prio) h += pickItemHTML(e, 'spx', `Only to the ${e.prio}: <b style="color:var(--ink)">${e.filter ? esc(name(e.filter)) : 'any item (no filter)'}</b>. A filter item goes only ${e.prio}, everything else only the other way.`);
   }
   if (e.k === 'lab') {
     const tc = G.tech.cur && TECH[G.tech.cur];
@@ -779,6 +787,16 @@ function entityHTML(e) {
   if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
+// a row of items to pick a filter from: what it handles now, what you carry, and None
+function pickItemHTML(e, act, head) {
+  const P = G.layers[-e.z], seen = new Set();
+  if (e.k === 'inserter') { const en = inserterEnds(e), src = P && P.entAt(en.sx, en.sy); if (src) for (const it of provides(src)) seen.add(it); }
+  if (e.k === 'splitter') { for (const it of e.items || []) seen.add(it.item); }
+  for (const it of Object.keys(G.inv)) if (G.inv[it] > 0) seen.add(it);
+  if (e.filter) seen.add(e.filter);
+  const list = [...seen].filter(it => ITEMS[it]).slice(0, 24);
+  return `<h4 style="margin-top:12px">Filter</h4><p style="color:#d4c6aa;font-size:14px;margin:0 0 6px">${head}</p><div class="rgrid"><div class="rc${!e.filter ? ' on' : ''}" data-act="${act}:"><span>None</span></div>${list.map(it => `<div class="rc${e.filter === it ? ' on' : ''}" data-act="${act}:${it}" data-tip="item:${it}">${img(it, 24)}<span>${esc(name(it))}</span></div>`).join('')}</div>`;
+}
 // declaring war is one click from losing everything: say what it means and who is stronger first
 function warAskHTML(r) {
   const w = worldOf(r.w); let towers = 0, walls = 0, squads = 0;
@@ -807,7 +825,11 @@ function winAction(t0, ev) {
   const t = t0.closest('[data-craft],[data-tech],[data-take],[data-put],[data-recipe],[data-inv],[data-act],[data-launch],[data-go]'); if (!t) return;
   const d = t.dataset, e = ui.winEnt;
   if (d.craft) { const n = ev.shiftKey ? Math.max(1, maxCraftable(d.craft)) : ev.button === 2 ? 5 : 1; let ok = craft(d.craft, n); if (!ok && n > 1) ok = craft(d.craft, Math.max(1, maxCraftable(d.craft))); sfx(ok ? 'craft' : 'deny'); }
-  else if (d.tech) { G.tech.cur = d.tech; sfx('craft'); }
+  else if (d.act && d.act.startsWith('q:') || d.tech && (ev.button === 2 || ev.shiftKey)) { const r = queueTech(d.tech || d.act.slice(2)); if (r.ok === false) toast(esc(r.error), 2600); sfx(r.ok === false ? 'deny' : 'craft'); }
+  else if (d.tech) { G.tech.cur = d.tech; if (G.tech.queue) G.tech.queue = G.tech.queue.filter(q => q !== d.tech); sfx('craft'); }
+  else if (d.act === 'qclear') { G.tech.queue = []; sfx('pick'); }
+  else if (d.act && e && /^(flt|spx|spf):/.test(d.act)) { const [k, v] = [d.act.slice(0, 3), d.act.slice(4)];
+    if (k === 'flt') e.filter = v || null; else if (k === 'spf') { e.prio = v === 'none' ? null : v; if (!e.prio) e.filter = null; } else e.filter = v || null; sfx('pick'); }
   else if (d.take && e) takeOut(e, d.take);
   else if (d.put && e) putInto(e, d.put);
   else if (d.recipe && e) {

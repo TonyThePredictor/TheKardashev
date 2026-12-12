@@ -916,4 +916,135 @@ export const TESTS = [
       await a.wait(60);
     },
     judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['iron-gear'] || 0); return [Math.max(0, ...c) >= 3, 'gears in the last chest: ' + c.join(',')]; } },
+
+  // ---- factory systems from the Factorio-wiki list (queue, fuel cap, long/sorting inserters, splitters,
+  // research by doing, bigger grips, deep cutting, wide drills, the smoke cloud) ----
+  { name: 'research-queue', system: 'research queue: labs start the next queued research', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 120 } },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'research' }); need(/research queue/i.test(m.text.join(' ')), 'manual: the research queue');
+      const s = await steam(a), lk = await a.look(10), spot = a.block(lk, 3, 3, OPEN, s.pole);
+      await a.do('place', { item: 'lab', x: spot[0], y: spot[1] }); await poleLine(a, s.pole, [spot[0] + 1, spot[1] - 1], 5);
+      const bad = await a.call('research', { tech: 'long-inserters', queue: true }); need(bad.ok === false && /automation/.test(bad.error), 'queue: says what to queue first');
+      await a.do('research', { tech: 'automation', queue: true }); const q = await a.do('research', { tech: 'long-inserters', queue: true });
+      need(Array.isArray(q.queue) && q.queue.includes('long-inserters'), 'queue: lists the queue');
+      await a.do('feed', { item: 'red-science' });
+      for (let i = 0; i < 8; i++) { const st = await a.do('state'); if (st.research.done.includes('long-inserters')) return; await a.wait(120); }
+    },
+    judge: () => [!!(G.tech.done.automation && G.tech.done['long-inserters']), 'done: ' + Object.keys(G.tech.done).join(',')] },
+
+  { name: 'fuel-cap', system: 'inserters top up fuel only to 5', give: { items: { chest: 1, 'burner-inserter': 1, 'stone-furnace': 1, coal: 60 } },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'belts' }); need(/only until 5/.test(m.text.join(' ')), 'manual: fuel cap');
+      const lk = await a.look(10), [x, y] = need(a.block(lk, 4, 2, OPEN), 'no room');
+      await a.do('place', { item: 'chest', x, y }); await a.do('place', { item: 'burner-inserter', x: x + 1, y, dir: 'east' }); await a.do('place', { item: 'stone-furnace', x: x + 2, y });
+      await a.do('insert', { x, y, item: 'coal', count: 50 }); await a.do('insert', { x: x + 1, y, item: 'coal', count: 2 });
+      await a.wait(60);
+      const f = (await a.do('inspect', { x: x + 2, y })).building; need(f.fuel && f.fuel.n <= 5, 'furnace fuel: ' + JSON.stringify(f.fuel));
+    },
+    judge: () => { const f = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'), c = [...G.planet.ents.values()].find(e => e.type === 'chest'); return [!!f && f.fuel && f.fuel.n >= 3 && f.fuel.n <= 5 && (c.inv.coal || 0) >= 40, `furnace fuel ${f && f.fuel && f.fuel.n}, chest coal ${c && c.inv.coal}`]; } },
+
+  { name: 'long-inserter', system: 'long-arm inserters reach two tiles', give: { items: { ...STEAM_KIT, 'long-inserter': 1, chest: 2, belt: 2, 'iron-plate': 30 }, techs: ['long-inserters'] },
+    async play(a) {
+      const info = await a.do('item_info', { item: 'long-inserter' }); need(/two tiles/.test(info.about), 'item_info: reach');
+      const s = await steam(a), lk = await a.look(12), [x, y] = need(a.block(lk, 5, 2, OPEN, s.pole), 'no room');
+      await a.near(x + 2, y);
+      await a.do('place', { item: 'chest', x, y }); await a.do('place', { item: 'belt', x: x + 1, y, dir: 'north' });
+      const ins = await a.do('place', { item: 'long-inserter', x: x + 2, y, dir: 'east' });
+      await a.do('place', { item: 'chest', x: x + 4, y }); await poleLine(a, s.pole, [x + 2, y + 1], 5);
+      const i = (await a.do('inspect', { x: x + 2, y })).building; need(i.takesFrom && i.takesFrom[0] === x && i.dropsOn[0] === x + 4, 'inspect: where it takes from and drops on ' + JSON.stringify(i));
+      await a.do('insert', { x, y, item: 'iron-plate', count: 30 }); await a.wait(30);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').sort((p, q) => p.x - q.x).map(e => e.inv['iron-plate'] || 0); return [c.length === 2 && c[1] >= 10, 'plates in the chests, west to east: ' + c]; } },
+
+  { name: 'sorting-inserter', system: 'sorting inserters move one item', give: { items: { ...STEAM_KIT, 'sorting-inserter': 1, chest: 2, 'iron-plate': 20, 'copper-plate': 20 }, techs: ['sorting-inserters'] },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(12), [x, y] = need(a.block(lk, 3, 2, OPEN, s.pole), 'no room');
+      await a.near(x + 1, y);
+      await a.do('place', { item: 'chest', x, y }); await a.do('place', { item: 'sorting-inserter', x: x + 1, y, dir: 'east' }); await a.do('place', { item: 'chest', x: x + 2, y });
+      await poleLine(a, s.pole, [x + 1, y + 1], 5);
+      await a.do('insert', { x, y, item: 'iron-plate', count: 20 }); await a.do('insert', { x, y, item: 'copper-plate', count: 20 }); await a.wait(5);
+      const i = (await a.do('inspect', { x: x + 1, y })).building; need(i.status === 'nofilter' && /filter/i.test(i.statusText || ''), 'inspect: no filter status ' + JSON.stringify(i));
+      await a.do('set_filter', { x: x + 1, y, item: 'copper-plate' }); await a.wait(40);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest'), out = c.find(e => !e.inv['iron-plate'] && e.inv['copper-plate']); return [!!out && c.some(e => (e.inv['iron-plate'] || 0) === 20), c.map(e => JSON.stringify(e.inv)).join(' ')]; } },
+
+  { name: 'splitter-filter', system: 'splitter favour and filter', give: { items: { ...STEAM_KIT, splitter: 1, belt: 10, inserter: 1, chest: 1, 'iron-plate': 12, 'copper-plate': 12 }, techs: ['logistics'] },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'belts' }); need(/favour/.test(m.text.join(' ')), 'manual: splitter favour');
+      const s = await steam(a), lk = await a.look(14), [x, y] = need(a.block(lk, 3, 8, OPEN, s.pole), 'no room');
+      await a.near(x + 1, y + 4);
+      // from the bottom up: chest, inserter, belt, splitter, then two belts of 3 going north
+      await a.do('place', { item: 'chest', x, y: y + 7 }); await a.do('place', { item: 'inserter', x, y: y + 6, dir: 'north' });
+      await a.do('place', { item: 'belt', x, y: y + 5, dir: 'north' }); await a.do('place', { item: 'splitter', x, y: y + 4, dir: 'north' });
+      for (const dx of [0, 1]) for (let k = 1; k <= 3; k++) await a.do('place', { item: 'belt', x: x + dx, y: y + 4 - k, dir: 'north' });
+      await poleLine(a, s.pole, [x + 1, y + 6], 5);
+      const bad = await a.call('splitter', { x, y: y + 4, filter: 'copper-plate' }); need(bad.ok === false && /favour/.test(bad.error), 'splitter: a filter needs a favour');
+      const r = await a.do('splitter', { x, y: y + 4, favour: 'left', filter: 'copper-plate' }); need(/only left/.test(r.note), 'splitter: says where items go');
+      await a.do('insert', { x, y: y + 7, item: 'iron-plate', count: 12 }); await a.do('insert', { x, y: y + 7, item: 'copper-plate', count: 12 }); await a.wait(60);
+    },
+    judge: () => { const P = G.planet, sp = [...P.ents.values()].find(e => e.type === 'splitter'), L = [], R = [];
+      for (let k = 1; k <= 3; k++) { const l = P.entAt(sp.x, sp.y - k), r = P.entAt(sp.x + 1, sp.y - k); if (l) L.push(...l.items.map(i => i.item)); if (r) R.push(...r.items.map(i => i.item)); }
+      return [L.length > 0 && R.length > 0 && L.every(i => i === 'copper-plate') && R.every(i => i === 'iron-plate'), `left ${L.join(',')} | right ${R.join(',')}`]; } },
+
+  { name: 'research-by-doing', system: 'research unlocked by doing (Logistics: 50 belts)', give: { items: { belt: 60 } },
+    async play(a) {
+      const st = await a.do('state'); need((st.research.byDoing || []).some(t => /logistics.*50 transport belts/.test(t)), 'state: research by doing ' + JSON.stringify(st.research.byDoing));
+      const bad = await a.call('research', { tech: 'logistics' }); need(bad.ok === false && /unlocked by doing/.test(bad.error), 'research: says it is done by doing');
+      const lk = await a.look(14), me = a.me(lk);
+      for (let row = 0; row < 8 && !(await a.do('state')).research.done.includes('logistics'); row++) {
+        const sp = a.block(await a.look(14), 9, 1, OPEN, [me[0], me[1] + row * 2]); if (!sp) continue; await a.near(sp[0] + 4, sp[1]);
+        await a.call('place_line', { item: 'belt', x0: sp[0], y0: sp[1], x1: sp[0] + 8, y1: sp[1] });
+      }
+    },
+    judge: () => [!!G.tech.done.logistics, `belts built ${G.stats.built.belt || 0}`] },
+
+  { name: 'grips', system: 'bigger grips: inserters carry 2 a swing', give: { items: { ...STEAM_KIT, inserter: 1, chest: 2, 'iron-plate': 100 }, techs: ['inserter-capacity'] },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(12), [x, y] = need(a.block(lk, 3, 2, OPEN, s.pole), 'no room');
+      await a.near(x + 1, y);
+      await a.do('place', { item: 'chest', x, y }); await a.do('place', { item: 'inserter', x: x + 1, y, dir: 'east' }); await a.do('place', { item: 'chest', x: x + 2, y });
+      await poleLine(a, s.pole, [x + 1, y + 1], 5);
+      const i = (await a.do('inspect', { x: x + 1, y })).building; need(i.carriesPerSwing === 2, 'inspect: carries per swing ' + JSON.stringify(i));
+      await a.do('insert', { x, y, item: 'iron-plate', count: 100 }); await a.wait(30);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['iron-plate'] || 0); return [Math.max(...c) < 100 && Math.min(...c) >= 34, 'plates: ' + c + ' (one a swing would move about 25)']; } },
+
+  { name: 'deep-cutting', system: 'Deep cutting: repeat research, more ore a tile', give: { items: { 'burner-drill': 1, chest: 1, coal: 20 }, setup: () => { G.tech.done['logistic-science'] = true; G.tech.level = { 'mining-yield': 5 }; } },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'tech', id: 'mining-yield' }); need(m.repeat && m.level === 5, 'manual tech: repeat level ' + JSON.stringify(m));
+      const lk = await a.look(30);
+      const spot = need(a.tiles(lk, c => c === 'i').find(([x, y]) => ['i', 'i', 'i'].every((c, k) => a.charAt(lk, x + [1, 0, 1][k], y + [0, 1, 1][k]) === 'i') && OPEN(a.charAt(lk, x + 2, y))), 'no iron edge');
+      await a.near(spot[0] + 2, spot[1]);
+      await a.do('place', { item: 'burner-drill', x: spot[0], y: spot[1], dir: 'east' }); await a.do('place', { item: 'chest', x: spot[0] + 2, y: spot[1] });
+      await a.do('insert', { x: spot[0], y: spot[1], item: 'coal', count: 10 }); await a.wait(120);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].find(e => e.type === 'chest'), ex = (G.stats.extraOre || {})['iron-ore'] || 0, n = c && c.inv['iron-ore'] || 0; return [ex > 0 && n >= 10, `ore in chest ${n}, extra from Deep cutting ${ex}`]; } },
+
+  { name: 'wide-drill', system: 'electric drills mine 5x5', give: { items: { ...STEAM_KIT, 'electric-drill': 1, chest: 1 } },
+    async play(a) {
+      const info = await a.do('item_info', { item: 'electric-drill' }); need(/5×5|5x5/.test(info.about), 'item_info: mining area');
+      const s = await steam(a), lk = await a.look(30), ore = c => /[icsu]/.test(c);
+      // a clear 3x3 (and a tile east for the chest) with no ore under it, but ore within the 5x5 around it
+      let spot = null; for (const [x, y] of a.tiles(lk, OPEN)) { if (!clear(lk, a, x, y, 4, 3)) continue; let any = false; for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) if (ore(a.charAt(lk, x + i, y + j) || '')) any = true; if (any) { spot = [x, y]; break; } }
+      need(spot, 'no spot beside ore');
+      const [x, y] = spot; await a.near(x + 1, y + 1);
+      await a.do('place', { item: 'electric-drill', x, y, dir: 'east' }); await a.do('place', { item: 'chest', x: x + 3, y: y + 1 });
+      await poleLine(a, s.pole, [x + 1, y + 3], 5);
+      const d = (await a.do('inspect', { x, y })).building; need(d.minesArea && d.minesArea.from[0] === x - 1, 'inspect: mines area ' + JSON.stringify(d.minesArea));
+      await a.wait(40);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].find(e => e.type === 'chest'); return [!!c && Object.values(c.inv).reduce((s, n) => s + n, 0) > 0, 'chest: ' + JSON.stringify(c && c.inv)]; } },
+
+  { name: 'smoke-cloud', system: 'the smoke cloud: drifts, trees soak it up, angers the rival', give: { items: { 'stone-furnace': 6, coal: 300, 'iron-ore': 300 } },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'climate' }); need(/Smoke drifts/.test(m.text.join(' ')), 'manual: smoke cloud');
+      const lk = await a.look(10), [x, y] = need(a.block(lk, 6, 4, OPEN), 'no room');
+      await a.near(x + 3, y + 2);
+      for (const [dx, dy] of [[0, 0], [2, 0], [4, 0], [0, 2], [2, 2], [4, 2]]) await a.do('place', { item: 'stone-furnace', x: x + dx, y: y + dy });
+      await a.do('feed', { item: 'coal', per: 40 }); await a.do('feed', { item: 'iron-ore', per: 45 });
+      await a.wait(300); await a.do('collect');
+      const st = await a.do('state'); need(st.hud.smoke && st.hud.smoke.cloudTotal > 0, 'state: smoke cloud ' + JSON.stringify(st.hud.smoke));
+      need(typeof st.hud.smoke.overRivalLand === 'number' && st.hud.smoke.angerFactor >= 0.5, 'state: smoke over rival land ' + JSON.stringify(st.hud.smoke));
+    },
+    judge: () => { const P = G.planet, cells = P.smog ? [...P.smog].filter(v => v > 0.5).length : 0; return [cells >= 2, `cloud cells ${cells}, total ${Math.round(P.smogTotal || 0)}`]; } },
 ];

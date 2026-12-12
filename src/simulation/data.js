@@ -131,6 +131,8 @@ const ITEMS = {
   'burner-inserter': { name: 'Burner inserter',    stack: 50,  place: 'burner-inserter' },
   'inserter':        { name: 'Inserter',           stack: 50,  place: 'inserter' },
   'fast-inserter':   { name: 'Fast inserter',      stack: 50,  place: 'fast-inserter' },
+  'long-inserter':   { name: 'Long-arm inserter',  stack: 50,  place: 'long-inserter' },
+  'sorting-inserter':{ name: 'Sorting inserter',   stack: 50,  place: 'sorting-inserter' },
   'burner-drill':    { name: 'Burner mining drill',stack: 50,  place: 'burner-drill' },
   'electric-drill':  { name: 'Electric mining drill', stack: 50, place: 'electric-drill' },
   'stone-furnace':   { name: 'Stone furnace',      stack: 50,  place: 'stone-furnace' },
@@ -167,8 +169,13 @@ const BUILD = {
   'burner-inserter': { kind: 'inserter', w: 1, h: 1, rate: 0.6,  burner: true, power: 94e3, rot: true, color: '#5b4a3a' },
   'inserter':        { kind: 'inserter', w: 1, h: 1, rate: 0.83, elec: true, power: 13e3, rot: true, color: '#d9a62e' },
   'fast-inserter':   { kind: 'inserter', w: 1, h: 1, rate: 2.3,  elec: true, power: 46e3, rot: true, color: '#3f7fc4' },
+  // reaches two tiles: takes from two tiles behind it and drops two tiles ahead, over whatever stands between
+  'long-inserter':   { kind: 'inserter', w: 1, h: 1, rate: 1.15, elec: true, power: 20e3, rot: true, reach: 2, color: '#c0463a' },
+  // moves only the item it is set to (kardashev_set_filter, or its panel)
+  'sorting-inserter':{ kind: 'inserter', w: 1, h: 1, rate: 1.6,  elec: true, power: 30e3, rot: true, sort: true, color: '#8a5bc4' },
   'burner-drill':    { kind: 'drill',    w: 2, h: 2, speed: 0.25, burner: true, power: 150e3, rot: true },
-  'electric-drill':  { kind: 'drill',    w: 3, h: 3, speed: 0.5,  elec: true, power: 90e3, rot: true },
+  // area: it mines every ore tile in a square this wide around its middle, wider than it stands
+  'electric-drill':  { kind: 'drill',    w: 3, h: 3, speed: 0.5,  elec: true, power: 90e3, rot: true, area: 5 },
   'stone-furnace':   { kind: 'furnace',  w: 2, h: 2, speed: 1, burner: true, power: 90e3 },
   'pole':            { kind: 'pole',     w: 1, h: 1, reach: 7.5, supply: 2 },
   'offshore-pump':   { kind: 'pump',     w: 1, h: 1, rot: true, fluid: true, rate: 1200 },
@@ -263,6 +270,8 @@ const RECIPES = [
   { id: 'storage-tank',   out: { 'storage-tank': 1 },   in: { 'iron-plate': 20, 'steel-plate': 5 }, t: 3, tech: 'steel' },
   { id: 'splitter',       out: { 'splitter': 1 },       in: { 'circuit': 5, 'iron-plate': 5, 'belt': 4 }, t: 1, tech: 'logistics' },
   { id: 'belt-tunnel',    out: { 'belt-tunnel': 2 },    in: { 'iron-plate': 10, 'belt': 5 }, t: 1, tech: 'logistics' },
+  { id: 'long-inserter',  out: { 'long-inserter': 1 },  in: { 'inserter': 1, 'iron-gear': 1, 'iron-plate': 1 }, t: 0.5, tech: 'long-inserters' },
+  { id: 'sorting-inserter', out: { 'sorting-inserter': 1 }, in: { 'inserter': 1, 'circuit': 4 }, t: 0.5, tech: 'sorting-inserters' },
   { id: 'fast-inserter',  out: { 'fast-inserter': 1 },  in: { 'circuit': 2, 'inserter': 1, 'iron-plate': 2 }, t: 0.5, tech: 'fast-inserter' },
   { id: 'green-science',  out: { 'green-science': 1 },  in: { 'inserter': 1, 'belt': 1 }, t: 6, tech: 'logistic-science' },
   { id: 'assembler-2',    out: { 'assembler-2': 1 },    in: { 'steel-plate': 2, 'circuit': 3, 'iron-gear': 5, 'assembler': 1 }, t: 0.5, tech: 'automation-2' },
@@ -469,9 +478,10 @@ const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 // Research. cost = packs per unit, units = how many units, t = seconds per unit (per lab).
 const TECHS = [
   { id: 'automation',       name: 'Automation',        cost: { 'red-science': 1 }, units: 10, t: 10, needs: [], text: 'Assembling machines craft for you.' },
-  { id: 'logistics',        name: 'Logistics',         cost: { 'red-science': 1 }, units: 20, t: 10, needs: [], text: 'Splitters, belt tunnels, fast belts and iron chests.' },
+  // trigger: unlocked by doing, not in labs: it completes once its prerequisites are done and the count is reached
+  { id: 'logistics',        name: 'Logistics',         cost: {}, units: 0, t: 10, needs: [], trigger: { stat: 'built', item: 'belt', n: 50, text: 'Lay 50 transport belts' }, text: 'Splitters, belt tunnels, fast belts and iron chests.' },
   { id: 'logistic-science', name: 'Mechanism packs',   cost: { 'red-science': 1 }, units: 40, t: 5,  needs: ['automation'], text: 'Mechanism packs: an inserter and a belt.' },
-  { id: 'steel',            name: 'Steel processing',  cost: { 'red-science': 1 }, units: 50, t: 5,  needs: ['automation'], text: 'Smelt iron plates into steel.' },
+  { id: 'steel',            name: 'Steel processing',  cost: {}, units: 0, t: 5,  needs: ['automation'], trigger: { stat: 'smelted', item: 'iron-plate', n: 400, text: 'Smelt 400 iron plates' }, text: 'Smelt iron plates into steel.' },
   { id: 'fast-inserter',    name: 'Fast inserter',     cost: { 'red-science': 1 }, units: 30, t: 10, needs: ['automation'], text: 'Inserters three times as quick.' },
   { id: 'automation-2',     name: 'Automation 2',      cost: { 'red-science': 1, 'green-science': 1 }, units: 40, t: 5, needs: ['logistic-science', 'steel'], text: 'Faster assembling machines.' },
   { id: 'industrial-revolution', name: 'Industrial Revolution', cost: { 'red-science': 1, 'green-science': 1 }, units: 100, t: 10,
@@ -513,6 +523,12 @@ const TECHS = [
   const RGB = { 'red-science': 1, 'green-science': 1, 'blue-science': 1 }, RGBP = { ...RGB, 'purple-science': 1 };
   const R1 = { 'red-science': 1 }, RG = { ...R1, 'green-science': 1 };
   at('industrial-revolution',
+    { id: 'long-inserters', name: 'Long-arm inserters', cost: R1, units: 25, t: 5, needs: ['automation'], text: 'Inserters that reach two tiles: they pass over a belt or a gap, so two machines can share one feeding lane.' },
+    { id: 'sorting-inserters', name: 'Sorting inserters', cost: R1, units: 30, t: 5, needs: ['automation'], text: 'Sorting inserters move only the one item you set: pick one kind off a mixed belt or out of a busy chest.' },
+    { id: 'inserter-capacity', name: 'Bigger grips', cost: RG, units: 60, t: 10, needs: ['logistic-science'], text: 'Electric inserters carry 2 items a swing instead of 1.' },
+    { id: 'inserter-capacity-2', name: 'Bigger grips 2', cost: RG, units: 120, t: 10, needs: ['inserter-capacity', 'advanced-electronics'], text: 'Electric inserters carry 3 items a swing.' },
+    // repeat: researched again and again; each level costs half as much again as the last
+    { id: 'mining-yield', name: 'Deep cutting', cost: RG, units: 80, t: 10, needs: ['logistic-science'], repeat: true, text: 'Every level: all drills bring up 10% more ore from each tile they dig. It can be researched again and again, each level costing half as much again.' },
     { id: 'diplomacy',      name: 'Diplomacy',      cost: R1, units: 20, t: 5, needs: [], text: 'Trade posts: sell goods to a rival and buy theirs. Trade raises relations, and treaties open up.' },
     { id: 'fortifications', name: 'Fortifications', cost: R1, units: 30, t: 5, needs: ['automation'], text: 'Stone walls and gun towers. Towers shoot raiders in range and burn rifle rounds, which inserters can feed.' },
     { id: 'militia',        name: 'Militia',        cost: R1, units: 30, t: 5, needs: ['fortifications'], text: 'Rifle rounds and barracks. Barracks train squads from rounds and iron, and send them to attack.' },
@@ -643,7 +659,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'workshop', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'long-inserter', 'sorting-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -669,13 +685,15 @@ const DESC = {
   'pipe': 'Carries fluids. Pipes that touch join into one network, and a network holds one fluid. Keep water, steam and oil products in separate pipes.',
   'pipe-tunnel': 'Place two facing the same way, up to 9 tiles apart, to run a pipe under belts and buildings.',
   'storage-tank': 'Holds 25,000 units of one fluid. Buffers oil and water between machines.',
-  'splitter': 'Two tiles wide. Takes items from the belts behind it and shares them between the belts in front, lane by lane. If one side is blocked, everything goes to the other.',
+  'splitter': 'Two tiles wide. Takes items from the belts behind it and shares them between the belts in front, lane by lane. If one side is blocked, everything goes to the other. Click it to favour one output (it fills that side first) and, if you like, send one item only to that side and everything else to the other.',
   'belt-tunnel': 'Place two facing the same way, up to 4 tiles apart. The first takes items under the ground, the second brings them back up. Use it to cross other belts.',
   'burner-inserter': 'Grabs items from the tile behind it and drops them in front. Burns coal: give it a few by hand, and it feeds itself from any fuel it handles.',
   'inserter': 'Grabs items from the tile behind it and drops them in front. Runs on electricity.',
+  'long-inserter': 'Reaches two tiles: grabs from two tiles behind it and drops two tiles in front, over a belt or a gap. Runs on electricity.',
+  'sorting-inserter': 'Moves only the one item it is set to: click it and pick the item. Takes it off a mixed belt or out of a chest. Runs on electricity.',
   'fast-inserter': 'An electric inserter almost three times as quick.',
   'burner-drill': 'Mines the ore under it and drops it in front: on a belt, into a chest or straight into a furnace. Burns coal.',
-  'electric-drill': 'A bigger, faster drill (3×3) that runs on electricity.',
+  'electric-drill': 'A bigger, faster drill (3×3) that runs on electricity. It mines a 5×5 square around its middle, so it reaches ore a tile past its edges.',
   'stone-furnace': 'Smelts ore into plates. Burns coal or wood. A drill pointing into it feeds it.',
   'pole': 'Carries electricity. Powers machines in the 5×5 area around it and links to poles up to 7.5 tiles away.',
   'offshore-pump': 'Placed at the shore, facing water. Pumps 1,200 water a second into pipes, or straight into a boiler that touches it.',

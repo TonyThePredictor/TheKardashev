@@ -20,7 +20,11 @@ export const SCENARIOS = {
   // rules v5 (round 5 on): the workshop, a coal-fired machine for gears, cable, circuits and pipes with no
   // research, and a milestone for it after Copper wire (Wheels that turn themselves): one more milestone to score
   // rules v6 (round 6 on): progressive disclosure: briefings as ages and systems open, locked tools hidden from lists, a short llms.txt
-  'steam-sprint': { seed: 20261205, rules: 6, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v7 (round 7 on): research queue; Logistics opens by laying 50 belts and Steel by smelting 400 iron
+  // plates (no packs); inserters top up fuel only to 5; long-arm and sorting inserters; splitter favour and
+  // filter; Bigger grips; Deep cutting (repeatable, extra ore); electric drills mine 5x5; a drifting smoke cloud
+  // that trees soak up and that scales rival anger at smoke by how much of it reaches their land
+  'steam-sprint': { seed: 20261205, rules: 7, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

@@ -1,0 +1,487 @@
+// ============================================================
+// The gym: every game system on its own.
+// One small scenario per system: a fixed world, a few items and research, sometimes
+// a little already built (a power plant, a smelting line), and one goal with a check
+// that reads the game state. An agent plays a scenario through the same kardashev_*
+// tools as the benchmark (bench/gym/), and a person plays the same scenario in the
+// browser (#gym). If an agent cannot make a system work here, alone, the system or
+// what its tools say is the problem.
+//   #gym              the list of scenarios, with your best times
+//   #gym=<id>         play one scenario
+// GYM.systems lists every system with the code, buildings and tools it owns;
+// bench/gym/coverage.mjs fails when a building, a tool or a game file has no system.
+// ============================================================
+'use strict';
+{
+const K = window.KARDASHEV;
+
+// ---------- every system in the game: what code, buildings and agent tools belong to it ----------
+// tools: the agent tools a player of this system needs (kardashev_ dropped); builds: building types it owns
+const SYSTEMS = [
+  { id: 'hand', name: 'Hand work: mining, crafting, pockets', files: ['world.js', 'sim.js', 'api.js'], tools: ['state', 'look', 'walk', 'mine', 'craft', 'recipes', 'item_info', 'pick_up', 'batch', 'wait'], builds: [] },
+  { id: 'smelting', name: 'Smelting: stone, steel and electric furnaces', files: ['sim.js'], tools: ['place', 'feed', 'insert', 'collect', 'take'], builds: ['stone-furnace', 'steel-furnace', 'electric-furnace'] },
+  { id: 'drills', name: 'Mining drills', files: ['sim.js'], tools: ['place', 'rotate', 'insert'], builds: ['burner-drill', 'electric-drill'] },
+  { id: 'steam', name: 'Steam power and the electric grid', files: ['sim.js'], tools: ['place', 'inspect', 'state'], builds: ['offshore-pump', 'boiler', 'steam-engine', 'pole'] },
+  { id: 'assembly', name: 'Assemblers and fabricators', files: ['sim.js', 'data.js'], tools: ['set_recipe', 'insert', 'collect'], builds: ['assembler', 'assembler-2', 'fabricator'] },
+  { id: 'inserters', name: 'Chests and inserters', files: ['sim.js'], tools: ['place', 'rotate', 'take', 'inspect'], builds: ['chest', 'iron-chest', 'burner-inserter', 'inserter', 'fast-inserter'] },
+  { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js'], tools: ['place_line', 'rotate'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
+  { id: 'research', name: 'Research and labs', files: ['sim.js', 'data.js'], tools: ['research', 'manual'], builds: ['lab'] },
+  { id: 'layout', name: 'Layout plans and blueprints', files: ['stats.js', 'api.js'], tools: ['plan_row', 'build_planned', 'cancel_plans', 'blueprints', 'blueprint_capture', 'blueprint_place', 'blueprint_export', 'blueprint_import'], builds: [] },
+  { id: 'production', name: 'Production statistics', files: ['stats.js'], tools: ['production', 'production_history'], builds: [] },
+  { id: 'caves', name: 'Caves, depth and roof props', files: ['world.js', 'sim.js'], tools: ['stairs', 'mine'], builds: ['mine-stairs', 'timber-prop'] },
+  { id: 'lift', name: 'Mine lifts', files: ['sim.js', 'world.js'], tools: ['place', 'inspect', 'stairs'], builds: ['mine-lift'] },
+  { id: 'drainage', name: 'Flooding and mine drainage', files: ['world.js', 'sim.js'], tools: ['place', 'state'], builds: ['newcomen-pump'] },
+  { id: 'fluids', name: 'Fluids: pipes, tanks and flushing', files: ['fluids.js'], tools: ['flush', 'inspect'], builds: ['pipe', 'pipe-tunnel', 'storage-tank'] },
+  { id: 'oil', name: 'Oil and chemistry', files: ['fluids.js', 'sim.js'], tools: ['set_recipe', 'inspect'], builds: ['oil-well', 'distiller', 'reactor-vat'] },
+  { id: 'trains', name: 'Trains, roads and semaphores', files: ['trains.js'], tools: ['train', 'place_line'], builds: ['rail', 'road', 'train-stop', 'freight-train', 'cargo-wagon', 'semaphore', 'junction-semaphore'] },
+  { id: 'signals', name: 'Signal wires and logic boxes', files: ['circuits.js'], tools: ['wire', 'logic'], builds: ['dial-box', 'comparator', 'reckoner', 'signal-lamp'] },
+  { id: 'solar', name: 'Solar panels and battery banks', files: ['sim.js'], tools: ['place', 'state'], builds: ['solar-panel', 'battery-bank'] },
+  { id: 'climate', name: 'Climate, storms, shortcuts and clean power', files: ['weather.js', 'links.js'], tools: ['climate', 'shortcut'], builds: ['water-wheel', 'tree-nursery', 'scrubber', 'lightning-rod', 'force-field', 'reclaimer'] },
+  { id: 'fission', name: 'Nuclear fission', files: ['weather.js'], tools: ['place', 'insert', 'inspect'], builds: ['fission-reactor', 'centrifuge'] },
+  { id: 'minds', name: 'Fusion and machine minds', files: ['weather.js', 'ai.js'], tools: ['place', 'insert', 'state'], builds: ['fusion-reactor', 'compute-farm', 'oversight-center'] },
+  { id: 'drones', name: 'Drones and logistic chests', files: ['logistics.js'], tools: ['request'], builds: ['drone-dock', 'provider-chest', 'requester-chest'] },
+  { id: 'boosters', name: 'Booster towers and upgrade chips', files: ['logistics.js'], tools: ['insert', 'inspect'], builds: ['booster-tower'] },
+  { id: 'people', name: 'People: homes, food and morale', files: ['people.js'], tools: ['people'], builds: ['cottage', 'row-houses', 'tower-block', 'arcology', 'farm', 'greenhouse', 'market-hall', 'tavern', 'broadcast-tower'] },
+  { id: 'rivals', name: 'Rivals and diplomacy', files: ['rival.js', 'links.js'], tools: ['rivals', 'diplomacy'], builds: ['trade-post'], world: ['rival-hall', 'rival-outpost', 'rival-tower', 'rival-works', 'rival-wall'] },
+  { id: 'war', name: 'Defence and war', files: ['rival.js'], tools: ['diplomacy', 'place', 'insert'], builds: ['stone-wall', 'gun-tower', 'laser-tower', 'barracks'] },
+  { id: 'rockets', name: 'Rockets and the space programme', files: ['program.js', 'space.js'], tools: ['launch', 'silo_settings', 'planets'], builds: ['rocket-silo', 'landing-pad'] },
+  { id: 'colonies', name: 'Colonies and strange worlds', files: ['planets.js', 'world.js'], tools: ['travel', 'planets', 'launch'], builds: ['magma-tap', 'heat-coil', 'lift-cell', 'gas-skimmer'], world: ['colony-hub'] },
+  { id: 'platforms', name: 'Orbital platforms', files: ['platform.js'], tools: ['platforms', 'platform_fly', 'platform_route', 'travel'], builds: ['platform-helm', 'rock-snare', 'thruster', 'deflector', 'drop-chute'] },
+  { id: 'dyson', name: 'The Dyson sphere', files: ['program.js'], tools: ['launch', 'planets'], builds: ['beam-receiver', 'planet-breaker'] },
+  { id: 'galaxy', name: 'The galaxy: star forges, seed ships, far worlds', files: ['galaxy.js', 'farworlds.js'], tools: ['galaxy', 'seed'], builds: ['star-forge'] },
+  { id: 'mega', name: 'Megaprojects and the long fade', files: ['megaprojects.js'], tools: ['megaprojects', 'launch'], builds: ['hole-tap'] },
+  { id: 'ruins', name: 'Thren ruins and the Call', files: ['ruins.js'], tools: ['ruins', 'ruin_act'], builds: ['still-engine', 'thren-ward', 'listening-dish'] },
+  { id: 'help', name: 'Help for the player: manual, warnings, reminders, guide', files: ['manual.js', 'guide.js', 'share.js', 'api.js'], tools: ['manual', 'state'], builds: [] },
+];
+// files that draw, record or explain, and simulate nothing: not systems
+const NOT_SYSTEMS = ['render.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js'];
+
+// ---------- helpers for scenario set-up (they build without pockets or reach) ----------
+const me = () => [Math.floor(G.player.x), Math.floor(G.player.y)];
+const onPlayer = (x, y, w, h) => G.player.x + 0.6 > x && G.player.x - 0.6 < x + w && G.player.y + 0.6 > y && G.player.y - 0.6 < y + h;
+// the nearest top-left tile from (cx, cy) outwards where a building fits (test: an extra rule)
+function find(type, cx, cy, dir = 0, test, maxR = 40) {
+  const P = G.planet, [w, h] = P.dims(type, dir);
+  for (let r = 0; r <= maxR; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+    const x = cx + i, y = cy + j;
+    if (onPlayer(x - 1, y - 1, w + 2, h + 2)) continue;
+    if (P.canPlace(type, x, y, dir) && (!test || test(x, y, w, h))) return [x, y];
+  }
+  return null;
+}
+function put(type, x, y, dir = 0) { const P = G.planet; return BUILD[type].link ? P.placeLinked(type, x, y, dir) : P.place(type, x, y, dir); }
+function near(type, dx, dy, dir = 0, test) { const [x, y] = me(), s = find(type, x + dx, y + dy, dir, test); if (!s) throw new Error('gym set-up: no room for ' + type); return put(type, s[0], s[1], dir); }
+const fill = (e, item, n) => handInsert0(e, item, n);
+// a running power plant (a fuelled fusion reactor) with a pole beside it: power is there, the player brings it on with poles
+function powerPlant(dx = -9, dy = 5) {
+  const r = near('fusion-reactor', dx, dy); fill(r, 'fusion-cell', 10);
+  const s = find('pole', r.x + 4, r.y + 1, 0, null, 3) || find('pole', r.x - 1, r.y + 1, 0, null, 3);
+  const p = put('pole', s[0], s[1]);
+  return { reactor: r, pole: p };
+}
+// a w x h top-left of ore tiles (all of one kind) near the player, with room east of it
+function oreSpot(ore, w = 2, h = 2, room) {
+  const P = G.planet, id = ORE_ID[ore], [cx, cy] = me();
+  for (let r = 2; r < 60; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+    const x = cx + i, y = cy + j; let ok = true;
+    for (let b = 0; b < h && ok; b++) for (let a = 0; a < w && ok; a++) if (!P.inb(x + a, y + b) || P.ore[P.idx(x + a, y + b)] !== id) ok = false;
+    if (ok && P.canPlace('burner-drill', x, y, 1) && (!room || room(x, y))) return [x, y];
+  }
+  return null;
+}
+const ents = (type, P = G.planet) => [...P.ents.values()].filter(e => e.type === type);
+const allEnts = type => { const out = []; for (const w of G.worlds) for (const L of w.layers) for (const e of L.ents.values()) if (e.type === type) out.push(e); return out; };
+const handOf = (e, item) => ((G.gym.hand[e.id] || {})[item]) || 0;
+const delta = (map, k) => ((G.stats[map] || {})[k] || 0) - ((G.gym.base[map] || {})[k] || 0);
+const sumInv = (e, item) => (e.inv && e.inv[item]) || 0;
+const STEAM_KIT = { 'offshore-pump': 1, boiler: 1, 'steam-engine': 1, pole: 20, coal: 200 };
+const SILO_PARTS = { 'low-density-structure': 100, 'rocket-fuel': 100, 'rocket-control-unit': 100 };
+// a powered silo with a rocket already built: the space scenarios test what flies, not the silo
+function builtSilo(power) {
+  const s = near('rocket-silo', 8, -2, 0, (x, y) => { const P = G.planet; for (let j = -6; j < 11; j++) for (let i = -6; i < 11; i++) if (P.grid[P.idx(x + i, y + j)]) return false; return true; });
+  s.parts = partsNeeded();
+  const p = find('pole', s.x - 1, s.y + 2, 0, null, 2); if (p) put('pole', p[0], p[1]);
+  return s;
+}
+
+// ---------- the scenarios: one per system ----------
+// give: the player's pockets (replacing the starting kit) and research done; setup: what is already built
+// check(): [passed, how far] read from the game state; calls and seconds: the budget
+const SCENARIOS = [
+  { id: 'hand', system: 'hand', name: 'Hand work', calls: 120, seconds: 2400,
+    goal: 'Make a burner mining drill by hand from raw resources and hold it in your pockets. You start with empty pockets.',
+    give: { items: {} },
+    check: () => [(G.inv['burner-drill'] || 0) >= 1 || delta('built', 'burner-drill') > 0, `burner drills held: ${G.inv['burner-drill'] || 0}`] },
+
+  { id: 'smelting', system: 'smelting', name: 'Steel from ore', calls: 60, seconds: 1800,
+    goal: 'Hold 5 steel plates. You have iron ore, coal and two stone furnaces; Steel is researched.',
+    give: { items: { 'stone-furnace': 2, 'iron-ore': 100, coal: 50 }, techs: ['steel'] },
+    check: () => [(G.inv['steel-plate'] || 0) >= 5, `steel plates held: ${G.inv['steel-plate'] || 0} of 5`] },
+
+  { id: 'drills', system: 'drills', name: 'Drill into furnace', calls: 60, seconds: 1800,
+    goal: 'Get 30 iron plates smelted from ore that burner drills mined and dropped straight into furnaces. Never put iron ore into a furnace by hand (fuel by hand is fine).',
+    give: { items: { 'burner-drill': 2, 'stone-furnace': 2, coal: 60 } },
+    check: () => { const plates = delta('smelted', 'iron-plate'), hand = G.gym.handItems['iron-ore'] || 0; return [plates >= 30 && hand === 0, `plates smelted: ${plates} of 30; iron ore put in by hand: ${hand}${hand ? ' (not allowed)' : ''}`]; } },
+
+  { id: 'steam', system: 'steam', name: 'Steam power', calls: 60, seconds: 1800,
+    goal: 'Build steam power and run an assembler on it: 10 iron gear wheels made by the assembler.',
+    give: { items: { ...STEAM_KIT, assembler: 1, 'iron-plate': 50 }, techs: ['automation'] },
+    check: () => { const n = delta('assembled', 'iron-gear'); return [n >= 10, `gears made by assemblers: ${n} of 10`]; } },
+
+  { id: 'assembly', system: 'assembly', name: 'Brass packs in assemblers', calls: 60, seconds: 1800,
+    goal: 'Make 10 brass packs (red-science) in assemblers. A power plant already runs west of you: bring its power to your machines with poles.',
+    give: { items: { assembler: 3, pole: 10, 'iron-plate': 100, 'copper-plate': 50 }, techs: ['automation'] },
+    setup: () => { powerPlant(); },
+    check: () => { const n = delta('assembled', 'red-science'); return [n >= 10, `brass packs made by assemblers: ${n} of 10`]; } },
+
+  { id: 'inserters', system: 'inserters', name: 'Gears without hands', calls: 60, seconds: 1800,
+    goal: 'Gears must reach a chest by themselves: an inserter moves iron plates from a chest into an assembler, and another moves its gears into a second chest. Pass: 20 gears in a chest you did not fill by hand, from an assembler you never fed plates by hand. A power plant runs west of you.',
+    give: { items: { assembler: 1, inserter: 2, chest: 2, pole: 10, 'iron-plate': 100 }, techs: ['automation'] },
+    setup: () => { powerPlant(); },
+    check: () => {
+      const fedAsm = ents('assembler').some(e => handOf(e, 'iron-plate') > 0);
+      const best = Math.max(0, ...ents('chest').filter(c => !handOf(c, 'iron-gear')).map(c => sumInv(c, 'iron-gear')));
+      return [best >= 20 && !fedAsm, `gears in a chest: ${best} of 20${fedAsm ? '; the assembler was fed plates by hand (not allowed)' : ''}`];
+    } },
+
+  { id: 'belts', system: 'belts', name: 'Plates by belt', calls: 60, seconds: 1800,
+    goal: 'A chest of 200 iron plates stands next to you. Carry 50 of them by belt to a chest at least 10 tiles away from it, using only inserters and belts to move them (no plates by hand into the far chest). A power plant runs west of you.',
+    give: { items: { belt: 40, inserter: 4, chest: 2, pole: 10, splitter: 1, 'belt-tunnel': 2 }, techs: ['logistics'] },
+    setup: () => { powerPlant(); const c = near('chest', 3, 0); fill(c, 'iron-plate', 200); c.gymSource = true; G.gym.src = [c.x, c.y]; },
+    check: () => {
+      const [sx, sy] = G.gym.src || [0, 0];
+      const far = ents('chest').filter(c => !c.gymSource && !handOf(c, 'iron-plate') && Math.hypot(c.x - sx, c.y - sy) >= 10);
+      const n = far.reduce((a, c) => a + sumInv(c, 'iron-plate'), 0);
+      return [n >= 50, `plates in chests 10+ tiles from the source: ${n} of 50`];
+    } },
+
+  { id: 'research', system: 'research', name: 'First research', calls: 50, seconds: 1800,
+    goal: 'Complete one research. You have a lab and brass packs; a power plant runs west of you.',
+    give: { items: { lab: 2, pole: 10, 'red-science': 40 } },
+    setup: () => { powerPlant(); },
+    check: () => { const n = Object.keys(G.tech.done).length - G.gym.base.techs; return [n >= 1, `research completed: ${n} of 1; under way: ${G.tech.cur || 'none'}`]; } },
+
+  { id: 'plan-row', system: 'layout', name: 'A row of assemblers', calls: 60, seconds: 1800,
+    goal: 'Build a row of 4 assemblers making iron gear wheels, each with one inserter that takes from an input belt and one that puts onto an output belt, all powered. A power plant runs west of you. (Agents may plan the row with kardashev_plan_row and build it with kardashev_build_planned.)',
+    give: { items: { assembler: 4, inserter: 8, belt: 60, pole: 12 }, techs: ['automation'] },
+    setup: () => { powerPlant(); },
+    check: () => {
+      const P = G.planet, V = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      const ok = ents('assembler').filter(a => a.recipe === 'iron-gear' && a.powered !== false).filter(a => {
+        let inn = false, out = false;
+        for (const i of ents('inserter')) {
+          const [dx, dy] = V[i.dir], f = P.entAt(i.x + dx, i.y + dy), b = P.entAt(i.x - dx, i.y - dy);
+          if (f === a && b && b.k === 'belt') inn = true;
+          if (b === a && f && f.k === 'belt') out = true;
+        }
+        return inn && out;
+      }).length;
+      return [ok >= 4, `assemblers making gears with a belt inserter in and out: ${ok} of 4`];
+    } },
+
+  { id: 'blueprints', system: 'layout', name: 'Copy a cell with a blueprint', calls: 50, seconds: 1200,
+    goal: 'Next to you stands a cell: a chest, an inserter and an assembler. Make two more copies of it using a blueprint (capture it, place it twice, build the plans). Pass: 3 of each, and a blueprint saved.',
+    give: { items: { chest: 2, inserter: 2, assembler: 2 }, techs: ['automation'] },
+    setup: () => { const [x, y] = me(), s = find('assembler', x + 4, y - 4, 0, (x, y) => [0, 1, 2, 3, 4, 5].every(i => G.planet.canPlace('chest', x - 2, y + 1, 0) && G.planet.canPlace('inserter', x - 1, y + 1, 1))); put('chest', s[0] - 2, s[1] + 1); put('inserter', s[0] - 1, s[1] + 1, 1); const a = put('assembler', s[0], s[1]); a.recipe = 'iron-gear'; },
+    check: () => { const n = Math.min(ents('chest').length, ents('inserter').length, ents('assembler').length); return [n >= 3 && G.blueprints.length > 0, `copies standing: ${n} of 3 cells; blueprints saved: ${G.blueprints.length}`]; } },
+
+  { id: 'production', system: 'production', name: 'Find the slow furnaces', calls: 40, seconds: 1200,
+    goal: 'A smelting line of 4 burner drills, each dropping iron ore into a stone furnace, runs near you, but it makes too few plates. Use the production numbers and the machines to find out why, and fix it. Pass: all 4 furnaces smelting at once, with every furnace and drill fuelled.',
+    give: { items: { coal: 50 } },
+    setup: () => {
+      const room = (x, y) => [0, 1, 2, 3].every(k => G.planet.canPlace('stone-furnace', x + 2, y + k * 2, 0) && G.planet.canPlace('burner-drill', x, y + k * 2, 1));
+      // four drills stacked down an iron patch, each facing east into its furnace
+      let s = null; const id = ORE_ID['iron-ore'], P = G.planet;
+      for (let r = 2; r < 60 && !s; r++) for (let j = -r; j <= r && !s; j++) for (let i = -r; i <= r && !s; i++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const x = me()[0] + i, y = me()[1] + j;
+        let ok = true; for (let k = 0; k < 8 && ok; k++) for (let a = 0; a < 2 && ok; a++) if (P.ore[P.idx(x + a, y + k)] !== id) ok = false;
+        if (ok && room(x, y)) s = [x, y];
+      }
+      if (!s) throw new Error('gym set-up: no iron patch for the line');
+      for (let k = 0; k < 4; k++) {
+        const d = put('burner-drill', s[0], s[1] + k * 2, 1), f = put('stone-furnace', s[0] + 2, s[1] + k * 2, 0);
+        if (k !== 1) fill(d, 'coal', 10); if (k !== 2) fill(f, 'coal', 10);
+      }
+    },
+    check: () => {
+      const fs = ents('stone-furnace'), ds = ents('burner-drill');
+      const fuelled = e => e.fuel && e.fuel.n > 0 || (e.burn || 0) > 0;
+      const working = fs.filter(f => f.status === 'working' || (f.prog || 0) > 0).length;
+      const allFuel = fs.every(fuelled) && ds.every(fuelled);
+      if (working >= 4 && allFuel) G.gym.flags.allOn = true;
+      return [!!G.gym.flags.allOn, `furnaces smelting: ${working} of 4; every drill and furnace fuelled: ${allFuel ? 'yes' : 'no'}`];
+    } },
+
+  { id: 'caves', system: 'caves', name: 'A safe hall underground', calls: 80, seconds: 1800,
+    goal: 'Go underground and dig a hall of at least 24 floor tiles yourself. Keep the roof up: no cave-in at any time, and no unsupported tiles at the end. You have mine stairs and timber props.',
+    give: { items: { 'mine-stairs': 1, 'timber-prop': 40 } },
+    check: () => {
+      const L = G.layers[1]; if (!L) return [false, 'not underground yet'];
+      const dug = L.changed ? L.changed.size : 0; let unsup = 0; for (const c of L.comps || []) unsup += c.unsup.length && c.tiles.some(k => L.changed.has(k)) ? c.unsup.length : 0;
+      const falls = G.gym.ev.fall || 0;
+      return [dug >= 24 && unsup === 0 && falls === 0, `tiles dug: ${dug} of 24; unsupported tiles: ${unsup}; cave-ins: ${falls}`];
+    } },
+
+  { id: 'lift', system: 'lift', name: 'Up the shaft', calls: 60, seconds: 1800,
+    goal: 'Carry 30 iron ore up from the cave layer to the surface through a mine lift. You hold the ore, a mine lift and mine stairs; a power plant runs west of you.',
+    give: { items: { 'mine-lift': 1, 'mine-stairs': 1, pole: 10, 'iron-ore': 30 } },
+    setup: () => { powerPlant(); },
+    check: () => { const n = (G.stats.lifted || 0) - (G.gym.base.lifted || 0); return [n >= 30, `items carried up by lifts: ${n} of 30`]; } },
+
+  { id: 'drainage', system: 'drainage', name: 'Keep a cave dry', calls: 80, seconds: 2400,
+    goal: 'Dig a hall of at least 10 floor tiles underground. Water seeps into dug caves: drain it with a Newcomen pump so the water in your hall is below 5% of full, with the pump working.',
+    give: { items: { 'mine-stairs': 1, 'newcomen-pump': 1, coal: 50, 'timber-prop': 20 } },
+    check: () => {
+      const L = G.layers[1]; if (!L) return [false, 'not underground yet'];
+      const dug = L.changed ? L.changed.size : 0, pumps = ents('newcomen-pump', L).filter(p => (p.fuel && p.fuel.n > 0) || (p.burn || 0) > 0);
+      const halls = (L.comps || []).filter(c => c.tiles.some(k => L.changed.has(k)));
+      const wet = Math.max(0, ...halls.map(c => c.level || 0));
+      return [dug >= 10 && pumps.length > 0 && wet < 0.05, `tiles dug: ${dug} of 10; fuelled pumps: ${pumps.length}; water: ${Math.round(wet * 100)}%`];
+    } },
+
+  { id: 'fluids', system: 'fluids', name: 'Fill and flush a tank', calls: 40, seconds: 1200,
+    goal: 'Fill a storage tank with water from an offshore pump, then empty that pipe network so it holds no fluid at all.',
+    give: { items: { 'offshore-pump': 1, pipe: 20, 'storage-tank': 1 }, techs: ['steel'] },
+    check: () => {
+      const t = ents('storage-tank'); if (t.some(e => e.fnet && e.fnet.fluid === 'water' && e.fnet.amt > 100)) G.gym.flags.filled = true;
+      const empty = t.some(e => e.fnet && !e.fnet.fluid);
+      return [!!G.gym.flags.filled && empty && (G.gym.flags.filledThenEmpty = G.gym.flags.filledThenEmpty || (G.gym.flags.filled && empty)), `tank filled with water: ${G.gym.flags.filled ? 'yes' : 'no'}; tank empty now: ${empty ? 'yes' : 'no'}`];
+    } },
+
+  { id: 'oil', system: 'oil', name: 'Plastic from oil', calls: 80, seconds: 2400,
+    goal: 'Make 10 plastic bars in a reactor vat from oil: an oil well on a seep, a distiller, and a vat. A power plant runs west of you.',
+    give: { items: { pole: 40, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 40, coal: 50 }, techs: ['oil-processing'] },
+    setup: () => { powerPlant(); },
+    check: () => { const n = delta('assembled', 'plastic'); return [n >= 10, `plastic made: ${n} of 10`]; } },
+
+  { id: 'trains', system: 'trains', name: 'A train between two stations', calls: 50, seconds: 1200,
+    goal: 'Lay a railway with a station at each end and get a freight train running between them: it must stop at both stations.',
+    give: { items: { rail: 60, 'train-stop': 2, 'freight-train': 1, coal: 50 }, techs: ['railways'] },
+    check: () => {
+      for (const t of G.trains || []) if (t.state === 'stopped') { G.gym.flags['stop' + t.stop] = true; }
+      const n = Object.keys(G.gym.flags).filter(k => k.startsWith('stop')).length;
+      return [n >= 2, `stations a train has stopped at: ${n} of 2`];
+    } },
+
+  { id: 'signals', system: 'signals', name: 'An inserter that stops itself', calls: 50, seconds: 1200,
+    goal: 'An inserter moves iron plates from one chest to another. Wire it so it stops by itself once the target chest holds 10 plates: pass when the target holds 10 to 14 plates, the source still holds plates, and the inserter is held by a signal condition.',
+    give: { items: { chest: 2, inserter: 1, pole: 10, 'signal-wire': 10, 'iron-plate': 50 }, techs: ['signal-wiring'] },
+    setup: () => { powerPlant(); },
+    check: () => {
+      const held = ents('inserter').some(i => i.cond && i.on === false);
+      const tgt = ents('chest').filter(c => !handOf(c, 'iron-plate')).map(c => sumInv(c, 'iron-plate')), src = ents('chest').some(c => handOf(c, 'iron-plate') && sumInv(c, 'iron-plate') > 0);
+      const n = Math.max(0, ...tgt);
+      return [held && src && n >= 10 && n <= 14, `target chest: ${n} plates (10 to 14); inserter held by a condition: ${held ? 'yes' : 'no'}`];
+    } },
+
+  { id: 'solar', system: 'solar', name: 'Sun into a battery', calls: 40, seconds: 1200,
+    goal: 'Power a lab with solar panels and store spare power in a battery bank: pass when the bank holds charge and the lab is researching.',
+    give: { items: { 'solar-panel': 4, 'battery-bank': 1, pole: 6, lab: 1, 'red-science': 20 }, techs: ['solar-energy', 'battery-banks'] },
+    check: () => {
+      const bank = ents('battery-bank').some(b => (b.charge || 0) > 0), lab = ents('lab').some(l => l.status === 'working' || (l.prog || 0) > 0);
+      return [bank && lab, `battery bank charged: ${bank ? 'yes' : 'no'}; lab researching: ${lab ? 'yes' : 'no'}`];
+    } },
+
+  { id: 'climate', system: 'climate', name: 'Heal the sky', calls: 50, seconds: 2400,
+    goal: 'Climate damage on this planet stands at 60, and storms are coming. Bring it below 50. A power plant runs west of you.',
+    give: { items: { scrubber: 2, 'tree-nursery': 2, 'lightning-rod': 4, pole: 12 }, techs: ['scrubbers', 'forestry', 'meteorology'] },
+    setup: () => { powerPlant(); curWorld().climate = 60; },
+    check: () => { const c = curWorld().climate || 0; return [c < 50, `climate damage: ${c.toFixed(1)} (below 50 to pass)`]; } },
+
+  { id: 'fission', system: 'fission', name: 'A cooled reactor', calls: 50, seconds: 1200,
+    goal: 'Run a fission reactor on the grid: fuelled, cooled with water, giving power for 2 minutes without a meltdown.',
+    give: { items: { 'offshore-pump': 1, 'fission-reactor': 1, 'fuel-rod': 5, pipe: 60, pole: 10 }, techs: ['nuclear-power'] },
+    check: () => {
+      const r = ents('fission-reactor').find(e => (e.fuel && e.fuel.n > 0 || (e.energy || 0) > 0) && Object.values(e.fnets || {}).some(n => n && n.fluid === 'water') && e.net >= 0);
+      if (r && G.power.cap > 0) G.gym.flags.since = G.gym.flags.since ?? G.time; else G.gym.flags.since = null;
+      const s = G.gym.flags.since != null ? G.time - G.gym.flags.since : 0, melt = G.gym.ev.meltdown || 0;
+      return [s >= 120 && !melt, `running cooled and fuelled for ${Math.floor(s)} of 120 s; meltdowns: ${melt}`];
+    } },
+
+  { id: 'minds', system: 'minds', name: 'A machine mind', calls: 40, seconds: 1200,
+    goal: 'Bring a machine mind online: AI capability above zero, from a compute farm on fusion power.',
+    give: { items: { 'fusion-reactor': 1, 'fusion-cell': 10, 'compute-farm': 1, pole: 10, processor: 100 }, techs: ['cold-fusion', 'machine-learning'] },
+    check: () => [!!G.ai && G.ai.cap > 0, `AI capability: ${G.ai ? +(G.ai.cap || 0).toFixed(3) : 0}`] },
+
+  { id: 'drones', system: 'drones', name: 'Drones deliver', calls: 40, seconds: 1200,
+    goal: 'Have logistic drones carry 20 iron plates from a provider chest into a requester chest. Do not put plates into the requester by hand. A power plant runs west of you.',
+    give: { items: { 'drone-dock': 1, drone: 5, 'provider-chest': 1, 'requester-chest': 1, pole: 10, 'iron-plate': 50 }, techs: ['drones'] },
+    setup: () => { powerPlant(); },
+    check: () => { const n = Math.max(0, ...ents('requester-chest').filter(c => !handOf(c, 'iron-plate')).map(c => sumInv(c, 'iron-plate'))); return [n >= 20, `plates in a requester chest: ${n} of 20`]; } },
+
+  { id: 'boosters', system: 'boosters', name: 'A boosted assembler', calls: 40, seconds: 1200,
+    goal: 'Speed up an assembler making gears with a booster tower and speed chips: pass when the assembler is boosted and has made 10 gears. A power plant runs west of you.',
+    give: { items: { 'booster-tower': 1, 'speed-chip': 2, assembler: 1, pole: 10, 'iron-plate': 60 }, techs: ['upgrade-chips', 'automation'] },
+    setup: () => { powerPlant(); },
+    check: () => { const b = ents('assembler').some(e => boostOf(e).speed > 0), n = delta('assembled', 'iron-gear'); return [b && n >= 10, `assembler boosted: ${b ? 'yes' : 'no'}; gears made: ${n} of 10`]; } },
+
+  { id: 'people', system: 'people', name: 'A village', calls: 40, seconds: 1800,
+    goal: 'Get at least 4 people living on this planet: they need homes and food.',
+    give: { items: { cottage: 3, 'market-hall': 1, grain: 300 }, techs: ['housing'] },
+    check: () => { const p = moraleOf(curWorld()).pop; return [p >= 4, `people: ${p.toFixed(1)} of 4`]; } },
+
+  { id: 'rivals', system: 'rivals', name: 'Mend relations', calls: 30, seconds: 900,
+    goal: 'You have met the rival civilization on this planet and relations are bad (-30). Raise them above -10.',
+    give: { items: { 'copper-plate': 200, 'iron-plate': 200, 'iron-gear': 200, coal: 200 } },
+    setup: () => { tick(); const r = rivalHere(); r.contact = true; r.met = G.time; r.rel = -30; },
+    check: () => { const r = rivalHere(); return [!!r && r.rel > -10, `relations: ${r ? r.rel.toFixed(1) : '?'} (above -10 to pass)`]; } },
+
+  { id: 'war', system: 'war', name: 'Send a squad', calls: 40, seconds: 1200,
+    goal: 'Train soldiers in a barracks and send them against the rival civilization on this planet.',
+    give: { items: { barracks: 1, 'gun-tower': 1, rounds: 300, 'iron-plate': 300 }, techs: ['fortifications', 'militia'] },
+    setup: () => { tick(); const r = rivalHere(); r.contact = true; r.met = G.time; },
+    check: () => { const n = (G.units || []).filter(u => u.side === 'you').length + (G.gym.flags.sent || 0); if ((G.units || []).some(u => u.side === 'you')) G.gym.flags.sent = 1; return [n > 0, `your soldiers in the field: ${(G.units || []).filter(u => u.side === 'you').length}`]; } },
+
+  { id: 'rockets', system: 'rockets', name: 'Eyes in orbit', calls: 50, seconds: 1800,
+    goal: 'Build a rocket silo, have it build a rocket, and launch a survey satellite into orbit. A power plant runs west of you.',
+    give: { items: { 'rocket-silo': 1, ...SILO_PARTS, 'survey-satellite': 1, pole: 20 }, techs: ['rocket-silo'] },
+    setup: () => { powerPlant(); },
+    check: () => [(G.sats || 0) >= 1, `satellites in orbit: ${G.sats || 0}`] },
+
+  { id: 'colonies', system: 'colonies', name: 'A second world', calls: 80, seconds: 2400,
+    goal: 'Start a colony on another planet of this system and then travel back home. A silo with a rocket ready stands east of you, and a power plant west. Colonists come from the people living here.',
+    give: { items: { 'colony-pod': 1, cottage: 6, 'market-hall': 1, grain: 600, pole: 10 }, techs: ['rocket-silo', 'colonization', 'housing'] },
+    setup: () => { G.stats.launches = Math.max(G.stats.launches || 0, 4); tick(); rivalHere().contact = true; powerPlant(); builtSilo(); },
+    check: () => [G.worlds.length >= 2 && G.player.w === 'home' && !G.flight, `colonies: ${G.worlds.length - 1}; you are on: ${G.player.w}`] },
+
+  { id: 'platforms', system: 'platforms', name: 'An orbital platform', calls: 50, seconds: 1800,
+    goal: 'Launch an orbital platform and go aboard it: stand on its deck. A silo with a rocket ready stands east of you.',
+    give: { items: { 'platform-keel': 1, 'hull-plate': 10, pole: 10 }, techs: ['rocket-silo', 'orbital-platforms'] },
+    setup: () => { G.stats.launches = Math.max(G.stats.launches || 0, 16); powerPlant(); builtSilo(); },
+    check: () => [(G.plats || []).length > 0 && isPlat(G.player.w), `platforms: ${(G.plats || []).length}; you are on: ${G.player.w}`] },
+
+  { id: 'dyson', system: 'dyson', name: 'The first collectors', calls: 50, seconds: 1800,
+    goal: 'Put 3 Dyson collectors in orbit around the sun. A silo stands east of you with its first rocket ready, and a power plant west; you hold rocket parts for more rockets.',
+    give: { items: { 'dyson-collector': 3, 'low-density-structure': 30, 'rocket-fuel': 30, 'rocket-control-unit': 30, pole: 10 }, techs: ['rocket-silo', 'dyson-swarm', 'reusable-rockets-1', 'reusable-rockets-2', 'reusable-rockets-3'] },
+    setup: () => { G.stats.launches = Math.max(G.stats.launches || 0, 1024); powerPlant(); builtSilo(); },
+    check: () => { const n = (G.dyson ? G.dyson.swarm : 0) - (G.gym.base.swarm || 0); return [n >= 3, `collectors in orbit: ${n} of 3`]; } },
+
+  { id: 'galaxy', system: 'galaxy', name: 'Another sun', calls: 40, seconds: 1200,
+    goal: 'Send a seed ship to a star near home. A silo with a rocket ready stands east of you, and a power plant west.',
+    give: { items: { 'seed-ship': 1, pole: 10 }, techs: ['rocket-silo', 'star-lifting', 'seed-ships'] },
+    setup: () => { G.stats.launches = Math.max(G.stats.launches || 0, 1024); powerPlant(); builtSilo(); },
+    check: () => { const n = (G.galaxy.fleets || []).length + (G.stats.seeded || 0); return [n >= 1, `seed ships sent: ${n}`]; } },
+
+  { id: 'mega', system: 'mega', name: 'Two spans of a ring', calls: 50, seconds: 1800,
+    goal: 'Add 2 segments to a ringworld around the home star. A silo with a rocket ready stands east of you, and a power plant west; you hold rocket parts for a second rocket.',
+    give: { items: { 'ring-span': 2, 'low-density-structure': 20, 'rocket-fuel': 20, 'rocket-control-unit': 20, pole: 10 }, techs: ['rocket-silo', 'stellar-engineering', 'ringworlds', 'reusable-rockets-1', 'reusable-rockets-2', 'reusable-rockets-3'] },
+    setup: () => { G.stats.launches = Math.max(G.stats.launches || 0, 1024); powerPlant(); builtSilo(); },
+    check: () => { const n = megaN('ring', 'home'); return [n >= 2, `ring spans around the home star: ${n} of 2`]; } },
+
+  { id: 'ruins', system: 'ruins', name: 'A Thren relic', calls: 60, seconds: 1800,
+    goal: 'Find a Thren ruin on this planet and dig out a relic.',
+    give: { items: {} },
+    check: () => [relicsHeld() > 0, `relics held: ${relicsHeld()}`] },
+
+  { id: 'warnings', system: 'help', name: 'Clear the warnings', calls: 40, seconds: 900,
+    goal: 'Some machines near you have stopped. Find them from the warnings (the card at the top left; kardashev_state hud for agents) and get every one running again until no warning is left.',
+    give: { items: { coal: 50 } },
+    setup: () => {
+      const P = G.planet, id = ORE_ID['iron-ore'];
+      for (let k = 0; k < 2; k++) {
+        const s = oreSpot('iron-ore', 2, 2, (x, y) => P.canPlace('stone-furnace', x + 2, y, 0) && !ents('burner-drill').some(d => Math.abs(d.x - x) < 5 && Math.abs(d.y - y) < 4));
+        if (!s) throw new Error('gym set-up: no iron for the warnings');
+        put('burner-drill', s[0], s[1], 1); put('stone-furnace', s[0] + 2, s[1], 0);
+      }
+    },
+    check: () => {
+      const n = (K.warnings ? K.warnings() : []).length, all = [...ents('burner-drill'), ...ents('stone-furnace')];
+      const working = all.filter(e => e.status === 'working').length;
+      if (n > 0) G.gym.flags.warned = true;
+      return [n === 0 && working === all.length, `warnings now: ${n}; machines working: ${working} of ${all.length}`];
+    } },
+];
+const BY_ID = Object.fromEntries(SCENARIOS.map(s => [s.id, s]));
+const SEED = 20261205;
+
+// ---------- running a scenario ----------
+// Called right after newGame(SEED) by the harness, the replay viewer and #gym: the same steps
+// in the same order, so an agent's run replays exactly and a person gets the same start.
+function apply(id) {
+  const sc = BY_ID[id]; if (!sc) throw new Error('unknown gym scenario ' + id);
+  G.inv = {}; for (const [k, v] of Object.entries(sc.give.items || {})) if (v > 0) G.inv[k] = v;
+  for (const t of sc.give.techs || []) G.tech.done[t] = true;
+  G.gym = { id, hand: {}, handItems: {}, ev: {}, flags: {}, base: {}, passed: null };
+  if (sc.setup) sc.setup();
+  for (const w of G.worlds) for (const L of w.layers) L.col = null;
+  rebuildAll();
+  G.gym.base = { built: { ...G.stats.built }, smelted: { ...G.stats.smelted }, assembled: { ...G.stats.assembled }, mined: { ...G.stats.mined }, lifted: G.stats.lifted || 0, techs: Object.keys(G.tech.done).length, swarm: G.dyson ? G.dyson.swarm : 0 };
+  hook();
+  return info(id);
+}
+// what the gym watches: items put in by hand (per building and item), and events by kind
+function hook() {
+  const prev = K.onHandFed && K.onHandFed.gymNext !== undefined ? K.onHandFed.gymNext : K.onHandFed;
+  const fn = (e, item, n) => { if (G.gym) { const h = G.gym.hand[e.id] || (G.gym.hand[e.id] = {}); h[item] = (h[item] || 0) + n; G.gym.handItems[item] = (G.gym.handItems[item] || 0) + n; } if (prev) prev(e, item, n); };
+  fn.gymNext = prev || null; K.onHandFed = fn;
+  const ev = G.events, push = Array.prototype.push;
+  ev.push = function (...a) { if (G.gym) for (const o of a) if (o && o.type) G.gym.ev[o.type] = (G.gym.ev[o.type] || 0) + 1; return push.apply(this, a); };
+  // samples during long waits (bench/game.mjs calls remindSample every 10 game seconds)
+  if (K.remindSample && !K.remindSample.gym) { const r = K.remindSample, f = (...a) => { try { check(); } catch (e) {} return r(...a); }; f.gym = true; K.remindSample = f; }
+}
+function check() {
+  const g = G.gym; if (!g) return null; const sc = BY_ID[g.id];
+  let ok = false, detail = '';
+  try { [ok, detail] = sc.check(); } catch (e) { detail = 'check failed: ' + (e.message || e); }
+  if (ok && !g.passed) g.passed = { t: +G.time.toFixed(1) };
+  return { id: g.id, passed: !!g.passed, passedAt: g.passed ? g.passed.t : null, now: !!ok, detail };
+}
+function info(id) {
+  const sc = BY_ID[id], sys = SYSTEMS.find(s => s.id === sc.system);
+  return { id: sc.id, name: sc.name, system: sys.name, goal: sc.goal, budget: { calls: sc.calls, gameSeconds: sc.seconds }, pockets: { ...(sc.give.items || {}) }, researched: sc.give.techs || [], mainTools: sys.tools.map(t => 'kardashev_' + t) };
+}
+window.GYM = { SYSTEMS, NOT_SYSTEMS, SCENARIOS: SCENARIOS.map(s => info(s.id)), SEED, apply, check, info, list: () => SCENARIOS.map(s => info(s.id)) };
+
+// ---------- #gym: a person plays the same scenarios ----------
+const hash = location.hash;
+if (/^#gym/.test(hash) && !/^#replay/.test(hash)) {
+  const want = (hash.match(/^#gym=([\w-]+)/) || [])[1];
+  const SAVE = 'kardashev-save', GYM_SAVE = 'kardashev-save-gym', BEST = 'kardashev-gym-best';
+  const set = Storage.prototype.setItem, get = Storage.prototype.getItem, del = Storage.prototype.removeItem;
+  Storage.prototype.setItem = function (k, v) { return set.call(this, k === SAVE ? GYM_SAVE : k, v); };
+  Storage.prototype.getItem = function (k) { return get.call(this, k === SAVE ? GYM_SAVE : k); };
+  Storage.prototype.removeItem = function (k) { return del.call(this, k === SAVE ? GYM_SAVE : k); };
+  const best = () => { try { return JSON.parse(get.call(localStorage, BEST) || '{}'); } catch (e) { return {}; } };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmtT = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); };
+  const css = document.createElement('style');
+  css.textContent = `#gymBox{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,16,10,.92);color:#f1e6cf;border:1px solid #c9973f;border-radius:8px;padding:8px 14px;font:14px Barlow,system-ui,sans-serif;max-width:min(640px,calc(100% - 16px));box-sizing:border-box}
+  #gymBox b{color:#e8c272} #gymBox .d{color:#b9a988;font-size:12.5px;margin-top:3px} #gymBox .ok{color:#9fd38a;font-weight:600} #gymBox a{color:#e8b765}
+  #gymList{position:fixed;inset:0;z-index:80;overflow:auto;background:#16120b;color:#f1e6cf;font:14px Barlow,system-ui,sans-serif;padding:24px}
+  #gymList h1{font:600 26px 'Barlow Condensed',Barlow,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#e8c272;margin:0 0 6px}
+  #gymList table{border-collapse:collapse;width:100%;max-width:1100px;margin-top:14px} #gymList td,#gymList th{padding:6px 8px;border-bottom:1px solid #3d3322;text-align:left;vertical-align:top}
+  #gymList th{color:#b9a988;font-weight:500;font-size:12.5px;text-transform:uppercase;letter-spacing:.05em} #gymList a{color:#e8b765} #gymList .d{color:#b9a988}`;
+  document.head.appendChild(css);
+  if (!want || !BY_ID[want]) {
+    const b = best(), L = document.createElement('div'); L.id = 'gymList';
+    L.innerHTML = `<h1>The gym</h1><div class="d" style="max-width:760px">Every system of the game on its own: one small task each, on the same map an AI agent gets, with the same items and the same check. Your best game time for each is kept in this browser. Agents play these through the kardashev_* tools (bench/gym in the repository).</div>
+      <table><tr><th>#</th><th>System</th><th>Task</th><th>Goal</th><th>Your best</th></tr>${SCENARIOS.map((s, i) => `<tr><td class="d">${i + 1}</td><td>${esc(SYSTEMS.find(q => q.id === s.system).name)}</td><td><a href="#gym=${s.id}" data-id="${s.id}">${esc(s.name)}</a></td><td class="d">${esc(s.goal)}</td><td>${b[s.id] ? '✓ ' + fmtT(b[s.id]) : '—'}</td></tr>`).join('')}</table>
+      <p class="d"><a href="./">Back to the game</a> · <a href="#replay">Replay an agent's gym run</a></p>`;
+    document.body.appendChild(L);
+    L.onclick = e => { const a = e.target.closest('a[data-id]'); if (a) { e.preventDefault(); location.hash = '#gym=' + a.dataset.id; location.reload(); } };
+  } else {
+    let s = SEED;
+    Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    try { localStorage.removeItem(SAVE); } catch (e) {}
+    K.startGame(false); newGame(SEED);
+    for (const w of G.worlds) for (const L of w.layers) L.col = null;
+    rebuildAll(); K.cam.x = G.player.x; K.cam.y = G.player.y;
+    const inf = apply(want), sc = BY_ID[want];
+    K.cam.x = G.player.x; K.cam.y = G.player.y;
+    const box = document.createElement('div'); box.id = 'gymBox';
+    box.innerHTML = `<div><b>Gym · ${esc(inf.name)}</b> <span class="d">${esc(inf.system)}</span></div><div style="margin-top:4px">${esc(inf.goal)}</div><div class="d" id="gymNow"></div><div class="d"><a href="#gym" id="gymBack">All tasks</a> · <a href="#gym=${want}" id="gymAgain">Start again</a></div>`;
+    document.body.appendChild(box);
+    const go = h => e => { e.preventDefault(); location.hash = h; location.reload(); };
+    document.getElementById('gymBack').onclick = go('#gym'); document.getElementById('gymAgain').onclick = go('#gym=' + want);
+    let done = false;
+    setInterval(() => {
+      const r = check(); if (!r) return;
+      const left = sc.seconds - G.time;
+      document.getElementById('gymNow').innerHTML = r.passed ? `<span class="ok">Passed at ${fmtT(r.passedAt)} game time.</span> ${esc(r.detail)}` : `${esc(r.detail)} · ${left > 0 ? fmtT(left) + ' of game time left' : 'out of time (keep going for practice)'}`;
+      if (r.passed && !done) { done = true; const b = best(); if (!b[want] || r.passedAt < b[want]) { b[want] = r.passedAt; set.call(localStorage, BEST, JSON.stringify(b)); } }
+    }, 500);
+  }
+}
+}

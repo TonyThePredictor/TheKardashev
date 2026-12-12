@@ -394,7 +394,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; u
 function setCursor(it) { if (it && ui.bp) { ui.bp = null; hbKey = ''; } if (it !== ui.cursor) ui.wireA = null; ui.pipe = null; ui.tapGhost = null; ui.cursor = it; if (it && !(BUILD[it] && BUILD[it].rot)) ui.dir = 0; updateHover(); renderHotbar(); }
 
 // ---------- hotbar ----------
-function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)); }
+function known(it) { return (G.inv[it] || 0) > 0 || RECIPES.some(r => r.out[it] && recipeUnlocked(r)) || itemKnown(it); }
 function hotbarItems() { return hotbarGrouped(HOTBAR.filter(it => known(it) && hotbarMet(it))).flatMap(g => g[1]); }
 function hotbarPick(it) {
   if (ui.cursor === it) { setCursor(null); return; }
@@ -468,8 +468,10 @@ function techRoad() {
   return '<h4 style="margin-top:16px">The road ahead</h4><div class="road">' + by.map((list, i) => { if (!list.length || i > G.age + 1) return '';
     const done = list.filter(t => G.tech.done[t.id]).length;
     return `<div class="lane"><b class="${i === G.age ? 'now' : ''}">${esc(AGES[i].name)}<span>${done} of ${list.length}${i === G.age ? ' · now' : ''}</span></b><div class="nodes">${list.map(t => { const d = G.tech.done[t.id], av = !d && techAvailable(t);
+      // research further on than the next step stays a blank: it gets its name when what it needs is done
+      if (!techShown(t)) return '<span class="nd q" title="Opens further on">?</span>';
       return `<span class="nd${d ? ' d' : av ? ' a' : ''}${G.tech.cur === t.id ? ' cur' : ''}"${av ? ` data-tech="${t.id}"` : ''} title="${esc(t.text)}">${esc(t.name)}</span>`; }).join('')}</div></div>`; }).join('') +
-    (G.age + 2 < AGES.length ? `<p style="color:var(--mute);font-size:13px;margin:6px 0 0">Later ages show here as you reach them.</p>` : '') + '</div>';
+    (G.age + 2 < AGES.length ? `<p style="color:var(--mute);font-size:13px;margin:6px 0 0">A ? is research further on: it gets its name when what it needs is done. Later ages show here as you reach them.</p>` : '') + '</div>';
 }
 // a machine window leads with what is wrong and how to fix it
 function statusFix(e, txt, cls) {
@@ -535,7 +537,10 @@ function renderWin(force) {
         return `<div class="crow${m ? '' : ' cant'}" data-craft="${id}" data-tip="recipe:${id}">${img(it, 34)}<div><b>${esc(name(it))}</b><small>${need}</small></div><span class="mk">${m ? 'Make ' + (m >= 50 ? '50+' : m) : 'Short'}</span></div>`; }).join('') + '</div>';
     }
     if (!shown.length) html += `<p style="color:var(--mute)">Nothing you can make matches “${esc(q)}”.</p>`;
-    if (locked && !q) html += `<div class="more">${locked} more things unlock with research. They appear here when you can make them.</div>`;
+    // one step ahead, as silhouettes: what research you can start now would let you make (its shape, and the research's name)
+    const soon = !q && tab === 'All' ? nextItemIds().filter(it => RECIPES.some(r => r.out[it] && !r.by)).slice(0, 12) : [];
+    if (soon.length) html += `<h4>Next, with research</h4><div class="sils">${soon.map(it => `<span class="sil" data-tip="next:${it}"><img src="${iconURL(it)}" width="34" height="34" alt=""><small>${esc(TECH[itemNext(it)].name)}</small></span>`).join('')}</div>`;
+    if (locked > soon.length && !q) html += `<div class="more">${locked - soon.length} more things unlock with research further on. They appear here when you can make them.</div>`;
     html += '</div></div>';
   } else if (w === 'tech') {
     title = 'Research';
@@ -955,6 +960,8 @@ function ratioHTML(r, speed, label) {
   return `<div style="margin-top:4px">${label}: ${outs.map(o => o + '/min').join(', ')}</div>${lines}${fins}`;
 }
 function tipHTML(kind, id) {
+  // a silhouette: something one research away, unnamed until it is yours
+  if (kind === 'next') { const t = TECH[itemNext(id)]; return `<b>Something new</b><div style="color:var(--mute)">${t ? `Research <b style="color:var(--ink)">${esc(t.name)}</b> to find out what it is.` : 'It opens further on.'}</div>`; }
   if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
     const flu = (o, w) => Object.keys(o || {}).map(f => `<div style="display:flex;gap:6px;align-items:center">${img('fl-' + f, 20)} ${w} ${o[f]} ${esc(FLUIDS[f].name)}</div>`).join('');
     if (r.fin || r.fout || !out) return `<b>${esc(r.name || name(out))}${out && r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${out ? descHTML(out) : ''}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))}</div>`).join('')}${flu(r.fin, 'takes')}${flu(r.fout, 'makes')}<div style="color:var(--mute)">${r.t}s in ${r.by === 'distiller' ? 'an oil distiller' : 'a reactor vat'}${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${out ? ratioHTML(r, 1, 'One machine') : ''}`;

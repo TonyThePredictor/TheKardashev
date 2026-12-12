@@ -559,7 +559,7 @@ export const TESTS = [
     },
     judge: () => [true, 'the galaxy, seeds and megaprojects are described'] },
 
-  { name: 'worlds', system: 'strange worlds and how to colonize them', give: {},
+  { name: 'worlds', system: 'strange worlds and how to colonize them', give: { techs: ['rocket-silo'] }, // the planets topic opens with the space programme (rules v8)
     async play(a) {
       const p = await a.do('planets'); const ashen = need((p.planets || []).find(q => q.id === 'ashen'), 'planets: Ashen');
       need(ashen.character || ashen.rules, 'planets: Ashen rules (character)');
@@ -675,7 +675,9 @@ export const TESTS = [
   { name: 'manual-coverage', system: 'the manual covers every building and names tools, not only keys', give: { items: {} },
     async play(a) { const m = await a.do('manual'); need(m.topics && m.topics.belts, 'manual topics'); },
     judge: () => {
-      const seen = new Set(); for (const t of Object.keys(MANUAL_TIPS)) for (const b of window.KARDASHEV.tools.find(x => x.name === 'kardashev_manual').run({ topic: t }).buildings || []) seen.add(b.id);
+      // which topic covers each building, whatever this game has disclosed so far (the manual itself tells only what was met)
+      const MK = window.KARDASHEV.manualKinds, MI = window.KARDASHEV.manualItems, seen = new Set();
+      for (const t of Object.keys(MANUAL_TIPS)) for (const k of Object.keys(ITEMS)) if (DESC[k] && (ITEMS[k].place && BUILD[ITEMS[k].place] && (MK[t] || []).includes(BUILD[ITEMS[k].place].kind) || (MI[t] || []).includes(k))) seen.add(k);
       const missing = Object.keys(ITEMS).filter(k => ITEMS[k].place && DESC[k] && !seen.has(k));
       const names = new Set(window.KARDASHEV.tools.map(t => t.name)), bad = [];
       for (const tips of Object.values(MANUAL_TIPS)) for (const tip of tips) {
@@ -752,9 +754,11 @@ export const TESTS = [
       const m2 = /did you mean ([a-z0-9-]+)/.exec(c.error); need(m2 && m2[1] === 'circuit', 'craft error: close ids: ' + c.error);
       await a.do('craft', { recipe: m2[1] });
       // research out of order
+      // research further on than the next step answers like an unknown id, and no hint names it (rules v8)
       const q = await a.call('research', { tech: 'logistic-science' }); need(q.ok === false, 'research out of order worked?');
-      const m3 = /first research ([a-z0-9-]+)/.exec(q.error); need(m3, 'research error: what is missing: ' + q.error);
-      await a.do('research', { tech: m3[1] });
+      need(/unknown technology/.test(q.error) && !/did you mean[^;]*logistic-science/.test(q.error), 'research error: far research is unknown: ' + q.error);
+      const st = await a.do('state'); need(st.research.available.includes('automation'), 'state: what can start now');
+      await a.do('research', { tech: 'automation' });
       // smelting recipe in an assembler
     },
     judge: () => [G.tech.cur === 'automation' && [...G.planet.ents.values()].some(e => e.type === 'stone-furnace' && e.fuel && e.fuel.n >= 5), 'cur ' + G.tech.cur] },
@@ -924,7 +928,8 @@ export const TESTS = [
       const m = await a.do('manual', { topic: 'research' }); need(/research queue/i.test(m.text.join(' ')), 'manual: the research queue');
       const s = await steam(a), lk = await a.look(10), spot = a.block(lk, 3, 3, OPEN, s.pole);
       await a.do('place', { item: 'lab', x: spot[0], y: spot[1] }); await poleLine(a, s.pole, [spot[0] + 1, spot[1] - 1], 5);
-      const bad = await a.call('research', { tech: 'long-inserters', queue: true }); need(bad.ok === false && /automation/.test(bad.error), 'queue: says what to queue first');
+      // before Automation is queued, what follows it is not known yet (rules v8); once queued, it can be queued behind it
+      const bad = await a.call('research', { tech: 'long-inserters', queue: true }); need(bad.ok === false && /unknown technology/.test(bad.error), 'queue: far research is unknown: ' + bad.error);
       await a.do('research', { tech: 'automation', queue: true }); const q = await a.do('research', { tech: 'long-inserters', queue: true });
       need(Array.isArray(q.queue) && q.queue.includes('long-inserters'), 'queue: lists the queue');
       await a.do('feed', { item: 'red-science' });
@@ -1035,7 +1040,7 @@ export const TESTS = [
     },
     judge: () => { const c = [...G.planet.ents.values()].find(e => e.type === 'chest'); return [!!c && Object.values(c.inv).reduce((s, n) => s + n, 0) > 0, 'chest: ' + JSON.stringify(c && c.inv)]; } },
 
-  { name: 'smoke-cloud', system: 'the smoke cloud: drifts, trees soak it up, angers the rival', give: { items: { 'stone-furnace': 6, coal: 300, 'iron-ore': 300 } },
+  { name: 'smoke-cloud', system: 'the smoke cloud: drifts, trees soak it up, angers the rival', give: { items: { 'stone-furnace': 6, coal: 300, 'iron-ore': 300 }, techs: ['forced-draught'] }, // the climate topic opens with a shortcut (rules v8)
     async play(a) {
       const m = await a.do('manual', { topic: 'climate' }); need(/Smoke drifts/.test(m.text.join(' ')), 'manual: smoke cloud');
       const lk = await a.look(10), [x, y] = need(a.block(lk, 6, 4, OPEN), 'no room');

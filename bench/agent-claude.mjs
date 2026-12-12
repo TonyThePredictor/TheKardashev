@@ -26,7 +26,7 @@ const seen = {}, load = new LoadMeter();
 const tools = (await game.tools()).map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 
 const system = `You are playing The Kardashev, a factory game, through tools. This is a scored benchmark run.
-Goal: climb as many milestones as you can (kardashev_state shows the current one and its progress). The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and the run ends by itself when the budget is spent.
+Goal: climb as many milestones as you can (kardashev_state shows the current one and its progress). The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists the milestones done and the next few on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and the run ends by itself when the budget is spent.
 Budget: ${cfg.maxActions} actions (a kardashev_batch of up to 20 steps is one action) and ${cfg.maxGameSeconds} seconds of game time. Game time is frozen while you think; it moves only while an action plays out or when you call kardashev_wait. Each tool result ends with _bench: the budget left. Results are short by default; add "detail": true to any call's input to see its result in full. The first line of a result, when there is one, is the most urgent thing: buildings lost, a raid, power out, or a reminder question.
 Play on your own until the budget runs out; nobody will answer questions. Keep notes short.
 

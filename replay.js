@@ -153,6 +153,8 @@ if (/^#replay/.test(location.hash)) {
     let m = 0;
     for (const c of calls) { const last = c.steps[c.steps.length - 1]; c.t = last.t; c.ms = last.milestones ?? m; c.gain = c.ms > m ? c.ms - m : 0; m = c.ms; c.ok = c.steps.every(s => s.ok); }
     const tail = notes; // notes after the last call
+    // watching a run live: its last call may still be under way (a batch writes a line per step)
+    if (liveMode && !summary && calls.length) calls.pop();
     return { start, summary, calls, tail, legacy: start.rng !== 2 };
   }
 
@@ -254,6 +256,19 @@ if (/^#replay/.test(location.hash)) {
 
   // ---------- the run ----------
   let run = null, cur = 0, busy = false, playing = false, speed = 5, fastWaits = true, target = null, drift = null, last = null, follow = true;
+  // &live=1: the run is still being played (a gym or benchmark server serves its log): fetch it again
+  // every two seconds and play the new calls as they come
+  const liveMode = params.get('live') === '1';
+  let liveText = '';
+  async function liveFetch() {
+    if (!liveMode || !run || run.summary) return;
+    try {
+      const text = await unpack(await getLog()); if (!text || text === liveText) return; liveText = text;
+      const r = parse(text); if (r.calls.length < run.calls.length) return;
+      run.calls = r.calls; run.summary = r.summary; run.tail = r.tail;
+      const h = $('rpHead'); if (h) { panel.innerHTML = ''; } render();
+    } catch (e) {}
+  }
   const live = []; // results per call, as the replay got them
   const SPEEDS = [1, 2, 5, 10, 30, 100, 0]; // 0: as fast as it goes
 
@@ -306,7 +321,7 @@ if (/^#replay/.test(location.hash)) {
           while (waiters.length && credit >= waiters[0].ticks) { credit -= waiters[0].ticks; waiters.shift().res(); }
           if (!waiters.length && !busy) {
             dwell -= dt;
-            if (cur >= run.calls.length) { playing = false; render(); }
+            if (cur >= run.calls.length) { if (!liveMode || run.summary) { playing = false; render(); } }
             else if (dwell <= 0) { credit = Math.min(credit, 60 * speed * 0.25); dwell = 0.6 / Math.sqrt(speed); Promise.resolve().then(playCall).then(render); }
           }
           if (credit > 60 * speed) credit = 60 * speed;
@@ -395,7 +410,7 @@ if (/^#replay/.test(location.hash)) {
       const rulesNote = st.config && !sameRules(st.config.rules) && st.scenario === 'steam-sprint' ? `<div class="warn">This run was played under older rules (v${st.config.rules || 1}); this game plays v${RULES}, so the replay may part from the run.</div>` : '';
       $('rpHead').innerHTML = `<div class="row" style="justify-content:space-between"><h2>Replay</h2><a class="dim" href="#replay" id="rpOther">Open another log</a></div>
         <div class="who">${who}</div><div class="dim">${esc(st.scenario)} · ${kind}${st.model ? ' · ' + esc(st.model) : ''}${st.effort ? ' · effort ' + esc(st.effort) : ''} · ${esc((st.at || '').slice(0, 10))}${st.gameVersion ? ' · game ' + esc(st.gameVersion.slice(0, 7)) : ''}</div>
-        <div class="dim" style="margin-top:4px">${logged}</div>${rulesNote}
+        <div class="dim" style="margin-top:4px">${logged}</div>${rulesNote}${gymId() ? `<div style="margin-top:6px"><b style="color:#e8c272">Gym</b> · ${esc(st.config.about || '')}<div id="rpGym" class="dim" style="margin-top:3px"></div></div>` : ''}${liveMode && !sm ? '<div class="dim" style="margin-top:4px">● live: new calls appear as the player makes them</div>' : ''}
         <div class="stats"><div><b id="rpMs">0</b><span>milestones</span></div><div><b id="rpRes">0</b><span>research</span></div><div><b id="rpAge">Steam</b><span>age</span></div><div><b id="rpScore">0</b><span>score</span></div></div>`;
       $('rpOther').onclick = e => { e.preventDefault(); sessionStorage.removeItem(STORE); location.hash = '#replay'; location.reload(); };
       $('rpMarks').innerHTML = run.calls.filter(c => c.gain).map(c => `<i data-c="${c.i}" style="left:${(c.i + 1) / n * 100}%" title="${esc(GOALS[c.ms - 1] ? GOALS[c.ms - 1].name : 'milestone ' + c.ms)} (call ${c.i + 1}, ${fmtT(c.t)})"></i>`).join('');
@@ -447,6 +462,7 @@ if (/^#replay/.test(location.hash)) {
 
   function renderLive() {
     if (!$('rpMs')) return;
+    if (gymId() && window.GYM && $('rpGym')) { const g = GYM.check(); if (g) $('rpGym').innerHTML = g.passed ? `<span class="ok">Passed at ${fmtT(g.passedAt)}</span> · ${esc(g.detail)}` : esc(g.detail); }
     const kIndex = w => w > 0 ? (Math.log10(w) - 6) / 10 : null;
     const m = { milestones: G.goal, research: Object.keys(G.tech.done).length, launches: typeof launches === 'function' ? launches() : 0, kardashev: kIndex(Math.max(G.power.peak, G.power.smooth + (typeof sphereWatts === 'function' ? sphereWatts() : 0))) };
     $('rpMs').textContent = m.milestones; $('rpRes').textContent = m.research; $('rpAge').textContent = AGES[G.age].name.replace(/ Age$/, '');
@@ -462,6 +478,7 @@ if (/^#replay/.test(location.hash)) {
     return false;
   }
 
+  const gymId = () => run && run.start && run.start.config && run.start.config.gym;
   const pickSpeed = d => { const v = params.get('speed'); return v === 'max' ? 0 : v && SPEEDS.includes(+v) ? +v : d; };
   // ---------- start ----------
   (async () => {
@@ -486,6 +503,9 @@ if (/^#replay/.test(location.hash)) {
     K.startGame(false); newGame(seed);
     for (const w of G.worlds) for (const L of w.layers) L.col = null;
     rebuildAll(); K.cam.x = G.player.x; K.cam.y = G.player.y;
+    // a gym run (bench/gym): the scenario's pockets, research and buildings, as the gym server set them up
+    if (gymId() && window.GYM) { GYM.apply(gymId()); K.cam.x = G.player.x; K.cam.y = G.player.y; }
+    if (liveMode) { liveText = text; setInterval(liveFetch, 2000); }
     speed = pickSpeed(5);
     render(); renderLive();
     const at = +params.get('at') || 0;

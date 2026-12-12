@@ -14,7 +14,7 @@ export const LAYERS = [
   ['simulation', ['data.js', 'world.js', 'fluids.js', 'trains.js', 'circuits.js', 'logistics.js', 'program.js', 'weather.js', 'ai.js', 'rival.js',
     'galaxy.js', 'platform.js', 'sim.js', 'planets.js', 'people.js', 'links.js', 'megaprojects.js', 'ruins.js', 'stats.js', 'farworlds.js']],
   ['view', ['render.js', 'diorama.js']],
-  ['ui', ['guide.js', 'ui.js', 'space.js', 'manual.js', 'share.js', 'update.js']],
+  ['ui', ['guide.js', 'ui.js', 'space.js', 'manual.js', 'share.js', 'update.js', 'systems-guide.js']],
   ['modes', ['api.js', 'demo.js', 'replay-snap.js', 'gym.js', 'bench-mode.js', 'replay.js']],
 ];
 

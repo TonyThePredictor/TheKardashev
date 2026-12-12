@@ -1023,14 +1023,19 @@ function worldTip() {
 const stormLost = {};
 // the guided first hour: steps with counters and how to do the current one on this device
 let guideKey = '';
-// the milestone card folds down to its name and progress bar and opens again: the × style button, or a tap on the folded card.
-// The choice is kept in this browser.
-{ const tr = $('tr'), b = $('trMin');
-  const set = min => { tr.classList.toggle('min', min); b.textContent = min ? '+' : '−'; b.setAttribute('aria-expanded', !min); b.setAttribute('aria-label', min ? 'Expand the milestone card' : 'Minimize the milestone card'); try { localStorage.setItem('kardashev-card-min', min ? '1' : ''); } catch (e) { /* private mode */ } };
-  let saved = false; try { saved = localStorage.getItem('kardashev-card-min') === '1'; } catch (e) { /* private mode */ }
+// the corner cards fold down and open again with their − / + button; the choice is kept in this browser.
+// Folded, the milestone card keeps its name and progress bar (a tap on it opens it again); the age card keeps the age,
+// the ladder of ages, warnings and a one-line "made per minute" (a tap there still opens the ages).
+function foldCard(card, btn, key, what, tapOpens) {
+  const c = $(card), b = $(btn);
+  const set = min => { c.classList.toggle('min', min); b.textContent = min ? '+' : '−'; b.setAttribute('aria-expanded', !min); b.setAttribute('aria-label', (min ? 'Expand ' : 'Minimize ') + what); try { localStorage.setItem(key, min ? '1' : ''); } catch (e) { /* private mode */ } };
+  let saved = false; try { saved = localStorage.getItem(key) === '1'; } catch (e) { /* private mode */ }
   set(saved);
-  b.onclick = e => { e.stopPropagation(); set(!tr.classList.contains('min')); };
-  tr.addEventListener('click', () => { if (tr.classList.contains('min')) set(false); }); }
+  b.onclick = e => { e.stopPropagation(); set(!c.classList.contains('min')); };
+  if (tapOpens) c.addEventListener('click', () => { if (c.classList.contains('min')) set(false); });
+}
+foldCard('tr', 'trMin', 'kardashev-card-min', 'the milestone card', true);
+foldCard('tl', 'tlMin', 'kardashev-age-min', 'the age card', false);
 function renderGuide(g) {
   const gd = g && guideFor(g), tr = $('tr');
   tr.classList.toggle('guided', !!gd);

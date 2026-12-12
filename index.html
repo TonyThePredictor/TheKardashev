@@ -63,7 +63,13 @@ canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:
 #tr .rw img{width:22px;height:22px}
 .trx{position:absolute;top:6px;right:6px;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--mute);font:600 18px/1 Barlow,sans-serif;cursor:pointer;padding:0}
 .trx:hover{color:var(--ink);background:rgba(255,255,255,.08)}
-#tr h3,#tr .g{padding-right:22px}
+#tr h3,#tr .g,#tl .age{padding-right:22px}#tl{position:fixed}
+#tl.min{padding-top:8px;padding-bottom:8px}
+#tl.min .k,#tl.min .bar,#tl.min .row:not(.dep),#tl.min .row.dep.surf{display:none!important}
+#tl.min #pulse{display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:6px;padding-top:5px}
+#tl.min #pulse[hidden]{display:none}
+#tl.min #pulse .ph,#tl.min #pulse .pr span,#tl.min #pulse .pr svg{display:none}
+#tl.min #pulse::after{content:'per min';align-self:center;color:var(--mute);font-size:11px}@media(max-width:700px){#tl.min #pulse::after{display:none}}#tl.min #pulse .pr{display:flex;gap:4px;margin:0}#tl.min #pulse .pr b{min-width:0;font-size:14px}
 #tr.min{cursor:pointer;padding-top:8px;padding-bottom:8px}
 #tr.min #ghint,#tr.min #gsteps,#tr.min #ghow,#tr.min #grew,#tr.min #res{display:none!important}
 #tr.min .g{font-size:17px}#tr.min .bar{margin-top:6px}
@@ -395,6 +401,7 @@ canvas#world{will-change:transform}
 <canvas id="world" aria-label="Factory map"></canvas>
 
 <div id="tl" class="card" title="Ages and the Kardashev scale">
+  <button class="trx" id="tlMin" type="button" aria-label="Minimize the age card" aria-expanded="true">−</button>
   <div class="age" id="ageName">Steam Age</div>
   <div class="ladr" id="ladr" title="The eight ages"></div>
   <div class="k"><b id="kval">K —</b><span id="planetName">planet Ember</span></div>

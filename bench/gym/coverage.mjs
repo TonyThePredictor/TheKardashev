@@ -10,7 +10,8 @@ const g = await Game.open();
 const r = await g.page.evaluate(() => ({ build: Object.keys(BUILD), tools: KARDASHEV.tools.map(t => t.name.replace(/^kardashev_/, '')), systems: GYM.SYSTEMS, not: GYM.NOT_SYSTEMS, scen: GYM.SCENARIOS.map(s => ({ id: s.id, system: s.system })), noSteps: GYM.SCENARIOS.filter(s => !(GYM.STEPS[s.id] || []).length).map(s => s.id), extraSteps: Object.keys(GYM.STEPS).filter(k => !GYM.SCENARIOS.some(s => s.id === k)), scenSys: GYM.SCENARIOS.map(s => s.system), badIds: GYM.list().flatMap(s => [...s.researched.filter(t => !TECH[t]).map(t => s.id + ': research ' + t), ...Object.keys(s.pockets).filter(i => !ITEMS[i]).map(i => s.id + ': item ' + i)]) }));
 await g.close();
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const files = [...html.matchAll(/<script src="([\w.-]+\.js)"/g)].map(m => m[1]);
+// gym.js names game files without their folder (src/<layer>/)
+const files = [...html.matchAll(/<script src="([\w./-]+\.js)"/g)].map(m => m[1].split('/').pop());
 const owned = (key) => new Set(r.systems.flatMap(s => s[key] || []));
 const builds = new Set([...owned('builds'), ...owned('world')]), tools = owned('tools'), fl = new Set([...owned('files'), ...r.not]);
 const sysNames = new Set(r.systems.map(s => s.name));

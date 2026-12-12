@@ -9,14 +9,8 @@ import * as espree from 'espree';
 import * as eslintScope from 'eslint-scope';
 import { gameFiles, declaredBy, ROOT } from './game-files.mjs';
 
-export const LAYERS = [
-  ['boot', ['replay-boot.js']],
-  ['simulation', ['data.js', 'world.js', 'fluids.js', 'trains.js', 'circuits.js', 'logistics.js', 'program.js', 'weather.js', 'ai.js', 'rival.js',
-    'galaxy.js', 'platform.js', 'sim.js', 'planets.js', 'people.js', 'links.js', 'megaprojects.js', 'ruins.js', 'stats.js', 'farworlds.js']],
-  ['view', ['render.js', 'diorama.js']],
-  ['ui', ['guide.js', 'ui.js', 'space.js', 'manual.js', 'share.js', 'update.js']],
-  ['modes', ['api.js', 'disclosure.js', 'demo.js', 'replay-snap.js', 'gym.js', 'bench-mode.js', 'replay.js']],
-];
+// a game file's layer is its folder: src/<layer>/<file>.js, lowest first
+export const LAYERS = ['boot', 'simulation', 'view', 'ui', 'modes'];
 
 // file -> names it uses from a higher layer today (drawing helpers from render.js)
 const KNOWN = {
@@ -31,11 +25,12 @@ const KNOWN = {
 };
 
 const base = f => f.split('/').pop();
-const layerOf = new Map(LAYERS.flatMap(([, fs_], i) => fs_.map(f => [f, i])));
+
 const files = gameFiles();
+const layerOf = new Map(files.map(f => { const m = /^src\/([\w-]+)\/[^/]+\.js$/.exec(f); return [base(f), m ? LAYERS.indexOf(m[1]) : -1]; }).filter(([, i]) => i >= 0));
 const by = declaredBy();
 const problems = [];
-for (const f of files) if (!layerOf.has(base(f))) problems.push(`${f} has no layer: add it to LAYERS in tools/layers.mjs`);
+for (const f of files) if (!layerOf.has(base(f))) problems.push(`${f} has no layer: put it in src/<layer>/, one of ${LAYERS.join(', ')}`);
 for (const f of files) {
   const mine = layerOf.get(base(f)); if (mine === undefined) continue;
   const ast = espree.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'), { ecmaVersion: 'latest', sourceType: 'script', range: true });
@@ -45,7 +40,7 @@ for (const f of files) {
     if (d && d !== f && layerOf.get(base(d)) > mine) up.add(r.identifier.name + ' (' + d + ')');
   }
   const known = new Set(KNOWN[base(f)] || []);
-  for (const u of up) if (!known.has(u.split(' ')[0])) problems.push(`${f} (${LAYERS[mine][0]}) uses ${u} from a higher layer`);
+  for (const u of up) if (!known.has(u.split(' ')[0])) problems.push(`${f} (${LAYERS[mine]}) uses ${u} from a higher layer`);
   for (const k of known) if (![...up].some(u => u.startsWith(k + ' '))) problems.push(`${f} no longer uses ${k}: remove it from KNOWN in tools/layers.mjs`);
 }
 if (problems.length) { console.error(problems.join('\n')); process.exit(1); }

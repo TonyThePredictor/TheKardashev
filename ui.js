@@ -1088,6 +1088,10 @@ function drainEvents() {
     else if (ev.type === 'deckfall') { toast(`<b>Decks lost</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) : ''}: ${ev.n} deck tile${ev.n > 1 ? 's' : ''} fell into the clouds${ev.lost ? `, taking ${ev.lost} building${ev.lost > 1 ? 's' : ''} with ${ev.lost > 1 ? 'them' : 'it'}` : ''}.`, 7000); if (ev.w === G.player.w) { shake = 5; sfx('cavein'); } }
     else if (ev.type === 'colony') { toast(`<b>Colony founded</b> on ${esc(PLANET[ev.dest].name)}. The hub holds drills, furnaces, solar panels and belts. Press M to see the system.`, 9000); sfx('goal'); shake = 8; for (let i = 0; i < 40; i++) { const w = worldOf(ev.dest), L = w.land; parts.push({ x: L.x + 1.5 + (Math.random() - .5) * 2, y: L.y + 1.5 + (Math.random() - .5) * 2, vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, r: .3, life: 1.8, max: 1.8, col: 'rgba(200,190,170,A)', alpha: .7 }); } }
   }
+  // a system that opened (research, a new age, first contact, storms): a card names it once (disclosure.js)
+  const KD = window.KARDASHEV;
+  if (KD.discloseCards && !ui.demo && (!G.codex || G.events.some(e => e.type === 'research' || e.type === 'age' || e.type === 'contact' || e.type === 'storm')))
+    for (const b of KD.discloseCards()) toast(`<b>New: ${esc(b.title)}</b> ${esc(String(b.text || '').split(/(?<=\.)\s/)[0])}`, 9000);
   G.events.length = 0;
 }
 

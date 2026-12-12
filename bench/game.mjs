@@ -80,6 +80,12 @@ export class Game {
     }, seed);
   }
 
+  // the names of the tools open now (disclosure.js): tool lists show only these
+  async openTools() {
+    const names = await this.page.evaluate(() => window.KARDASHEV.tools.filter(t => !window.KARDASHEV.toolOpen || window.KARDASHEV.toolOpen(t.name)).map(t => t.name));
+    return new Set([...names, WAIT_TOOL.name]);
+  }
+
   async tools() {
     const list = await this.page.evaluate(() => window.KARDASHEV.tools.map(({ run, ...d }) => d));
     // every tool takes "detail": true for its result in full (the harness shortens results by default: present.mjs)
@@ -104,6 +110,9 @@ export class Game {
         const rem = K.reminder({ tool: bad && bad.tool || name, ok: !bad, error: bad && bad.error, input: bad && bad.tool ? bad.input : input });
         if (rem) result = { reminder: rem.text, ...result }; // first, so it is read
       }
+      // progressive disclosure: an age or a system that opened since the last call is briefed once (disclosure.js)
+      const brief = K.disclose ? K.disclose() : [];
+      if (brief.length && result && typeof result === 'object') result.briefing = brief;
       if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
       if (result && result.entity) { const { entity, ...rest } = result; result = rest; }
       return { result, gameSeconds: +(G.time - t0).toFixed(2) };
@@ -129,7 +138,8 @@ export class Game {
       told.splice(30);
       const g = GOALS[G.goal];
       const rem = K.reminder ? K.reminder({ tool: 'kardashev_wait', ok: true }) : null;
-      return { result: { ...(rem ? { reminder: rem.text } : {}), ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
+      const brief = K.disclose ? K.disclose() : [];
+      return { result: { ...(rem ? { reminder: rem.text } : {}), ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}), ...(brief.length ? { briefing: brief } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
     }, s);
   }
 

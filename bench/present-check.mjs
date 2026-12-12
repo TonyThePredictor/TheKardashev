@@ -47,4 +47,9 @@ ok('the tool index lists core tools with arguments', () => {
   const ix = toolIndex([{ name: 'kardashev_state', description: 'Read it. More.', inputSchema: { properties: { note: {} } } }, { name: 'kardashev_rotate', description: 'x', inputSchema: {} }]);
   assert.equal(ix.core[0], 'state(): Read it.'); assert.equal(ix.more, 'rotate');
 });
+ok('a briefing leads the headline, is never cut, and is lifted out of a batch', () => {
+  const br = [{ kind: 'system', id: 'oil', title: 'Oil', text: 'x'.repeat(5000) }];
+  const p = present({ ok: true, ran: 1, of: 1, results: [{ step: 1, tool: 'kardashev_wait', ok: true, briefing: br }] }, { tool: 'kardashev_batch' });
+  assert.match(p.headline, /^NEW: Oil\./); assert.equal(p.body.briefing[0].text.length, 5000); assert.equal(p.body.results[0].briefing, undefined);
+});
 console.log(`${n} checks passed`);

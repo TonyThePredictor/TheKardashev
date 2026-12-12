@@ -9,11 +9,12 @@
   "scripts": {
     "setup": "npm ci && npm --prefix bench ci && npm --prefix mcp ci",
     "serve": "npx --yes http-server -p 8123 -c-1 .",
-    "test": "npm run lint && npm run test:manual && npm run test:present && npm run test:disclosure && npm run test:replay && npm run test:parity && npm run test:gym && npm run test:mcp",
+    "test": "npm run lint && npm run test:manual && npm run test:present && npm run test:disclosure && npm run test:replay && npm run test:windows && npm run test:parity && npm run test:gym && npm run test:mcp",
     "test:manual": "node bench/build-manual.mjs --check",
     "test:present": "node bench/present-check.mjs",
     "test:disclosure": "node bench/disclosure-check.mjs",
     "test:replay": "node bench/replay-check.mjs",
+    "test:windows": "node bench/window-check.mjs",
     "test:parity": "node bench/parity/run.mjs",
     "test:gym": "node bench/gym/coverage.mjs && node bench/gym/selftest.mjs",
     "test:mcp": "npm --prefix mcp test",

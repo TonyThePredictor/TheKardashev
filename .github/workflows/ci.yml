@@ -32,6 +32,8 @@ jobs:
         run: npm run test:manual
       - name: Same actions, same seed, same end state
         run: npm run test:replay
+      - name: Machine windows
+        run: npm run test:windows
       - name: Parity tests (every system works from the agent tools)
         run: npm run test:parity
       - name: Gym coverage and selftest

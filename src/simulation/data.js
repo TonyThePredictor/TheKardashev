@@ -612,7 +612,7 @@ const GOALS = [
     check: g => [g.stats.assembled['green-science'] || 0, 30], reward: { 'inserter': 10 } },
   { id: 'mw',      name: 'One megawatt',       hint: 'Run 1 MW at once. That is Kardashev 0.00.',
     check: g => [Math.min(1e6, g.power.peak), 1e6], fmt: 'power', reward: { 'steam-engine': 2 } },
-  { id: 'indus',   name: 'Industrial Revolution', hint: 'Research the last steam age technology.',
+  { id: 'indus',   name: 'Industrial Revolution', hint: 'Research Industrial Revolution, the last steam age technology.',
     check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: { 'steel-plate': 20 } },
   { id: 'oil',     name: 'Black gold',         hint: 'Research Oil processing. Put an oil well on a black seep and pipe the crude to a distiller.',
     check: g => [Math.min(100, ((g.stats.fluids || {}).naphtha || 0) / 10), 100], reward: { 'storage-tank': 2 } },

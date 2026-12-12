@@ -191,6 +191,18 @@ function oreNear(P, x, y, R = 30) {
 // close matches for an unknown id
 // progressive disclosure (sim.js itemKnown): an id the agent has not met is not suggested, and is
 // answered like an id that does not exist, unless it is one research away (then that research is named)
+const slugOf = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// the ids of items a text names by a name unlike its id: 'brass, mechanism and chemistry packs' -> { 'Brass pack': 'red-science', ... }
+const ID_NAMES = Object.keys(ITEMS).filter(k => ITEMS[k].name && slugOf(ITEMS[k].name) !== k);
+function idsIn(text) {
+  if (!text) return undefined;
+  const t = String(text).toLowerCase(), packs = /\bpacks?\b/.test(t), out = {};
+  for (const k of ID_NAMES) {
+    const n = ITEMS[k].name, low = n.toLowerCase(), m = low.match(/^(\w+) pack$/);
+    if (t.includes(low) || (packs && m && new RegExp('\\b' + m[1] + '\\b').test(t))) out[n] = k;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 const seenItem = k => !!ITEMS[k] && ((G.inv[k] || 0) > 0 || itemKnown(k));
 const seenId = k => seenItem(k) || (!!RECIPE[k] && (recipeUnlocked(RECIPE[k]) || techShown(TECH[RECIPE[k].tech]))) || (!!TECH[k] && techShown(TECH[k]));
 const unmet = (item, pool) => { const t = ITEMS[item] && itemNext(item); return t ? `${item} is not open yet: research ${TECH[t].name} (${t}) brings it` : `unknown item ${item}` + idHint(item, pool); };
@@ -302,7 +314,7 @@ function manual(topic, id) {
   const nClosed = Object.keys(tips).filter(closed).length;
   if (!topic) return { ok: true, goal: 'Build industry on your home planet and climb the ages, from steam to the heat death of the universe. Milestones mark the way; the Kardashev rating measures the power you command.', topics, ...(nClosed ? { laterTopics: `${nClosed} more topics open as research, new ages and events open their systems` } : {}), use: 'kardashev_manual {"topic":"links"}; kardashev_item_info explains one item or building.' };
   if (topic === 'goal') return { ok: true, goal: 'Climb the ages by reaching milestones in order. Each milestone has a hint (the same as the card on the right of the screen); kardashev_state shows the current one with its steps.',
-    ages: AGES.map(a => a.name + ': ' + a.blurb), milestones: GOALS.slice(0, G.goal + 4).map((g, i) => ({ n: i + 1, name: g.name, hint: g.hint, status: i < G.goal ? 'done' : i === G.goal ? 'current' : 'next' })),
+    ages: AGES.map(a => a.name + ': ' + a.blurb), milestones: GOALS.slice(0, G.goal + 4).map((g, i) => i < G.goal ? { n: i + 1, name: g.name, status: 'done' } : { n: i + 1, name: g.name, hint: g.hint, ids: idsIn(g.hint), status: i === G.goal ? 'current' : 'next' }),
     ...(GOALS.length > G.goal + 4 ? { laterMilestones: `${GOALS.length - G.goal - 4} more, told as you reach them` } : {}),
     benchmark: 'In the benchmark the score is 1000 per milestone + 100 per research + 1000 x (Kardashev index + 1, at least 0) + 500 x log10(1 + launches).' };
   if (topic === 'links') return { ok: true, links: LINKS_TEXT };
@@ -353,7 +365,7 @@ const API = {
     return { ok: true, player: { planet: p.w, x: +p.x.toFixed(2), y: +p.y.toFixed(2), tileX: Math.floor(p.x), tileY: Math.floor(p.y), depth: -p.z, reach: REACH },
       colonies: G.worlds.map(w => w.id), flight: G.flight ? { kind: G.flight.kind, from: G.flight.from, to: G.flight.dest, secondsLeft: +(FLIGHT.land - G.flight.t).toFixed(1) } : null,
       inventory: G.inv, craftingQueue: G.queue.map(q => ({ recipe: q.id, left: q.left })),
-      goal: g ? { name: g.name, hint: g.hint, progress: g.check(G), ...goalSteps(g) } : null,
+      goal: g ? { name: g.name, hint: g.hint, ids: idsIn(g.hint), progress: g.check(G), ...goalSteps(g) } : null,
       research: { current: G.tech.cur, progress: G.tech.cur && TECH[G.tech.cur] ? +((G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])).toFixed(2) : null, ...(G.tech.queue && G.tech.queue.length ? { queue: G.tech.queue } : {}), done: Object.keys(G.tech.done), ...(G.tech.level && Object.keys(G.tech.level).length ? { levels: G.tech.level } : {}), available: TECHS.filter(techResearchable).map(t => t.id),
         byDoing: TECHS.filter(t => t.trigger && !G.tech.done[t.id]).map(t => `${t.id}: ${t.trigger.text}${t.needs.some(n => !G.tech.done[n]) ? ' after ' + t.needs.join(', ') : ''} (${triggerCount(t)} of ${t.trigger.n})`) },
       hud: hud(),
@@ -509,7 +521,17 @@ const API = {
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
     return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
   },
-  recipes() { return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || recipeWhere(r), canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) })) }; },
+  recipes(search) {
+    const row = r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || recipeWhere(r), canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) });
+    if (!search) return { ok: true, recipes: RECIPES.filter(recipeUnlocked).map(row) };
+    // a search matches a recipe's id, the names and ids of what it makes and what it needs
+    const q = String(search).toLowerCase(), hit = r => [r.id, ...Object.keys(r.out), ...Object.keys(r.in), ...Object.keys(r.fin || {}), ...Object.keys(r.fout || {})].some(k => k.toLowerCase().includes(q) || (ITEMS[k] && ITEMS[k].name.toLowerCase().includes(q)));
+    const open = RECIPES.filter(r => recipeUnlocked(r) && hit(r)), later = RECIPES.filter(r => !recipeUnlocked(r) && r.tech && techShown(TECH[r.tech]) && hit(r));
+    const res = { ok: true, search, recipes: open.map(row) };
+    if (later.length) res.afterResearch = later.map(r => ({ id: r.id, makes: r.out, needs: r.in, research: `${TECH[r.tech].name} (${r.tech})${G.tech.cur === r.tech ? `, being researched: ${Math.round(100 * (G.tech.prog[r.tech] || 0) / techUnits(TECH[r.tech]))}% done` : (G.tech.queue || []).includes(r.tech) ? ', queued' : ''}` }));
+    if (!open.length && !later.length) res.note = `no recipe you know of matches "${search}"; kardashev_recipes with no search lists every unlocked recipe`;
+    return res;
+  },
   insert(x, y, item, count = 1) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
     if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
@@ -848,7 +870,7 @@ const TOOLS = [
   { name: 'kardashev_item_info', description: 'What an item or building is: its size in tiles, whether it rotates, how it is placed and used (the same text as the in-game tooltip), its recipe and the research that unlocks it.', inputSchema: { type: 'object', properties: { item: { type: 'string', description: 'item id, e.g. iron-plate' } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.itemInfo(a.item) },
   { name: 'kardashev_pick_up', description: 'Pick a building back up (any tile of it) into the inventory, with its fuel and contents. kardashev_mine never removes buildings.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.pickUp(a.x, a.y, { signal: s }) },
   { name: 'kardashev_rotate', description: 'Turn a placed belt, inserter or drill a quarter turn clockwise.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: a => API.rotate(a.x, a.y) },
-  { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients (fluidsIn and fluidsOut for distillers and reactor vats, by pipe), the machine that makes them and how many can be hand-crafted now.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.recipes() },
+  { name: 'kardashev_recipes', description: 'List unlocked recipes with ingredients (fluidsIn and fluidsOut for distillers and reactor vats, by pipe), the machine that makes them and how many can be hand-crafted now. With search, only the recipes whose id, product or ingredient matches it (by id or name), plus matching ones that a known research will unlock and how far that research is.', inputSchema: { type: 'object', properties: { search: { type: 'string' } } }, annotations: { readOnlyHint: true }, run: a => API.recipes(a && a.search) },
   { name: 'kardashev_craft', description: 'Queue hand-crafting of a recipe. count is how many times the recipe runs, not how many items: a recipe that makes 2 gives 2 per run (kardashev_recipes shows what each run makes). Missing intermediates (gears, cables, circuits) are crafted automatically.', inputSchema: { type: 'object', properties: { recipe: { type: 'string', description: 'recipe id from kardashev_recipes, e.g. iron-gear' }, count: { type: 'integer', minimum: 1, maximum: 100, default: 1, description: 'how many times the recipe runs (default 1)' } }, required: ['recipe'] }, run: a => API.craft(a.recipe, a.count || 1) },
   { name: 'kardashev_insert', description: 'Put items from the inventory into a building within reach (fuel, ore, ingredients, science packs). By hand an assembler takes any amount of its recipe\'s ingredients and a lab any amount of packs; furnaces, boilers and drills hold 50 fuel. To fill many buildings at once use kardashev_feed.', inputSchema: { type: 'object', properties: { ...xy, item: { type: 'string', description: 'item id, e.g. iron-plate' }, count: { type: 'integer', minimum: 1, default: 1 } }, required: ['x', 'y', 'item'] }, run: a => API.insert(a.x, a.y, a.item, a.count || 1) },
   { name: 'kardashev_feed', description: 'Put one item into every machine within reach that takes it, shared out evenly: coal into all furnaces, boilers and burner drills, ore into furnaces, plates into the assemblers whose recipe needs them, packs into labs. count caps the total (default: all you carry), per sets how many each building gets, types limits it to some building types (e.g. ["stone-furnace"]); chests, lifts, silos, homes and other stores are filled only when named in types.', inputSchema: { type: 'object', properties: { item: { type: 'string', description: 'item id, e.g. iron-plate' }, count: { type: 'integer', minimum: 1 }, per: { type: 'integer', minimum: 1 }, types: { type: 'array', items: { type: 'string' } } }, required: ['item'] }, run: a => API.feed(a.item, a) },
@@ -876,7 +898,7 @@ const TOOLS = [
   { name: 'kardashev_blueprint_place', description: 'Stamp a blueprint with its top-left corner at x,y, turned clockwise a number of quarter turns. It becomes planned buildings: build them from the inventory with kardashev_build_planned, or drones (after Builder swarms) build them from chests in their dock range as the parts arrive. Trees and boulders in the way are cleared.', inputSchema: { type: 'object', properties: { id: { type: 'integer' }, ...xy, turns: { type: 'integer', minimum: 0, maximum: 3, default: 0 } }, required: ['id', 'x', 'y'] }, run: a => API.blueprintPlace(a.id, a.x, a.y, a.turns || 0) },
   { name: 'kardashev_blueprint_export', description: 'A saved blueprint as one line of text (starts KDBP1.) that can be shared and pasted into any game with kardashev_blueprint_import.', inputSchema: { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] }, annotations: { readOnlyHint: true }, run: a => API.blueprintExport(a.id) },
   { name: 'kardashev_blueprint_import', description: 'Save a blueprint from a blueprint string (starts KDBP1.). Returns its new id for kardashev_blueprint_place.', inputSchema: { type: 'object', properties: { string: { type: 'string' } }, required: ['string'] }, run: a => API.blueprintImport(a.string) },
-  { name: 'kardashev_plan_row', description: 'Plan a production row: 2 to 12 machines, labs or chests in a straight line from the first one\'s top-left x,y towards dir, with an inserter between each pair carrying items from one into the next (facing dir) and a pole in each gap. Each step is {item, recipe}. Nothing is built yet: it lays planned buildings, like a blueprint, for kardashev_build_planned. Fails, planning nothing, if any of it does not fit.', inputSchema: { type: 'object', properties: { ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'] }, steps: { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, recipe: { type: 'string' } }, required: ['item'] } }, poles: { type: 'boolean', default: true } }, required: ['x', 'y', 'dir', 'steps'] }, run: a => API.planRow(a.x, a.y, a.dir, a.steps, a.poles !== false) },
+  { name: 'kardashev_plan_row', description: 'Plan a production row: 2 to 12 machines, labs or chests in a straight line from the first one\'s top-left x,y towards dir, with an inserter between each pair carrying items from one into the next (facing dir) and a pole in each gap. Each step is {item, recipe}. Nothing is built yet: it lays planned buildings, like a blueprint, for kardashev_build_planned. Fails, planning nothing, if any of it does not fit. Example: {"x":90,"y":80,"dir":"east","steps":[{"item":"assembler","recipe":"iron-gear"},{"item":"assembler","recipe":"red-science"},{"item":"lab"}]} plans a gear machine feeding a pack machine feeding a lab.', inputSchema: { type: 'object', properties: { ...xy, dir: { type: 'string', enum: ['north', 'east', 'south', 'west'] }, steps: { type: 'array', items: { type: 'object', properties: { item: { type: 'string' }, recipe: { type: 'string' } }, required: ['item'] } }, poles: { type: 'boolean', default: true } }, required: ['x', 'y', 'dir', 'steps'] }, run: a => API.planRow(a.x, a.y, a.dir, a.steps, a.poles !== false) },
   { name: 'kardashev_build_planned', description: 'Build every planned (blueprint) building within reach of the engineer from the inventory, with its planned direction, recipe and requests. Says which buildings were missing.', inputSchema: { type: 'object', properties: {} }, run: () => API.buildPlanned() },
   { name: 'kardashev_production', description: 'Production statistics: items (and fluids, as fl-<fluid>) made and used per minute, averaged over the last 10 minutes, hour or 10 hours of game time, on one colonized planet or all of them. Busiest first.', inputSchema: { type: 'object', properties: { range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string', description: 'a colonized planet or platform id; leave out for all' }, limit: { type: 'integer', minimum: 1, maximum: 200, default: 30 } } }, annotations: { readOnlyHint: true }, run: a => API.production(a.range || '10m', a.planet || null, a.limit || 30) },
   { name: 'kardashev_production_history', description: 'The made and used per-minute history of one item (120 points at most, oldest first: 5 s apart for 10m, 30 s for 1h, 5 min for 10h).', inputSchema: { type: 'object', properties: { item: { type: 'string' }, range: { type: 'string', enum: ['10m', '1h', '10h'], default: '10m' }, planet: { type: 'string' } }, required: ['item'] }, annotations: { readOnlyHint: true }, run: a => API.productionHistory(a.item, a.range || '10m', a.planet || null) },
@@ -901,7 +923,7 @@ const compact = (r, full) => {
   const o = { ...r }; delete o.entity;
   if (full) return o;
   const j = JSON.stringify(o);
-  return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), note: 'result shortened in a batch: read it with its own call' };
+  return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), ...(o.ignored ? { ignored: o.ignored } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 async function runBatch(steps, signal, one) {
   if (!Array.isArray(steps) || !steps.length) return fail('steps: give a list of {tool, input}');
@@ -1018,7 +1040,9 @@ K.remindSample = () => {
   // research progress over time, for its rate
   if (G.tech.cur) { const last = RM.rp[RM.rp.length - 1]; if (!last || G.time - last.t >= 30 || last.id !== G.tech.cur) RM.rp.push({ t: G.time, id: G.tech.cur, u: G.tech.prog[G.tech.cur] || 0 }); while (RM.rp.length && RM.rp[0].t < G.time - 900) RM.rp.shift(); }
 };
-const nm = it => (ITEMS[it] && ITEMS[it].name) || it;
+// an item's name; for an agent also its id when the two differ (Brass pack is red-science)
+let idNames = true;
+const nm = it => { const n = (ITEMS[it] && ITEMS[it].name) || it; return idNames && n !== it && slugOf(n) !== it ? `${n} (${it})` : n; };
 // where an item waits on this layer (machine outputs, chests, lift ends), nearest to a building first; or who makes it
 const waitsFor = (item, near) => {
   const d = b => Math.hypot(b.x - near.x, b.y - near.y), got = [];
@@ -1032,9 +1056,11 @@ const waitsFor = (item, near) => {
 const drillOre = m => { const P = G.planet; for (const [x, y] of drillArea(m)) { const k = P.idx(x, y); if (P.ore[k]) return ORE[P.ore[k]]; } return null; };
 // research speed: percent of the current research gained in the last 10 minutes
 const researchRate = () => { const id = G.tech.cur; if (!id) return null; const s = RM.rp.find(r => r.id === id && r.t >= G.time - 600 - 30); if (!s || G.time - s.t < 60) return null; return { pct: 100 * ((G.tech.prog[id] || 0) - s.u) / TECH[id].units, over: G.time - s.t }; };
-const where = e => `${nm(e.type)} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furnace' ? ` (${nm(RECIPE[e.recipe] && Object.keys(RECIPE[e.recipe].out)[0] || e.recipe)})` : '');
+const where = e => `${(ITEMS[e.type] && ITEMS[e.type].name) || e.type} at ${e.x},${e.y}` + (e.recipe && e.k !== 'furnace' ? ` (${nm(RECIPE[e.recipe] && Object.keys(RECIPE[e.recipe].out)[0] || e.recipe).replace(/ \((.*)\)$/, ', $1')})` : '');
 // one call's reminder, or null. ctx: { tool, ok, error } of the call just made (none for a person)
-K.reminder = (ctx = {}) => {
+// a person reads plain names in the toast; an agent's reminder names ids too
+K.reminder = (ctx = {}) => { idNames = !!ctx.tool; try { return reminderFor(ctx); } finally { idNames = true; } };
+const reminderFor = (ctx) => {
   if (!RM || G.time < RM.t) rmReset(); RM.t = G.time; // a new game starts afresh
   const t0 = G.time;
   if (ctx.tool && ctx.ok !== false && !RM_PASSIVE.has(ctx.tool)) RM.act = t0;
@@ -1085,6 +1111,16 @@ for (const t of TOOLS) {
     const miss = req.filter(k => !a || a[k] === undefined || a[k] === null);
     if (miss.length) { const odd = Object.keys(a || {}).filter(k => !props.includes(k)); return fail(`${t.name} needs ${miss.join(', ')}${odd.length ? ` (it has no argument ${odd.join(', ')})` : ''}; arguments: ${props.join(', ')}`); }
     return run(a, s);
+  };
+}
+// an argument a tool does not take is never dropped in silence: the result says it was ignored
+for (const t of TOOLS) {
+  const props = Object.keys((t.inputSchema && t.inputSchema.properties) || {}), run = t.run;
+  const tell = (r, odd) => { if (r && typeof r === 'object' && r.ok !== false) r.ignored = `${t.name} has no argument ${odd.join(', ')}, so it was ignored (its arguments: ${props.filter(k => k !== 'note').join(', ') || 'none'})`; return r; };
+  t.run = (a, s) => {
+    const odd = Object.keys(a || {}).filter(k => !props.includes(k) && k !== 'note' && k !== 'detail');
+    const r = run(a, s);
+    return !odd.length ? r : r && typeof r.then === 'function' ? r.then(x => tell(x, odd)) : tell(r, odd);
   };
 }
 // disclosure.js reads which buildings and items each manual topic covers

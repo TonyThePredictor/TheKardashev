@@ -778,7 +778,17 @@ function knownItemIds() { knownSets(); return [..._known].filter(k => ITEMS[k]);
 function nextItemIds() { knownSets(); return [..._next.keys()]; }
 // research is shown once all it needs is done (or it is done); a recipe once its research is shown
 // (or is being researched, or queued: then what follows it can be queued too)
-function techShown(t) { return !!t && (!!G.tech.done[t.id] || t.needs.every(n => G.tech.done[n] || G.tech.cur === n || (G.tech.queue || []).includes(n))); }
+function techShown(t) { return !!t && (!!G.tech.done[t.id] || t.needs.every(n => G.tech.done[n] || G.tech.cur === n || (G.tech.queue || []).includes(n)) || goalTechs().has(t.id)); }
+// research the current milestone names ("Research Railways"), and what it needs on the way, is met already
+let goalTechMemo = { goal: -1, set: new Set() };
+function goalTechs() {
+  if (goalTechMemo.goal === G.goal) return goalTechMemo.set;
+  const g = GOALS[G.goal], set = new Set(), hint = g && g.hint ? g.hint.toLowerCase() : '';
+  const add = id => { if (set.has(id) || !TECH[id]) return; set.add(id); TECH[id].needs.forEach(add); };
+  if (hint) for (const t of TECHS) if (new RegExp('\\b' + t.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(hint)) add(t.id);
+  goalTechMemo = { goal: G.goal, set };
+  return set;
+}
 function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------

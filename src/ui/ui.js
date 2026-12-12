@@ -82,7 +82,13 @@ function agoText(t) { const s = Math.max(0, (G.time || 0) - t); return s < 60 ? 
 
 // ---------- coordinates ----------
 function tileAt(mx, my) { if (typeof dioUnproject === 'function') [mx, my] = dioUnproject(mx, my); const S = 32 * cam.zoom; return { x: Math.floor((mx - CW / 2) / S + cam.x), y: Math.floor((my - CH / 2) / S + cam.y) }; }
-function inReach(x, y) { return Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) <= REACH; }
+// A person's hands. Mining and picking up need the engineer beside the thing; building reaches a few tiles.
+// A scored run (#bench) keeps REACH, the rule agents play by, so people and AIs are scored alike. Agents never
+// come through here: their reach is REACH in api.js.
+const HAND = /^#bench/.test(location.hash) ? { mine: REACH, build: REACH } : { mine: 2.6, build: 8 };
+function inReach(x, y, r = HAND.build) { return Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) <= r; }
+let farAt = 0;
+function tooFar(what) { const now = performance.now(); if (now - farAt < 1500) return; farAt = now; toast(`Too far to ${what}: walk next to it.`, 1500); sfx('deny'); }
 function ghostPos(t) {
   const [w, h] = G.planet.dims(ui.cursor, ui.dir);
   return { x: t.x - ((w - 1) >> 1), y: t.y - ((h - 1) >> 1) };
@@ -101,7 +107,7 @@ function overBuilding(t) {
 function updateHover() {
   if (!G.planet) return;
   const t = tileAt(ui.mouse.x, ui.mouse.y);
-  ui.hover = { ...t, inReach: inReach(t.x, t.y) }; ui.over = null;
+  ui.hover = { ...t, inReach: inReach(t.x, t.y), mineReach: inReach(t.x, t.y, HAND.mine) }; ui.over = null;
   if (ui.cursor && ITEMS[ui.cursor].wire) { ui.ghost = null; ui.showPower = false; return; }
   if (ui.cursor && ITEMS[ui.cursor].tile) {
     const P = G.planet;
@@ -142,7 +148,7 @@ cv.addEventListener('contextmenu', e => e.preventDefault());
 function aimAt(x, y) {
   ui.mouse.x = x; ui.mouse.y = y; updateHover();
   const t = ui.hover;
-  if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.inReach) G.player.mining = { x: t.x, y: t.y, p: 0, noEnt: !!ui.mineGround };
+  if (ui.mouse.r && G.player.mining && (G.player.mining.x !== t.x || G.player.mining.y !== t.y) && t.mineReach) G.player.mining = { x: t.x, y: t.y, p: 0, noEnt: !!ui.mineGround };
   if (ui.mouse.l && ui.drag && ui.drag.ghosts && (t.x !== ui.drag.x || t.y !== ui.drag.y)) { ui.drag.x = t.x; ui.drag.y = t.y; handBuildAt(t, true); }
   if (ui.mouse.l && ui.cursor && ui.drag) {
     if (t.x !== ui.drag.x || t.y !== ui.drag.y) {
@@ -251,7 +257,9 @@ function secondaryDown(x, y) {
   if (ui.cursor) { setCursor(null); sfx('pick'); return; }
   const gh = !G.planet.entAt(ui.hover.x, ui.hover.y) && ghostAt(G.planet, ui.hover.x, ui.hover.y);
   if (gh) { cancelGhost(gh); sfx('pick'); return; }
-  ui.mouse.r = true; ui.mineGround = ui.hover.inReach && !G.planet.entAt(ui.hover.x, ui.hover.y); if (ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+  ui.mouse.r = true; ui.mineGround = ui.hover.mineReach && !G.planet.entAt(ui.hover.x, ui.hover.y);
+  if (ui.hover.mineReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0 };
+  else { const P = G.planet, h = ui.hover, k = P.inb(h.x, h.y) ? P.idx(h.x, h.y) : -1, en = P.entAt(h.x, h.y); if (en) tooFar('pick it up'); else if (k >= 0 && (P.feat[k] || P.ore[k] || P.tile[k] === T_ROCK)) tooFar('mine'); }
 }
 function secondaryUp() { ui.mouse.r = false; if (G.player) G.player.mining = null; }
 // Ctrl+Z (left stick click): take back the building just placed, with whatever is in it. Not in a scored run,
@@ -1013,6 +1021,7 @@ function worldTip() {
   else if (ruinAt(P, x, y)) h = ruinTileInfo(P, x, y) + '<div style="color:var(--mute)">Click for the ruins window (J)</div>';
   else if (traitTileInfo(P, k)) h = traitTileInfo(P, k);
   else if (P.tile[k] === T_WATER || P.tile[k] === T_DEEP) h = `<b>Water</b><div style="color:var(--mute)">Place an offshore pump at the shore</div>`;
+  if (h && !ui.cursor && !ui.hover.mineReach && !gh && ((e && e.k !== 'rival') || P.feat[k] || P.ore[k] || P.tile[k] === T_ROCK)) h += `<div style="color:var(--bad)">Too far to ${e ? 'pick up' : 'mine'}: walk next to it</div>`;
   if (!h) { tip.style.display = 'none'; worldTipKey = ''; return; }
   if (h !== worldTipKey) { tip.innerHTML = h; worldTipKey = h; }
   tip.style.display = 'block'; tip.style.left = Math.min(innerWidth - 290, ui.mouse.x + 18) + 'px'; tip.style.top = Math.min(innerHeight - 90, ui.mouse.y + 18) + 'px';
@@ -1255,7 +1264,7 @@ function pollPad(dt) {
     analog.x = ax(0); analog.y = ax(1); analog.pad = true;
     // right stick aims a cursor around the engineer
     pad.cx += ax(2) * dt * 14; pad.cy += ax(3) * dt * 14;
-    const l = Math.hypot(pad.cx, pad.cy), m = REACH - 1; if (l > m) { pad.cx *= m / l; pad.cy *= m / l; }
+    const l = Math.hypot(pad.cx, pad.cy), m = HAND.build - 1; if (l > m) { pad.cx *= m / l; pad.cy *= m / l; }
     if (ui.pad) { const S = 32 * cam.zoom; aimAt(...dioProject((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2)); }
     if (hit(0)) primaryDown(ui.mouse.x, ui.mouse.y); if (rel(0)) primaryUp();
     if (hit(2)) secondaryDown(ui.mouse.x, ui.mouse.y); if (rel(2)) secondaryUp();
@@ -1291,7 +1300,8 @@ function frame(now) {
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
     saveT += dt; if (saveT > 20 && !ui.demo) { saveT = 0; saveGame(); }
     for (let i = 0; i < (ui.warp || 0); i++) tick();
-    if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.inReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
+    if (ui.mouse.r && G.player.mining && !inReach(G.player.mining.x, G.player.mining.y, HAND.mine)) G.player.mining = null; // walked away while holding
+    if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.mineReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
     powerWatch(dt);
     if (ui.win && ui.pad) markFocus();
   } else { G.time += dt; }

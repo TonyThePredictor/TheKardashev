@@ -16,6 +16,7 @@ If Playwright has no browser yet: `cd bench && npx playwright install chromium`.
 
 | Command | What it proves |
 |---|---|
+| `npm run lint` | ESLint correctness rules (no style rules), and the layer check: no game file uses a name from a layer above it (`tools/layers.mjs`). |
 | `npm run test:manual` | `manual.js` matches `llms.txt` (rebuild with `node bench/build-manual.mjs`). |
 | `npm run test:replay` | The same actions on the same seed end in exactly the same state. |
 | `npm run test:parity` | Every game system can be built from the agent tools alone. |
@@ -27,7 +28,7 @@ CI runs all of them on every pull request.
 ## Rules for changes
 
 - **Determinism.** The benchmark and replays seed `Math.random` (see `replay-boot.js` and `bench/game.mjs`), so the simulation may roll dice with it, but it must not read the wall clock, the view or the UI, and drawing code must not change how many rolls the simulation makes. A change that alters how a seeded run plays is a rules change: say so in the PR.
-- **Load order.** Scripts share one global scope and load in the order `index.html` lists them. A new file goes in that list and in the gym's system list (`gym.js`), or `test:gym` fails. See [docs/architecture.md](docs/architecture.md).
+- **Load order.** Scripts share one global scope and load in the order `index.html` lists them. A new file goes in that list, in the gym's system list (`gym.js`) and in a layer in `tools/layers.mjs`, or the checks fail. See [docs/architecture.md](docs/architecture.md).
 - **Agents and people get the same game.** A new action goes in `api.js` and `llms.txt` (then rebuild `manual.js`), and gets a parity test.
 - **Original content.** Names, art and text are our own, not taken from other games.
 - **Commits.** Use a GitHub noreply address as the commit email, never a personal one. Merge pull requests locally with that identity rather than with the web button, which can stamp a personal address on the merge commit.

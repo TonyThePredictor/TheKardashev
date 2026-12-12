@@ -19,12 +19,15 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             bench/package-lock.json
             mcp/package-lock.json
       - name: Install harness and MCP package
         run: npm run setup
       - name: Install Chromium for Playwright
         run: cd bench && npx playwright install --with-deps chromium
+      - name: Lint and layer check
+        run: npm run lint
       - name: llms.txt and manual.js agree
         run: npm run test:manual
       - name: Same actions, same seed, same end state

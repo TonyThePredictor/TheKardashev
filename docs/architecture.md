@@ -46,13 +46,15 @@ The order in `index.html` is part of the program. A file may only use, at load t
 
 | Layer | Files | May use |
 |---|---|---|
-| Core | `data.js`, `world.js`, `sim.js`, `replay-boot.js` | core only |
-| Systems | `fluids.js` ... `farworlds.js` (game rules for each system) | core and systems |
-| View | `render.js`, `diorama.js` | core, systems |
-| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `update.js` | everything below |
-| Modes | `api.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything below |
+| Boot | `replay-boot.js` | nothing |
+| Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
+| View | `render.js`, `diorama.js` | everything above |
+| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `update.js` | everything above |
+| Modes | `api.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 
-The simulation (core and systems) must never read the view, the UI or the wall clock: that is what keeps replays exact. In benchmark runs and replays `Math.random` is a seeded stream (`replay-boot.js`, `bench/game.mjs`); while a frame is painted, the replay switches to the browser's own stream so watching never moves the game's dice.
+`npm run lint` checks this (`tools/layers.mjs`). Some system files still draw themselves with helpers from `render.js` (platform, planets, people, ruins, weather, megaprojects) and some update the terrain cache with `setTileCol`; those uses are listed as known in the check, and the list may only shrink. Moving that drawing code into the view layer is planned.
+
+The simulation layer must never read the view, the UI or the wall clock: that is what keeps replays exact. In benchmark runs and replays `Math.random` is a seeded stream (`replay-boot.js`, `bench/game.mjs`); while a frame is painted, the replay switches to the browser's own stream so watching never moves the game's dice.
 
 ## Files
 

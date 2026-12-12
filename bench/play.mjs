@@ -10,6 +10,7 @@ const body = ['metrics', 'tools', 'finish'].includes(op) || (op === 'help' && !a
   : { tool: op.startsWith('kardashev_') ? op : 'kardashev_' + op, input: a ? JSON.parse(a) : {}, ...(why ? { why } : {}) };
 const r = await fetch(`http://127.0.0.1:${port}`, { method: 'POST', body: JSON.stringify(body) });
 const j = await r.json();
-if (j && j.reminder) console.log('REMINDER: ' + j.reminder);
+// the headline: the one thing not to miss (bench/present.mjs)
+if (j && j.headline) { console.log(j.headline); delete j.headline; }
 if (j && Array.isArray(j.map)) { console.log(j.map.join('\n')); delete j.map; }
 console.log(JSON.stringify(j));

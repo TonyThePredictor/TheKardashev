@@ -7,6 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { Game } from './game.mjs';
 import { RunLog, SCENARIOS, act } from './run-log.mjs';
+import { present, benchLine, toolIndex, LoadMeter } from './present.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const port = +arg('port', 7311), resume = arg('resume', null);
@@ -23,24 +24,26 @@ if (resume) {
 }
 const scenario = log.scenario;
 let done = null, toolList = null;
+// the information budget (present.mjs): what the agent reads per call, and how much over the run
+const seen = {}, load = new LoadMeter();
 const tools = async () => (toolList ||= await game.tools());
 
 async function handle(body) {
-  if (body.op === 'tools') return tools();
+  if (body.op === 'tools') return toolIndex(await tools());
   if (body.op === 'help') { const t = (await tools()).find(t => t.name === body.tool); return t || { ok: false, error: 'unknown tool ' + body.tool }; }
   if (body.op === 'metrics') { const m = await game.metrics(); return { ...m, budgetLeft: log.budgetLeft(m) }; }
   if (body.op === 'note') { log.note(body.text); return { ok: true }; }
   if (body.op === 'screenshot') { await game.screenshot(body.file); return { ok: true, file: body.file }; }
-  if (body.op === 'finish' || done) { if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20) }); return done; }
+  if (body.op === 'finish' || done) { if (!done) done = log.finish(await game.metrics(), { pageErrors: game.errors.slice(0, 20), load: load.summary() }); return done; }
   const m0 = await game.metrics(), left = log.budgetLeft(m0);
-  if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20) }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
+  if (left.actions <= 0 || left.gameSeconds <= 0) { done = log.finish(m0, { pageErrors: game.errors.slice(0, 20), load: load.summary() }); return { ok: false, error: 'budget spent: the run is over', summary: done }; }
   const out = await act(game, log, body.tool, body.input || {}, body.why), m = out.metrics;
-  // a failed call shows the tool's arguments, so an agent need not guess them
-  if (out.result && out.result.ok === false && body.tool !== 'kardashev_batch') {
-    const t = (await tools()).find(t => t.name === body.tool);
-    if (t) out.result.usage = t.inputSchema;
-  }
-  return { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) } };
+  const tool = body.tool, schema = ((await tools()).find(t => t.name === tool) || {}).inputSchema;
+  const bench = benchLine({ gameSeconds: out.gameSeconds, clock: m.gameSeconds, maxGameSeconds: SCENARIOS[scenario].maxGameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) });
+  const p = present(out.result, { tool, input: body.input || {}, schema, bench, seen });
+  load.add(tool, p.text, !!p.body.shortened);
+  // play.mjs prints the headline first, then the map, then the rest as JSON (p.text)
+  return { ...(p.headline ? { headline: p.headline } : {}), ...p.body, ...(p.map ? { map: p.map } : {}) };
 }
 
 http.createServer((req, res) => {

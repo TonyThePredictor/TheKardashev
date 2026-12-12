@@ -13,7 +13,7 @@ const transport = new StdioClientTransport({ command: process.execPath, args: [p
 const client = new Client({ name: 'kardashev-smoke', version: '1.0.0' });
 await client.connect(transport);
 const ok = (c, msg) => { if (!c) { console.error('FAIL: ' + msg); process.exit(1); } console.log('ok  ' + msg); };
-const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); return { r, j: r.content[0].type === 'text' ? JSON.parse(r.content[0].text) : null }; };
+const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); const t = r.content.find(c => c.type === 'text' && c.text.startsWith('{')); return { r, j: t ? JSON.parse(t.text) : null }; };
 
 const { tools } = await client.listTools();
 ok(tools.length > 40, `${tools.length} tools listed`);
@@ -21,14 +21,14 @@ const mine = tools.find(t => t.name === 'kardashev_mine');
 ok(mine && mine.inputSchema && mine.inputSchema.properties && Object.keys(mine.inputSchema.properties).length, 'kardashev_mine has a full input schema: ' + Object.keys(mine.inputSchema.properties).join(', '));
 ok(tools.some(t => t.name === 'kardashev_wait') && tools.some(t => t.name === 'kardashev_finish_run'), 'wait and run tools present');
 const g = { r: await client.callTool({ name: 'kardashev_guide', arguments: {} }) }; ok(g.r.content[0].text.startsWith('# The Kardashev'), 'guide served');
-const st = await call('kardashev_state'); ok(st.j && st.j.ok !== false, 'state works; clock ' + st.j._run.clock);
+const st = await call('kardashev_state'); ok(st.j && st.j.ok !== false, 'state works; ' + st.j._bench);
 const look = await call('kardashev_look', { radius: 6 }); ok(look.r.content.length === 2 && look.r.content[1].text.includes('\n'), 'look returns a text map');
 const s0 = (await call('kardashev_run_status')).j;
 const shot = await client.callTool({ name: 'kardashev_screenshot', arguments: {} });
 ok(shot.content[0].type === 'image' && shot.content[0].data.length > 10000, 'screenshot is an image (' + Math.round(shot.content[0].data.length * 3 / 4 / 1024) + ' KB)');
 const s1 = (await call('kardashev_run_status')).j;
 ok(s1.gameSeconds === s0.gameSeconds && s1.actions === s0.actions, 'screenshot and status cost no game time and no actions');
-const w = await call('kardashev_wait', { seconds: 30 }); ok(w.j.ok && w.j.waited === 30, 'wait 30 s advances the clock to ' + w.j._run.clock);
+const w = await call('kardashev_wait', { seconds: 30 }); ok(w.j.ok && w.j.waited === 30, 'wait 30 s advances the clock: ' + w.j._bench);
 const bad = await call('kardashev_mine', { nope: 1 }); ok(bad.r.isError === true, 'a failed action is flagged as an error: ' + bad.j.error);
 const b = await call('kardashev_batch', { steps: [{ tool: 'state' }, { tool: 'wait', input: { seconds: 5 } }] }); ok(b.j.ok && b.j.ran === 2, 'batch with a wait step');
 const fin = await call('kardashev_finish_run'); ok(fin.j.score >= 0 && fs.existsSync(fin.j.log), `finished: score ${fin.j.score}, ${fin.j.actions} actions, log ${path.basename(fin.j.log)}`);

@@ -55,7 +55,7 @@ const SYSTEMS = [
   { id: 'help', name: 'Help for the player: manual, warnings, reminders, guide', files: ['manual.js', 'guide.js', 'share.js', 'api.js'], tools: ['manual', 'state'], builds: [] },
 ];
 // files that draw, record or explain, and simulate nothing: not systems
-const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js'];
+const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'machines.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js'];
 
 // ---------- helpers for scenario set-up (they build without pockets or reach) ----------
 const me = () => [Math.floor(G.player.x), Math.floor(G.player.y)];
@@ -205,6 +205,7 @@ const SCENARIOS = [
 
   { id: 'plan-row', system: 'layout', name: 'A row of assemblers', calls: 60, seconds: 1800,
     goal: 'Build a row of 4 assemblers making iron gear wheels, each with one inserter that takes from an input belt and one that puts onto an output belt, all powered, and get 20 gears made by them from plates that came along the input belt (no plates into the assemblers by hand). A power plant runs west of you. (Agents may plan the row with kardashev_plan_row and build it with kardashev_build_planned.)',
+    human: 'Build a row of 4 powered assemblers making iron gear wheels, fed from an input belt by inserters and putting gears onto an output belt. Pass: 20 gears made from plates that came along the belt (none into the assemblers by hand). A power plant runs west of you.',
     give: { items: { assembler: 4, inserter: 9, belt: 60, pole: 12, chest: 1, 'iron-plate': 200 }, techs: ['automation'] },
     setup: () => { powerPlant(); },
     check: () => {
@@ -419,6 +420,7 @@ const SCENARIOS = [
 
   { id: 'warnings', system: 'help', name: 'Clear the warnings', calls: 40, seconds: 900,
     goal: 'Some machines near you have stopped. Find them from the warnings (the card at the top left; kardashev_state hud for agents) and get every one running again until no warning is left.',
+    human: 'Some machines near you have stopped. Find them from the warnings card at the top left and get every one running again until no warning is left.',
     give: { items: { coal: 50 } },
     setup: () => {
       const P = G.planet, id = ORE_ID['iron-ore'];
@@ -435,6 +437,46 @@ const SCENARIOS = [
       return [n === 0 && working === all.length, `warnings now: ${n}; machines working: ${working} of ${all.length}`];
     } },
 ];
+// ---------- what a person does, step by step (the #gym panel) ----------
+// Plain words for the screen: click or tap a building to open it; the hotbar holds what you can place.
+const STEPS = {
+  hand: ['Mine stone, coal and iron ore by hand: hold right mouse on them (press and hold on touch).', 'Chop a tree or two for wood if you want spare fuel.', 'Open Craft (E) and make a stone furnace.', 'Place the furnace, open it, put in coal and iron ore, and take out iron plates.', 'In Craft, make iron gear wheels, then a burner mining drill. Keep it in your pockets.'],
+  smelting: ['Place both stone furnaces from the hotbar.', 'Open each furnace: put coal in the fuel slot and iron ore in the input.', 'Take the iron plates out, and put them back in a furnace: plates smelt into steel.', 'Collect 5 steel plates into your pockets.'],
+  drills: ['Find iron ore (the blue-grey patch) near you.', 'Place a burner drill on the ore, then a stone furnace right where the drill\'s arrow points.', 'Open the drill and the furnace and give each coal. Do not put ore into the furnaces yourself.', 'Do it twice, and wait while the plates pile up in the furnaces.'],
+  steam: ['Place the offshore pump at the edge of water.', 'Place the boiler next to the pump\'s outlet and the steam engine on the boiler\'s far side, touching.', 'Give the boiler coal.', 'Place poles from the engine to where you put the assembler, and place the assembler.', 'Open the assembler, pick iron gear wheel as its recipe, and put iron plates in.'],
+  workshop: ['Place the workshop from the hotbar.', 'Open it and pick iron gear wheel as its recipe.', 'Put coal in its fuel slot and iron plates in its input.', 'Wait, and take the gears out when you like.'],
+  assembly: ['Walk west to the power plant and find its last pole.', 'Place poles from there to an open spot, each within reach of the last.', 'Place the assemblers next to the poles.', 'Open each one, pick brass pack as the recipe, and put in iron and copper plates.'],
+  inserters: ['Run poles from the power plant to the west.', 'Place a chest, then an inserter, then the assembler, then an inserter, then a chest, in a line. Rotate inserters (R) so they carry away from the first chest.', 'Open the assembler and pick iron gear wheel.', 'Put the iron plates into the first chest only, then wait.'],
+  belts: ['Run poles from the power plant to the west to the chest next to you.', 'Place an inserter that takes from the chest onto a belt (rotate with R).', 'Drag a belt at least 10 tiles long.', 'At its end, place an inserter from the belt into the second chest.'],
+  research: ['Run poles from the power plant to the west.', 'Place a lab next to a pole.', 'Open the lab and put in brass packs.', 'Open Research (T) and pick a technology.'],
+  'plan-row': ['Run poles from the power plant to the west.', 'Drag an input belt and, two tiles away, an output belt beside it.', 'Between them put 4 assemblers set to iron gear wheel, each with an inserter from the input belt and one onto the output belt.', 'Feed the input belt: a chest of iron plates with an inserter onto the belt.'],
+  blueprints: ['Open Blueprints (B) and press Capture.', 'Drag a box around the chest, inserter and assembler next to you.', 'Place the blueprint twice on open ground.', 'Build the plans: walk close with the parts in your pockets.'],
+  production: ['Open Production (O) to see how fast iron plates come.', 'Walk along the line and open each drill and furnace.', 'Any one without fuel stands still: give it coal.', 'Pass when all 4 furnaces smelt at once.'],
+  caves: ['Place the mine stairs and go down (F, or the stairs button).', 'Dig rock with right mouse to open a hall.', 'Place timber props as you go: the roof needs one near every open tile.', 'Dig 24 tiles in all, and keep every tile propped for a full minute.'],
+  lift: ['Place the mine stairs and go down.', 'Dig a little room and place the mine lift there.', 'Go up and run poles from the power plant to the west to the top of the lift.', 'Go back down and put the iron ore into the lift.'],
+  drainage: ['Place the mine stairs and go down.', 'Dig a hall of 10 tiles, with timber props.', 'When water seeps in, place the Newcomen pump in the hall.', 'Open the pump and give it coal, and watch the water drop.'],
+  fluids: ['Place the offshore pump at the edge of water.', 'Lay pipes from it to the storage tank and place the tank.', 'Wait until the tank is full (open it to see).', 'Pick up the pump, then open a pipe and press Flush network.'],
+  oil: ['Find a dark oil seep and place the oil well on it.', 'Place the distiller and the reactor vat, and pipe well to distiller to vat.', 'Run poles from the power plant to the west to all three.', 'Open the vat, pick plastic, and give it coal. Open each to see what it lacks.'],
+  trains: ['Drag rail in a line of 20 or more tiles.', 'Place a train stop beside each end.', 'Place the freight train on the rail and give it coal.', 'Open the train and add both stops to its route.'],
+  signals: ['Place a chest, an inserter, and a second chest in a line; power the inserter with poles from the west.', 'Put the iron plates into the first chest.', 'With signal wire, click the inserter and then the second chest to join them.', 'Open the inserter: work only while iron plates in the chest are below 10.'],
+  solar: ['Place the solar panels on open ground.', 'Place the battery bank and the lab, with poles joining everything.', 'Open the lab and put in the brass packs.', 'Pick a research (T). Pass when the bank holds charge and the lab works.'],
+  climate: ['Open Climate (click the climate figure at the top left) to see what drives it.', 'Run poles from the power plant to the west.', 'Place the scrubbers on power, and the tree nurseries on open ground.', 'Wait while the figure falls below 50.'],
+  fission: ['Place the offshore pump at water and the reactor a few tiles inland.', 'Pipe water from the pump to the reactor.', 'Open the reactor and put in fuel rods.', 'Place a pole beside the reactor so its power reaches the grid, and run it for 2 minutes.'],
+  minds: ['Place the fusion reactor, open it and put in fusion cells.', 'Place the compute farm and join it to the reactor with poles.', 'Open the farm and put the processors in.', 'Pass when AI capability (top left) shows above zero.'],
+  drones: ['Run poles from the power plant to the west.', 'Place the drone dock and put the drones in it.', 'Place a provider chest and a requester chest near the dock.', 'Put the plates in the provider, open the requester and pick iron plates for the drones to bring.'],
+  boosters: ['Run poles from the power plant to the west.', 'Place the assembler on power and set it to iron gear wheel; put in plates.', 'Place the booster tower next to it, on power.', 'Open the tower and put in the speed chips.'],
+  people: ['Place the cottages on open ground.', 'Place the market hall near them.', 'Open the market hall and put the grain in.', 'Open People (click the people figure) and watch them move in.'],
+  rivals: ['Open Rivals (V).', 'Send a gift.', 'Gifts need a short wait in between: wait and send more.', 'Pass when relations rise above -10.'],
+  war: ['Place the barracks.', 'Open it and put in iron plates and rounds to train squads.', 'Open Rivals (V) and declare war.', 'Send your squads to attack.'],
+  rockets: ['Run poles from the power plant to the west.', 'Place the rocket silo on power, with nothing else close around it.', 'Open the silo and put in the rocket parts and the survey satellite.', 'When the rocket is ready, launch it to orbit.'],
+  colonies: ['Place cottages and the market hall, give the hall grain, and wait for people.', 'Open the silo to the east and put the colony pod in.', 'Launch to another planet.', 'Then go home: open the System view (M) and travel back.'],
+  platforms: ['Open the silo to the east and put the platform keel in.', 'Launch it to orbit.', 'Open the System view (M) and travel to the platform.', 'Stand on its deck.'],
+  dyson: ['Open the silo to the east and put a Dyson collector in.', 'Launch it to orbit.', 'Put rocket parts in to build the next rocket, then the next collector.', 'Launch 3 in all.'],
+  galaxy: ['Open the silo to the east and put the seed ship in.', 'Pick a near star from the list and launch.', 'Open the Galaxy (G) to follow it.'],
+  mega: ['Open the silo to the east and put a ring span in.', 'Launch it to orbit.', 'Put rocket parts in for the next rocket, and launch the second span.'],
+  ruins: ['Look around for a Thren ruin (a 3x3 grey stone ring), or open Ruins (J) once you have seen one.', 'Walk to it and hold right mouse on it to dig.', 'Keep digging until a relic drops into your pockets.'],
+  warnings: ['Look at the warnings card at the top left.', 'Click a warning to find that machine.', 'Give it coal.', 'Pass when no warning is left and every machine works.'],
+};
 const BY_ID = Object.fromEntries(SCENARIOS.map(s => [s.id, s]));
 const SEED = 20261205;
 
@@ -474,7 +516,7 @@ function info(id) {
   const sc = BY_ID[id], sys = SYSTEMS.find(s => s.id === sc.system);
   return { id: sc.id, name: sc.name, system: sys.name, goal: sc.goal, budget: { calls: sc.calls, gameSeconds: sc.seconds }, pockets: { ...(sc.give.items || {}) }, researched: sc.give.techs || [], mainTools: sys.tools.map(t => 'kardashev_' + t) };
 }
-window.GYM = { SYSTEMS, NOT_SYSTEMS, SCENARIOS: SCENARIOS.map(s => info(s.id)), SEED, apply, check, info, list: () => SCENARIOS.map(s => info(s.id)) };
+window.GYM = { SYSTEMS, NOT_SYSTEMS, STEPS, SCENARIOS: SCENARIOS.map(s => info(s.id)), SEED, apply, check, info, list: () => SCENARIOS.map(s => info(s.id)) };
 
 // ---------- #gym: a person plays the same scenarios ----------
 const hash = location.hash;
@@ -489,8 +531,14 @@ if (/^#gym/.test(hash) && !/^#replay/.test(hash)) {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const fmtT = t => { t = Math.max(0, t); const m = Math.floor(t / 60), s = Math.floor(t % 60); return m + ':' + String(s).padStart(2, '0'); };
   const css = document.createElement('style');
-  css.textContent = `#gymBox{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:50;background:rgba(20,16,10,.92);color:#f1e6cf;border:1px solid #c9973f;border-radius:8px;padding:8px 14px;font:14px Barlow,system-ui,sans-serif;max-width:min(640px,calc(100% - 16px));box-sizing:border-box}
-  #gymBox b{color:#e8c272} #gymBox .d{color:#b9a988;font-size:12.5px;margin-top:3px} #gymBox .ok{color:#9fd38a;font-weight:600} #gymBox a{color:#e8b765}
+  css.textContent = `#tr.gymcard #ghint{font-size:13.5px;line-height:1.35;margin:4px 0 6px}
+  #tr.gymcard .gymsteps{margin:4px 0 8px;padding-left:20px;font-size:13px;line-height:1.35} #tr.gymcard .gymsteps li{margin:3px 0}
+  #tr.gymcard .gymnow{font-size:13px;margin-top:2px} #tr.gymcard .gymleft{font-size:12.5px;opacity:.75;margin-top:2px} #tr.gymcard .gymok{color:#9fd38a;font-weight:600;margin-top:2px}
+  #tr.gymcard .gymlinks{display:flex;gap:14px;margin-top:6px;font-size:13px} #tr.gymcard .gymlinks a{color:#e8b765}
+  #tr.gymcard #grew{display:block!important;color:inherit} #tr.gymcard{max-height:calc(100vh - 150px);overflow:auto}
+  #tr.gymcard #gname{cursor:pointer} #tr.gymcard #gname::after{content:' ▾';font-size:.7em;opacity:.6} #tr.gymcard.gymmin #gname::after{content:' ▸'}
+  #tr.gymcard.gymmin #ghint,#tr.gymcard.gymmin .gymsteps{display:none!important}
+  @media (max-width:700px),(max-height:500px){#tr.gymcard{max-width:min(300px,calc(100vw - 16px));width:auto;max-height:calc(100vh - 190px)} #tr.gymcard #ghint{display:block!important;font-size:12.5px} #tr.gymcard #gnum{display:block!important;font-size:11px} #tr.gymcard .gymsteps{font-size:12.5px}}
   #gymList{position:fixed;inset:0;z-index:80;overflow:auto;background:#16120b;color:#f1e6cf;font:14px Barlow,system-ui,sans-serif;padding:24px}
   #gymList h1{font:600 26px 'Barlow Condensed',Barlow,sans-serif;letter-spacing:.04em;text-transform:uppercase;color:#e8c272;margin:0 0 6px}
   #gymList table{border-collapse:collapse;width:100%;max-width:1100px;margin-top:14px} #gymList td,#gymList th{padding:6px 8px;border-bottom:1px solid #3d3322;text-align:left;vertical-align:top}
@@ -507,23 +555,35 @@ if (/^#gym/.test(hash) && !/^#replay/.test(hash)) {
     let s = SEED;
     Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     try { localStorage.removeItem(SAVE); } catch (e) {}
+    window.KARDASHEV.ui.gym = { id: want, hud() {} }; // set before the first HUD paint, so no milestone shows even for a frame
     K.startGame(false); newGame(SEED);
     for (const w of G.worlds) for (const L of w.layers) L.col = null;
     rebuildAll(); K.cam.x = G.player.x; K.cam.y = G.player.y;
     const inf = apply(want), sc = BY_ID[want];
     K.cam.x = G.player.x; K.cam.y = G.player.y;
-    const box = document.createElement('div'); box.id = 'gymBox';
-    box.innerHTML = `<div><b>Gym · ${esc(inf.name)}</b> <span class="d">${esc(inf.system)}</span></div><div style="margin-top:4px">${esc(inf.goal)}</div><div class="d" id="gymNow"></div><div class="d"><a href="#gym" id="gymBack">All tasks</a> · <a href="#gym=${want}" id="gymAgain">Start again</a></div>`;
-    document.body.appendChild(box);
-    const go = h => e => { e.preventDefault(); location.hash = h; location.reload(); };
-    document.getElementById('gymBack').onclick = go('#gym'); document.getElementById('gymAgain').onclick = go('#gym=' + want);
-    let done = false;
-    setInterval(() => {
+    // the corner card (#tr) becomes the task panel: ui.js calls ui.gym.hud() in place of the milestone, and shows no guide, milestone or age cards
+    const KD = window.KARDASHEV, U = KD.ui, steps = STEPS[want] || [];
+    if (KD.discloseCards) KD.discloseCards = () => []; // briefing cards of the full game (disclosure.js) stay out of the gym
+    const $ = id => document.getElementById(id);
+    let done = false, last = '';
+    U.gym = { id: want, hud() {
       const r = check(); if (!r) return;
-      const left = sc.seconds - G.time;
-      document.getElementById('gymNow').innerHTML = r.passed ? `<span class="ok">Passed at ${fmtT(r.passedAt)} game time.</span> ${esc(r.detail)}` : `${esc(r.detail)} · ${left > 0 ? fmtT(left) + ' of game time left' : 'out of time (keep going for practice)'}`;
-      if (r.passed && !done) { done = true; const b = best(); if (!b[want] || r.passedAt < b[want]) { b[want] = r.passedAt; set.call(localStorage, BEST, JSON.stringify(b)); } }
-    }, 500);
+      const left = sc.seconds - G.time, m = /(\d+(?:\.\d+)?) of (\d+)/.exec(r.detail), frac = r.passed ? 1 : m ? Math.min(1, +m[1] / +m[2]) : 0;
+      if (r.passed && !done) { done = true; const b = best(); if (!b[want] || r.passedAt < b[want]) { b[want] = r.passedAt; set.call(localStorage, BEST, JSON.stringify(b)); } KD.toast(`<b>Passed</b> ${esc(inf.name)} in ${fmtT(r.passedAt)} of game time.`, 6000); KD.sfx('win'); }
+      const b = best()[want], st = r.passed ? `<div class="gymok">✓ Passed at ${fmtT(r.passedAt)}${b && b < r.passedAt ? ` · your best ${fmtT(b)}` : ''}</div>` : `<div class="gymleft">${left > 0 ? fmtT(left) + ' of game time left' : 'Out of time: keep going for practice'}${b ? ` · your best ${fmtT(b)}` : ''}</div>`;
+      const html = `<div class="gymnow">${esc(r.detail)}</div>${st}<div class="gymlinks"><a href="#gym=${want}" data-gym="#gym=${want}">Start again</a><a href="#gym" data-gym="#gym">All tasks</a></div>`;
+      $('gbar').style.width = frac * 100 + '%';
+      if (html === last) return; last = html;
+      $('gnum').textContent = 'Gym · ' + inf.system; $('gname').textContent = inf.name; $('ghint').hidden = false; $('ghint').textContent = sc.human || inf.goal;
+      $('gsteps').innerHTML = steps.length ? `<ol class="gymsteps">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '';
+      $('ghow').hidden = true; $('grew').innerHTML = html;
+    } };
+    $('tr').classList.add('gymcard');
+    $('gname').title = 'Show or hide the steps';
+    $('tr').addEventListener('click', e => { if (e.target.closest('#gname')) { $('tr').classList.toggle('gymmin'); return; } const a = e.target.closest('a[data-gym]'); if (a) { e.preventDefault(); location.hash = a.dataset.gym; location.reload(); } });
+    // on a phone the panel covers the map: it folds to its title at the first touch on the map (tap the title to open it again)
+    if (matchMedia('(max-width:700px),(max-height:500px)').matches) $('world').addEventListener('pointerdown', () => $('tr').classList.add('gymmin'), { once: true });
+    setInterval(() => U.gym.hud(), 500);
   }
 }
 }

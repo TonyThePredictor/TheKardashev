@@ -8,6 +8,7 @@ The game already offers its actions to AI agents (WebMCP tools in `api.js`, desc
 - **Fair clock.** Game time is frozen while the agent thinks. It moves only while an action plays out (walking, mining) or when the agent calls `kardashev_wait` (1 to 300 game seconds, run as fast as the CPU allows). A slow model is not punished for thinking and a fast one gains nothing.
 - **Budgets.** Each scenario caps actions and game time. Every action counts, read-only ones included, because looking is part of playing well. A `kardashev_wait` never runs past the end of the game-time budget.
 - **Reminders (rules v4, round 4 on).** Now and then a result carries a `reminder`, a question and never advice: only waits and reads for 10 game minutes, no milestone or research for 20 minutes (again every 10), a machine standing still for 5 minutes, the same building fed by hand 8 times in 30 minutes, the same failure 3 times in a row. At most one every 5 game minutes, each kind at most every 10. Worked out from game state and calls alone (api.js `K.reminder`), so runs replay exactly; v3 runs replay the same on v4. People in #bench mode get them as toasts.
+- **Information budget (`present.mjs`).** Every harness shows results the same way: a headline line first with the most urgent thing (buildings lost, a raid, power out, a reminder, where a batch stopped), then a terse result (buildings and production rates as one-line strings, a one-line `_bench`, the argument schema only when the arguments were wrong), cut to at most 2,000 characters. `"detail": true` on any call shows the result in full, so nothing is hidden. The run summary's `load` records what the agent read: characters per call, the largest result, cuts, and per tool. Only the text changes: scoring and replays are the same. On the round-3 Haiku layout run this is 31% less text (1.84 MB to 1.26 MB).
 - **Batches.** `kardashev_batch` runs up to 20 tools in one call (walk, mine, place, insert, even `kardashev_wait`), stopping at the first failure. Since rules v3 a whole batch counts as **one action**; game time is still checked before every step. The log keeps one line per step (`step` marks the steps of a batch), so runs still replay exactly. Summaries record `calls` beside `actions`.
 - **Same tools as the page.** The harness runs the real `index.html` in headless Chromium and calls `KARDASHEV.tools`, so an agent in the harness and an agent using WebMCP in Chrome see the same thing. The one addition is `kardashev_wait`.
 - **A run log.** One JSON line per action, then a summary with the score, metrics and a progress curve (milestones and research against actions and game time).
@@ -72,7 +73,7 @@ node bench/agent-claude.mjs --scenario steam-sprint --model claude-opus-5-5 --ef
 (cd mcp && npm install) && claude mcp add kardashev -- node "$PWD/mcp/server.mjs"
 
 # any other agent, step by step over local HTTP (`play.mjs help <tool>` prints a tool's arguments;
-# a failed call returns them as `usage`)
+# a call that failed on its arguments returns them as `usage`)
 node bench/server.mjs --scenario steam-sprint --player "my-agent" --kind ai
 node bench/play.mjs look '{"radius":12}'
 node bench/play.mjs mine '{"x":105,"y":118,"times":25}'

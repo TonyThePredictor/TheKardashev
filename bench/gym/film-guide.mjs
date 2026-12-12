@@ -32,7 +32,7 @@ const HELP = () => {
   // the picture: daylight, no guide marker, the HUD hidden unless the scene wants it
   window.sunlight = () => 1; window.drawGuide = () => {};
   const st = document.createElement('style'); st.id = 'filmcss';
-  st.textContent = `#filmcap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;max-width:86%;text-align:center;font:600 21px/1.3 Barlow,system-ui,sans-serif;color:#fff;background:rgba(7,11,22,.78);padding:8px 16px;border-radius:10px;border:1px solid rgba(255,201,133,.35);text-shadow:0 1px 2px #000}
+  st.textContent = `#filmcap{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;max-width:86%;text-align:center;font:600 27px/1.25 Barlow,system-ui,sans-serif;color:#fff;background:rgba(7,11,22,.78);padding:8px 16px;border-radius:10px;border:1px solid rgba(255,201,133,.35);text-shadow:0 1px 2px #000}
   body.nohud>*:not(canvas):not(#filmcap){display:none!important}
   body.winonly>*:not(canvas):not(#filmcap):not(#win){display:none!important}
   body.film #guide,body.film .guide,body.film #toast{display:none!important}`;

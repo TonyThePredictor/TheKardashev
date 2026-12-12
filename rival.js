@@ -255,7 +255,7 @@ function squadStats() {
 }
 function squadCost() { const c = { 'rounds': 20, 'iron-plate': 10 }; if (G.tech.done['combat-drones']) c.drone = 2; else if (G.tech.done['motor-columns']) c['engine-unit'] = 2; return c; }
 function tickBarracks(e, P) {
-  if ((e.garrison || 0) >= 10) { e.status = 'full'; return; }
+  if ((e.garrison || 0) >= 10) { e.status = 'garrisonfull'; return; }
   const c = squadCost();
   if (!(e.prog > 0)) { if (Object.keys(c).some(k => (e.inv[k] || 0) < c[k])) { e.status = 'noinput'; return; } for (const k in c) invTake(e.inv, k, c[k]); e.prog = 1e-6; }
   e.status = 'working'; e.prog += TICK / BUILD[e.type].t;
@@ -344,7 +344,7 @@ function tickDefences(P, w, sat, want) {
       e.cd = (e.cd || 0) - TICK;
       const [cx, cy] = entCenter(e); let t = null, td = b.range;
       for (const u of rivalsU) { const d = Math.hypot(u.x - cx, u.y - cy); if (d < td) { td = d; t = u; } }
-      if (!t) { e.status = b.elec || (e.inv && e.inv.rounds > 0) ? 'ready' : 'noammo'; continue; }
+      if (!t) { e.status = b.elec || (e.inv && e.inv.rounds > 0) ? 'armed' : 'noammo'; continue; }
       if (b.elec) { want(e, b.power); if (sat(e) < 0.5) { e.status = 'nopower'; continue; } }
       else if (!(e.inv && e.inv.rounds > 0)) { e.status = 'noammo'; continue; }
       e.status = 'firing'; e.aim = Math.atan2(t.y - cy, t.x - cx);

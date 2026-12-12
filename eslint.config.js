@@ -30,13 +30,6 @@ export default [
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
   },
-  // Known issues found when lint was added (2026-12-12), left as they are so this change
-  // stays free of game changes. Remove an entry when its issue is fixed.
-  // - ui.js STATUS repeats the keys 'ready', 'full' and 'nopole': the later text wins.
-  { files: ['ui.js'], rules: { 'no-dupe-keys': 'off' } },
-  // - bench-mode.js calls toast(), which ui.js declares inside its block, so the call is
-  //   guarded by typeof and never runs: #bench reminders are not shown on screen.
-  { files: ['bench-mode.js'], languageOptions: { globals: { toast: 'readonly' } } },
-  // - stats.js strips control characters from pasted blueprint strings on purpose.
+  // stats.js strips control characters from pasted blueprint strings on purpose.
   { files: ['stats.js'], rules: { 'no-control-regex': 'off' } },
 ];

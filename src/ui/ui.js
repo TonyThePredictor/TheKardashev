@@ -49,16 +49,36 @@ function moment(cls, html, ms) {
   const m = $('moment'); m.className = 'card ' + cls; m.innerHTML = html; m.hidden = false;
   m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
   clearTimeout(momentT); momentT = setTimeout(() => { m.classList.add('out'); momentT = setTimeout(() => { m.hidden = true; }, 450); }, ms);
+  const b = m.querySelector('b'), sm = m.querySelector('small');
+  if (b) logNote(`<b>${esc(b.textContent)}</b>${sm ? ' ' + esc(sm.textContent) : ''}`);
+  m.appendChild(closeX(() => { clearTimeout(momentT); m.hidden = true; }));
 }
 // the middle of what the player has built on this layer, for the look back over the works
 function worksCentre() {
   let n = 0, sx = 0, sy = 0; for (const e of G.planet.ents.values()) if (e.k !== 'rival' && e.k !== 'belt' && e.k !== 'pole') { n++; sx += e.x + (e.w || 1) / 2; sy += e.y + (e.h || 1) / 2; }
   return n >= 4 ? [sx / n, sy / n] : null;
 }
-function toast(html, ms = 3600) {
-  const d = document.createElement('div'); d.className = 'toast card'; d.innerHTML = html; $('toasts').appendChild(d);
-  setTimeout(() => d.remove(), ms);
+// every notification has a × to close it now; the ones that stay up long enough to be news (2.5 s and more, not
+// "Crafting X") also go in the message log (L), newest first, a repeat folded into the one before it
+function closeX(close) {
+  const x = document.createElement('button'); x.className = 'tx'; x.type = 'button'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+  x.addEventListener('pointerdown', e => e.stopPropagation()); x.onclick = e => { e.stopPropagation(); close(); };
+  return x;
 }
+function toast(html, ms = 3600) {
+  const d = document.createElement('div'); d.className = 'toast card'; d.innerHTML = html; d.appendChild(closeX(() => d.remove())); $('toasts').appendChild(d);
+  setTimeout(() => d.remove(), ms);
+  if (ms >= 2500) logNote(html);
+}
+ui.log = [];
+function logNote(html) {
+  const last = ui.log[0], t = G.time || 0;
+  if (last && last.html === html) { last.n++; last.t = t; } else ui.log.unshift({ html, t, n: 1 });
+  if (ui.log.length > 60) ui.log.length = 60;
+  $('bLog').classList.remove('locked');
+  if (ui.win === 'log') renderWin(true);
+}
+function agoText(t) { const s = Math.max(0, (G.time || 0) - t); return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + ' min ago' : Math.floor(s / 3600) + ' h ago'; }
 
 // ---------- coordinates ----------
 function tileAt(mx, my) { if (typeof dioUnproject === 'function') [mx, my] = dioUnproject(mx, my); const S = 32 * cam.zoom; return { x: Math.floor((mx - CW / 2) / S + cam.x), y: Math.floor((my - CH / 2) / S + cam.y) }; }
@@ -304,6 +324,7 @@ window.addEventListener('keydown', e => {
   else if (k === 'p') toggleWin('people');
   else if (k === 'j') toggleWin('ruins');
   else if (k === 'g') { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight && G.age >= AGES.findIndex(a => a.id === 'galactic')) window.KARDASHEV.space.galaxy(); }
+  else if (k === 'l') { if (ui.log.length) toggleWin('log'); }
   else if (k === 'v') { if (Object.values(G.rivals || {}).some(r => r.contact)) toggleWin('rivals'); }
   else if (k === 'f') { if (useStairs()) sfx('place'); }
   else if (k === 'r') rotateAction(e.shiftKey);
@@ -355,7 +376,7 @@ function longPress(el, sel, act, explain) {
     const s = e.target.closest(sel); if (!s) return;
     if (e.pointerType !== 'touch') { act(s, e); return; }
     const x = e.clientX, y = e.clientY;
-    hold = { s, e, done: false, timer: setTimeout(() => { hold.done = true; const h = explain(s); if (h) { showTip(h, x - 140, y - 170); ui.tipUntil = performance.now() + 3500; setTimeout(() => { $('tip').style.display = 'none'; }, 3500); } }, 450) };
+    hold = { s, e, done: false, timer: setTimeout(() => { hold.done = true; const h = explain(s); if (h) { showTip(h, x - 140, y - 170, s); ui.tipUntil = performance.now() + 3500; setTimeout(() => { $('tip').style.display = 'none'; }, 3500); } }, 450) };
   });
   el.addEventListener('pointerup', () => { if (!hold) return; clearTimeout(hold.timer); if (!hold.done) act(hold.s, hold.e); hold = null; });
   el.addEventListener('pointercancel', () => { if (hold) clearTimeout(hold.timer); hold = null; });
@@ -372,13 +393,13 @@ $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin
 $('tl').onclick = () => toggleWin('ages'); $('res').onclick = () => openWin('tech');
 $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
-for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bRuin', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
+for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bRuin', 'bLog', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
 $('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
 $('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
 $('pulse').onclick = ev => { ev.stopPropagation(); toggleWin('stats'); };
-$('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals'); $('bRuin').onclick = () => toggleWin('ruins');
+$('bLog').onclick = () => toggleWin('log'); $('bBp').onclick = () => toggleWin('bp'); $('bStat').onclick = () => toggleWin('stats'); $('bRiv').onclick = () => toggleWin('rivals'); $('bRuin').onclick = () => toggleWin('ruins');
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
@@ -529,6 +550,9 @@ function renderWin(force) {
       else acts = btn('gift', `Send a gift (${LINK.giftN} goods)`) + (r.treaty ? '' : btn('pact', 'Propose a non-aggression pact')) + (r.treaty === 'pact' ? btn('alliance', 'Propose an alliance') : '') + (r.treaty === 'alliance' ? btn('union', 'Propose union (peaceful assimilation)', true) : '') + relicBtn(r, btn) + btn('war', 'Declare war');
       return `<div class="rv" style="padding:10px 0;border-top:1px solid rgba(201,151,63,.2)"><b style="font-size:18px;color:${r.color}">${nm}</b>${body}<div class="confirm" style="margin-top:8px">${acts}</div>${ui.warAsk === r.w && r.state !== 'war' ? `<div style="margin-top:10px;padding:10px;border:1px solid var(--bad);border-radius:8px;font-size:14px">${warAskHTML(r)}</div>` : ''}<p id="rmsg-${r.w}" style="color:var(--bad);font-size:13px;margin:6px 0 0"></p></div>`;
     }).join('') + `<p style="color:#d4c6aa;font-size:13px;margin:12px 0 0">Every planet has its own people. Trade (trade posts), keep out of their land, and keep the skies clean to win them over; treaties lead to alliance and, at the end, a peaceful union. Or fight: walls and gun towers hold raids off, barracks train squads to attack. Win and you can wipe them out or assimilate them. Lose a war and they absorb you.</p>`;
+  } else if (w === 'log') {
+    title = 'Messages';
+    html = ui.log.length ? `<div class="mlog">${ui.log.map(n => `<div class="mrow"><span>${agoText(n.t)}</span><div>${n.html}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</div></div>`).join('')}</div>` : '<p style="color:var(--mute)">No messages yet.</p>';
   } else if (w === 'menu') {
     title = 'Menu';
     html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
@@ -837,7 +861,7 @@ $('wb').addEventListener('mousemove', ev => {
   const t = ev.target.closest('[data-tip]'), tip = $('tip');
   if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
   const [kind, id] = t.dataset.tip.split(':');
-  showTip(tipHTML(kind, id), ev.clientX, ev.clientY);
+  showTip(tipHTML(kind, id), ev.clientX, ev.clientY, t);
 });
 const descHTML = id => DESC[id] ? `<p class="desc">${esc(DESC[id])}</p>` : '';
 // ratios: how fast one machine makes a recipe, and how many machines it takes to feed it
@@ -866,12 +890,40 @@ function tipHTML(kind, id) {
     return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }
-function showTip(h, x, y) {
-  const tip = $('tip'); tip.innerHTML = h; tip.style.display = 'block';
-  tip.style.left = Math.max(8, Math.min(innerWidth - 300, x + 16)) + 'px'; tip.style.top = Math.max(8, Math.min(innerHeight - tip.offsetHeight - 8, y + 12)) + 'px';
+// A tooltip for a thing in a panel (a craft row, a slot, a hotbar button) never sits on a control: it goes beside
+// the panel when there is room, else above or below the thing, wherever it covers the fewest buttons, and it stays
+// put while the pointer moves over the same thing. With no thing (a chart) it follows the pointer.
+const TIP_CTRL = 'button,input,.slot,.rc,.tc,.crow,[data-act],[data-take],[data-put],[data-recipe],[data-tech],[data-hb],[data-launch],[data-go]';
+let tipAt = null;
+function showTip(h, x, y, el) {
+  const tip = $('tip');
+  if (el && tipAt && tipAt.el === el && tipAt.h === h && tip.style.display === 'block' && tip.innerHTML === tipAt.inner) return;
+  tip.innerHTML = h; tip.style.display = 'block';
+  const W = innerWidth, H = innerHeight, w = tip.offsetWidth, ht = tip.offsetHeight, m = 8;
+  const fit = (l, t) => [Math.max(m, Math.min(W - w - m, l)), Math.max(m, Math.min(H - ht - m, t))];
+  let best = fit(x + 16, y + 12);
+  if (el) {
+    const a = el.getBoundingClientRect(), box = el.closest('#win,#hotbar,#menu,#tl,#tr'), c = box ? box.getBoundingClientRect() : a;
+    const view = el.closest('#wb') ? $('wb').getBoundingClientRect() : null;
+    // what not to cover: every control on screen (those scrolled out of a window's view do not count), the thing itself most of all
+    const rs = [], wr = $('win').classList.contains('open') ? $('win').getBoundingClientRect() : null;
+    for (const q of document.querySelectorAll(TIP_CTRL)) {
+      if (tip.contains(q)) continue;
+      let r = q.getBoundingClientRect(); if (!r.width || !r.height) continue;
+      // a control hidden under the open window does not count
+      if (wr && !q.closest('#win') && r.left >= wr.left && r.right <= wr.right && r.top >= wr.top && r.bottom <= wr.bottom) continue;
+      if (q.closest('#wb') && view) { const t = Math.max(r.top, view.top), b = Math.min(r.bottom, view.bottom); if (b <= t) continue; r = { left: r.left, right: r.right, top: t, bottom: b }; }
+      rs.push([r, q === el || q.contains(el) || el.contains(q) ? 6 : 1]);
+    }
+    const cost = ([l, t]) => { let s = 0; for (const [r, k] of rs) { const ox = Math.min(l + w, r.right) - Math.max(l, r.left), oy = Math.min(t + ht, r.bottom) - Math.max(t, r.top); if (ox > 0 && oy > 0) s += ox * oy * k; } return s; };
+    let bc = Infinity;
+    for (const p of [fit(c.right + m, a.top), fit(c.left - w - m, a.top), fit(a.left, a.bottom + 4), fit(a.left, a.top - ht - 4), fit(a.left, c.top - ht - m), fit(a.left, c.bottom + m), best]) { const v = cost(p); if (v < bc - 1) { bc = v; best = p; } }
+  }
+  tip.style.left = best[0] + 'px'; tip.style.top = best[1] + 'px';
+  tipAt = el ? { el, h, inner: tip.innerHTML } : null;
 }
 // hotbar tooltips: hover with a mouse, press and hold on touch
-$('hotbar').addEventListener('mousemove', ev => { const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150); } else $('tip').style.display = 'none'; });
+$('hotbar').addEventListener('mousemove', ev => { const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150, s); } else $('tip').style.display = 'none'; });
 $('hotbar').addEventListener('mouseenter', () => { ui.overUI = true; });
 $('hotbar').addEventListener('mouseleave', () => { ui.overUI = false; $('tip').style.display = 'none'; });
 $('wb').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
@@ -1115,7 +1167,7 @@ function padMoveFocus(dx, dy) {
   }
   if (next) { pad.focus = focusKey(next); next.scrollIntoView({ block: 'nearest' }); markFocus(); }
 }
-function markFocus() { document.querySelectorAll('#wb .pf').forEach(el => el.classList.remove('pf')); const el = padFocusEl(); if (el) { el.classList.add('pf'); if (el.dataset.tip) { const r = el.getBoundingClientRect(), [a, b] = el.dataset.tip.split(':'); showTip(tipHTML(a, b), r.right, r.top); } } }
+function markFocus() { document.querySelectorAll('#wb .pf').forEach(el => el.classList.remove('pf')); const el = padFocusEl(); if (el) { el.classList.add('pf'); if (el.dataset.tip) { const r = el.getBoundingClientRect(), [a, b] = el.dataset.tip.split(':'); showTip(tipHTML(a, b), r.right, r.top, el); } } }
 function pollPad(dt) {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()] : [], gp = gps.find(g => g && g.connected);
   if (!gp) { if (analog.pad) { analog.x = analog.y = 0; analog.pad = false; } return; }
@@ -1238,6 +1290,7 @@ function startGame(cont) {
   if (!(cont && loadGame())) newGame((Math.random() * 1e9) | 0);
   for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
   cam.x = G.player.x; cam.y = G.player.y; ui.pan = null; ui.panBack = 0;
+  ui.log.length = 0; $('bLog').classList.add('locked');
   // a new game on a small screen can open on bare grass: when the first thing to mine is off screen, open on it and glide back to the engineer
   if (!cont) { const P = G.planet, p = G.player, S = 32 * cam.zoom, hw = CW / 2 / S - 1.5, hh = CH / 2 / S - 1.5; let best = null;
     for (let dy = -40; dy <= 40; dy++) for (let dx = -40; dx <= 40; dx++) { const x = Math.floor(p.x) + dx, y = Math.floor(p.y) + dy; if (P.inb(x, y) && P.ore[P.idx(x, y)] === ORE_ID['stone'] && !P.feat[P.idx(x, y)]) { const d = Math.hypot(dx, dy); if (!best || d < best.d) best = { x: x + 0.5, y: y + 0.5, d, dx, dy }; } }

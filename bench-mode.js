@@ -75,7 +75,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
     document.getElementById('bmTime').textContent = `${fmt(Math.max(0, SCENARIO.maxGameSeconds - G.time))} left`;
     document.getElementById('bmScore').textContent = `${m.milestones} of ${GOALS.length} milestones · score ${score(m).toLocaleString('en-US')}`;
     // rules v4: the same reminders an agent gets, as a toast, checked every 10 s of game time
-    if (K.reminder && G.time >= nextRem) { nextRem = G.time + 10; const r = K.reminder(); if (r && typeof toast === 'function') { toast('<b>Reminder</b> ' + r.text.replace(/[<>&]/g, ''), 9000); put({ type: 'event', t: +G.time.toFixed(1), kind: 'reminder', text: r.text }); } }
+    if (K.reminder && G.time >= nextRem) { nextRem = G.time + 10; const r = K.reminder(); if (r && K.toast) { K.toast('<b>Reminder</b> ' + r.text.replace(/[<>&]/g, ''), 9000); put({ type: 'event', t: +G.time.toFixed(1), kind: 'reminder', text: r.text }); } }
     if (G.time >= SCENARIO.maxGameSeconds || G.lost) finish();
   }, 250);
   document.getElementById('bmEnd').onclick = () => finish();

@@ -1077,24 +1077,26 @@ function drawInserterArm(c, e, px, py, S) {
 }
 
 // The engineer: an upright figure in a teal boiler suit and a cream hat with a red band, colours nothing else in
-// the game uses, so it is found at a glance. Three views (side, front, back) from the way it faces; the brass tank
-// on its back shows which. Never smaller than about 32 px on screen.
+// the game uses, so it is found at a glance. Eight facings: side, front and back views, and for the diagonals the
+// front or back view turned a little (head, tank, buckle and lean shift toward the way it walks). The brass tank
+// on its back shows which way that is. Never smaller than about 32 px on screen.
 const INK = '#2a2019';
 function drawPlayer(c, p, S, time) {
   const x = (p.x - cam.x) * S + CW / 2, y = (p.y - cam.y) * S + CH / 2, u = S * Math.max(1.3, 32 / S), fx = Math.cos(p.face), fy = Math.sin(p.face);
-  const side = Math.abs(fx) > Math.abs(fy) * 1.2, back = !side && fy < 0, flip = fx < 0 ? -1 : 1, sw = Math.sin(p.walk * 14), mining = p.mining && p.mining.p > 0;
+  const side = Math.abs(fx) > Math.abs(fy) * 2.4, back = !side && fy < 0, flip = fx < 0 ? -1 : 1, q = !side && Math.abs(fx) > Math.abs(fy) * 0.41 ? flip : 0, sw = Math.sin(p.walk * 14), mining = p.mining && p.mining.p > 0;
   const k = (col, path) => { c.fillStyle = col; path(); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, u * 0.035); c.lineJoin = 'round'; c.stroke(); };
   c.fillStyle = 'rgba(10,14,8,.35)'; c.beginPath(); c.ellipse(x + u * 0.05, y + u * 0.3, u * 0.3, u * 0.13, 0, 0, 7); c.fill();
-  c.save(); c.translate(x, y + u * 0.28); if (side) c.scale(flip, 1);
+  c.save(); c.translate(x, y + u * 0.28); if (side) c.scale(flip, 1); else if (q) c.rotate(q * 0.07);
   // legs
   if (side) for (const s of [-1, 1]) { c.save(); c.translate(0, -u * 0.3); c.rotate(s * sw * 0.55); k(s < 0 ? '#27333a' : '#2f3d45', () => rr(c, -u * 0.07, 0, u * 0.14, u * 0.32, u * 0.05)); c.restore(); }
-  else for (const s of [-1, 1]) k('#2f3d45', () => rr(c, s * u * 0.1 - u * 0.07, -u * 0.3, u * 0.14, u * 0.3 - Math.max(0, s * sw) * u * 0.08, u * 0.05));
+  else for (const s of [-1, 1]) k(q && s === -q ? '#27333a' : '#2f3d45', () => rr(c, s * u * (q ? 0.085 : 0.1) - u * 0.07 + q * u * 0.02, -u * 0.3, u * 0.14, u * 0.3 - Math.max(0, s * sw) * u * 0.08, u * 0.05));
   c.translate(0, -Math.abs(sw) * u * 0.03);
   // tank on the back, body, belt
   if (side) k('#d2a24a', () => rr(c, -u * 0.3, -u * 0.72, u * 0.16, u * 0.36, u * 0.07));
-  k('#2f8f8a', () => rr(c, side ? -u * 0.15 : -u * 0.21, -u * 0.74, side ? u * 0.3 : u * 0.42, u * 0.48, u * 0.1));
-  if (!back) { c.fillStyle = '#226e6a'; c.fillRect(side ? -u * 0.13 : -u * 0.19, -u * 0.4, side ? u * 0.26 : u * 0.38, u * 0.06); c.fillStyle = '#e2bd58'; c.fillRect(side ? u * 0.05 : -u * 0.04, -u * 0.41, u * 0.08, u * 0.08); }
-  else { k('#d2a24a', () => rr(c, -u * 0.12, -u * 0.72, u * 0.24, u * 0.4, u * 0.09)); c.fillStyle = 'rgba(255,240,200,.5)'; c.fillRect(-u * 0.07, -u * 0.66, u * 0.04, u * 0.26); }
+  else if (q && !back) k('#d2a24a', () => rr(c, -q * u * 0.25 - u * 0.08, -u * 0.71, u * 0.16, u * 0.34, u * 0.07));
+  k('#2f8f8a', () => rr(c, side ? -u * 0.15 : q ? -u * 0.19 : -u * 0.21, -u * 0.74, side ? u * 0.3 : q ? u * 0.38 : u * 0.42, u * 0.48, u * 0.1));
+  if (!back) { c.fillStyle = '#226e6a'; c.fillRect(side ? -u * 0.13 : -u * 0.19, -u * 0.4, side ? u * 0.26 : u * 0.38, u * 0.06); c.fillStyle = '#e2bd58'; c.fillRect(side ? u * 0.05 : -u * 0.04 + q * u * 0.07, -u * 0.41, u * 0.08, u * 0.08); }
+  else { const tx = -q * u * 0.06; k('#d2a24a', () => rr(c, tx - u * 0.12, -u * 0.72, u * 0.24, u * 0.4, u * 0.09)); c.fillStyle = 'rgba(255,240,200,.5)'; c.fillRect(tx - u * 0.07, -u * 0.66, u * 0.04, u * 0.26); }
   // arms; one swings a pick when mining
   const arm = (ax, a, tool) => {
     c.save(); c.translate(ax, -u * 0.68); c.rotate(a);
@@ -1113,7 +1115,8 @@ function drawPlayer(c, p, S, time) {
   k('#f1e4c4', () => { c.beginPath(); c.ellipse(0, -u * 0.95, u * 0.26, u * 0.085, 0, 0, 7); });
   k('#f1e4c4', () => { c.beginPath(); c.moveTo(-u * 0.15, -u * 0.96); c.quadraticCurveTo(-u * 0.15, -u * 1.16, 0, -u * 1.16); c.quadraticCurveTo(u * 0.15, -u * 1.16, u * 0.15, -u * 0.96); c.closePath(); });
   c.fillStyle = '#b5442e'; c.fillRect(-u * 0.145, -u * 1.01, u * 0.29, u * 0.045);
-  if (!back) { if (side) k('#d2a24a', () => { c.beginPath(); c.arc(u * 0.09, -u * 0.87, u * 0.055, 0, 7); }); else for (const s of [-1, 1]) k('#d2a24a', () => { c.beginPath(); c.arc(s * u * 0.07, -u * 0.87, u * 0.055, 0, 7); }); }
+  if (!back) { if (side) k('#d2a24a', () => { c.beginPath(); c.arc(u * 0.09, -u * 0.87, u * 0.055, 0, 7); }); else for (const s of [-1, 1]) k('#d2a24a', () => { c.beginPath(); c.arc(s * u * 0.07 + q * u * 0.055, -u * 0.87, u * (q && s === -q ? 0.042 : 0.055), 0, 7); }); }
+  else if (q) k('#d2a24a', () => { c.beginPath(); c.arc(q * u * 0.145, -u * 0.87, u * 0.035, 0, 7); }); // the near goggle shows past the hat
   c.restore();
 }
 
@@ -1343,7 +1346,7 @@ function draw(time, ui) {
     } else {
       const e = P.entAt(h.x, h.y), bx = e ? e.x : h.x, by = e ? e.y : h.y, bw = e ? e.w : 1, bh = e ? e.h : 1;
       const x = ox + bx * S, y = oy + by * S, L = Math.max(5, S * 0.25);
-      ctx.strokeStyle = h.inReach ? '#f2d27a' : 'rgba(240,120,100,.8)'; ctx.lineWidth = 2;
+      ctx.strokeStyle = h.mineReach ? '#f2d27a' : h.inReach ? 'rgba(242,210,122,.45)' : 'rgba(240,120,100,.8)'; ctx.lineWidth = 2; // bright: close enough to mine or pick up; pale: only to open; red: too far
       ctx.beginPath();
       for (const [cx, cy, sx, sy] of [[x, y, 1, 1], [x + bw * S, y, -1, 1], [x, y + bh * S, 1, -1], [x + bw * S, y + bh * S, -1, -1]]) { ctx.moveTo(cx + sx * L, cy); ctx.lineTo(cx, cy); ctx.lineTo(cx, cy + sy * L); }
       ctx.stroke();

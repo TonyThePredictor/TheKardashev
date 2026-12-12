@@ -39,6 +39,35 @@ async function topUpSilo(a, x, y) {
   }
   need(false, 'the rocket was never built');
 }
+
+// Two belt lines meeting at right angles, laid inside a 5 x 5 cell whose middle tile is c.
+// 'beside': line A runs into c and ends there; line B starts beside c and runs away from it (a player
+// starting a new line next to the end of the last one). 'ahead': A ends just before c and B starts on c, the tile in front of A's end.
+// Returns the first tile of A and the last of B, so plates put on A can be looked for at B's end.
+async function beltL(a, c, dA, dB, how, firstB, kind = 'beside') {
+  const [ax, ay] = DIRV[dA], [bx, by] = DIRV[dB], s = kind === 'beside' ? [c[0] + bx, c[1] + by] : c;
+  const A = [c[0] - 2 * ax, c[1] - 2 * ay], B = [s[0] + bx, s[1] + by];
+  const lay = async (from, to, dir) => {
+    if (how === 'line') { const r = await a.do('place_line', { item: 'belt', x0: from[0], y0: from[1], x1: to[0], y1: to[1], dir }); need(!r.skipped, 'place_line skipped ' + JSON.stringify(r.skipped)); return r; }
+    const n = Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]), [dx, dy] = DIRV[dir];
+    for (let i = 0; i <= n; i++) await a.do('place', { item: 'belt', x: from[0] + dx * i, y: from[1] + dy * i, dir });
+  };
+  if (firstB) await lay(s, B, dB);
+  await lay(A, kind === 'beside' ? c : [c[0] - ax, c[1] - ay], dA);
+  if (!firstB) await lay(s, B, dB);
+  return { first: A, last: B };
+}
+// a test of belts, not of ruins: no hidden Thren dig site under the layouts
+const NO_RUINS = () => { tick(); const st = ruinState(); st.v++; st.sites = st.sites.filter(r => r.w !== G.planet.id || Math.hypot(r.x - G.player.x, r.y - G.player.y) > 40); };
+// 20 x 10 open tiles
+const roomFor = (a, lk, why) => { const b = need(a.block(lk, 20, 10, c => OPEN(c) || c === '@'), why); return b; };
+// every right turn and left turn
+const TURNS = [['north', 'east'], ['north', 'west'], ['east', 'north'], ['east', 'south'], ['south', 'west'], ['south', 'east'], ['west', 'north'], ['west', 'south']];
+async function plates(a, layouts, wait = 20) {
+  for (const L of layouts) await a.do('insert', { x: L.first[0], y: L.first[1], item: 'iron-plate', count: 1 });
+  await a.wait(wait);
+  for (const L of layouts) { const b = (await a.do('inspect', { x: L.last[0], y: L.last[1] })).building; need(JSON.stringify(b).includes('iron-plate'), `${L.tag}: no plate reached ${L.last}: ${JSON.stringify(b).slice(0, 200)}`); }
+}
 const STEAM_KIT = { 'offshore-pump': 1, boiler: 1, 'steam-engine': 1, pole: 20, coal: 200 };
 
 export const TESTS = [
@@ -431,6 +460,43 @@ export const TESTS = [
     },
     judge: () => [[...G.planet.ents.values()].filter(e => (e.type === 'belt' || e.type === 'belt-tunnel') && e.items && e.items.length).length >= 2, 'plates on both sides'] },
 
+  { name: 'belt-corners', system: 'belts: starting a new line beside the end of another turns that end into a corner', give: { items: { belt: 120, 'iron-plate': 20 }, setup: NO_RUINS },
+    async play(a) {
+      const lk = await a.look(30), sp = roomFor(a, lk, 'no room for 8 belt corners'); const out = [];
+      for (let k = 0; k < 8; k++) {
+        const [dA, dB] = TURNS[k], c = [sp[0] + 2 + 5 * (k % 4), sp[1] + 2 + 5 * (k >> 2)], how = k & 1 ? 'line' : 'place', firstB = !!(k & 2);
+        await a.near(c[0], c[1]);
+        const L = await beltL(a, c, dA, dB, how, firstB); L.tag = `${dA} then ${dB} (${how}, ${firstB ? 'second line first' : 'in order'})`; out.push(L);
+      }
+      await plates(a, out);
+    },
+    // every line should end in exactly one dead end: its last tile
+    judge: () => { const n = [...G.planet.ents.values()].filter(e => e.k === 'belt' && !e.next).length; return [n === 8, `${n} belts end in nothing (8 lines, one end each)`]; } },
+  { name: 'belt-joins', system: 'belts: corners onto the tile ahead, side-loading, and joining a line end to end', give: { items: { belt: 120, 'iron-plate': 20 }, setup: NO_RUINS },
+    async play(a) {
+      const lk = await a.look(30), sp = roomFor(a, lk, 'no room'); const out = [];
+      // corners onto the tile ahead, both orders, both tools
+      for (let k = 0; k < 4; k++) {
+        const [dA, dB] = TURNS[[0, 3, 4, 6][k]], c = [sp[0] + 2 + 5 * k, sp[1] + 2], how = k & 1 ? 'line' : 'place', firstB = k >= 2;
+        await a.near(c[0], c[1]);
+        const L = await beltL(a, c, dA, dB, how, firstB, 'ahead'); L.tag = `ahead ${dA} then ${dB}`; out.push(L);
+      }
+      const y = sp[1] + 6, x = sp[0]; await a.near(x + 8, y + 1);
+      // side-loading: a line south ending in the side of the middle of a line east, laid in both orders
+      await a.do('place_line', { item: 'belt', x0: x, y0: y + 2, x1: x + 4, y1: y + 2, dir: 'east' });
+      await a.do('place_line', { item: 'belt', x0: x + 2, y0: y, x1: x + 2, y1: y + 1, dir: 'south' });
+      out.push({ tag: 'side-load', first: [x + 2, y], last: [x + 4, y + 2] });
+      await a.do('place_line', { item: 'belt', x0: x + 8, y0: y + 3, x1: x + 8, y1: y + 2, dir: 'north' });
+      await a.do('place_line', { item: 'belt', x0: x + 6, y0: y + 1, x1: x + 10, y1: y + 1, dir: 'east' });
+      out.push({ tag: 'side-load, crossing line laid last', first: [x + 8, y + 3], last: [x + 10, y + 1] });
+      await a.near(x + 15, y + 1);
+      // end to end: a second line laid on, straight ahead of the first, from the far end back
+      await a.do('place_line', { item: 'belt', x0: x + 12, y0: y + 1, x1: x + 14, y1: y + 1, dir: 'east' });
+      await a.do('place_line', { item: 'belt', x0: x + 17, y0: y + 1, x1: x + 15, y1: y + 1, dir: 'east' });
+      out.push({ tag: 'end to end', first: [x + 12, y + 1], last: [x + 17, y + 1] });
+      await plates(a, out);
+    },
+    judge: () => { const n = [...G.planet.ents.values()].filter(e => e.k === 'belt' && !e.next).length; return [n === 7, `${n} belts end in nothing (7 lines, one end each)`]; } },
   { name: 'fluids', system: 'tanks and flushing a pipe network', give: { items: { 'offshore-pump': 1, pipe: 10, 'storage-tank': 1 }, techs: ['steel'] },
     async play(a) {
       const lk = await a.look(30); let best = null;

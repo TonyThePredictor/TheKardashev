@@ -437,14 +437,16 @@ const API = {
       + (spot ? `. Nearest spot where it fits (${w}x${h}, facing ${['north', 'east', 'south', 'west'][d]}): x ${spot[0]}, y ${spot[1]}` : '');
   },
   // x, y = top-left tile of the building
-  place(item, x, y, dir = 'north') {
+  // end: false for a tile in the middle of a line (placeLine), so only the line's last tile turns into a belt beside it
+  place(item, x, y, dir = 'north', end = true) {
     need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
     const P = G.planet, d = dirOf(dir);
     if (ITEMS[item].tile) { tileItemApply(P, item, x, y); invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
     if (ITEMS[item].train) { const t = placeTrain(P, x, y, d); if (!t) { let n = 0; const seen = new Set(), st = [[x, y]]; while (st.length && n < 50) { const [cx, cy] = st.pop(), k = cx + ',' + cy; if (seen.has(k) || !railAt(P, cx, cy)) continue; seen.add(k); n++; for (const nb of railNbrs(P, cx, cy)) st.push(nb); } return fail(`a train needs a run of at least 4 connected rails: the rail at ${x},${y} joins ${n} rail tile${n === 1 ? '' : 's'}`); } invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id }; }
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
-    return { ok: true, building: entInfo(e), entity: e };
+    const j = beltAutoJoin(P, e, end);
+    return { ok: true, building: entInfo(e), entity: e, ...(j ? { joined: `turned the belt at ${j.turned.x},${j.turned.y} to face ${['north', 'east', 'south', 'west'][j.dir]} so the belts meet in a corner` } : {}) };
   },
   // everything the game's tooltips tell a person about an item or building
   itemInfo(item) {
@@ -467,12 +469,12 @@ const API = {
     if (x0 !== x1 && y0 !== y1) return fail('the line must be straight: same x or same y at both ends');
     const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) + 1; if (n > 60) return fail('at most 60 tiles at a time');
     const sx = Math.sign(x1 - x0), sy = Math.sign(y1 - y0), d = dir ?? (sx > 0 ? 'east' : sx < 0 ? 'west' : sy > 0 ? 'south' : 'north');
-    let placed = 0; const skipped = [];
+    let placed = 0; const skipped = [], joined = [];
     for (let i = 0; i < n; i++) {
-      const x = x0 + sx * i, y = y0 + sy * i, r = API.place(item, x, y, d);
-      if (r.ok) placed++; else { skipped.push({ x, y, why: r.error }); if (/inventory|reach/.test(r.error)) break; }
+      const x = x0 + sx * i, y = y0 + sy * i, r = API.place(item, x, y, d, i === n - 1);
+      if (r.ok) { placed++; if (r.joined) joined.push(r.joined); } else { skipped.push({ x, y, why: r.error }); if (/inventory|reach/.test(r.error)) break; }
     }
-    return placed ? { ok: true, placed, dir: d, ...(skipped.length ? { skipped: skipped.slice(0, 8) } : {}), left: G.inv[item] || 0 } : fail(skipped.length ? skipped[0].why : 'nothing placed');
+    return placed ? { ok: true, placed, dir: d, ...(joined.length ? { joined } : {}), ...(skipped.length ? { skipped: skipped.slice(0, 8) } : {}), left: G.inv[item] || 0 } : fail(skipped.length ? skipped[0].why : 'nothing placed');
   },
   rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; return { ok: true, building: entInfo(e) }; },
   craft(recipe, count = 1) {

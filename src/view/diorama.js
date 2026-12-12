@@ -13,9 +13,13 @@ dioCut.setAttribute('aria-hidden', 'true');
 document.body.insertBefore(dioCut, cv.nextSibling);
 // where the tilt starts and is complete, as camera zoom
 const DIO_Z0 = 0.78, DIO_Z1 = 0.5, DIO_ANGLE = 34, DIO_SHRINK = 0.2;
+// Off unless the player turns it on (Menu, "Zoomed out"), or the page is opened with #slab: zooming out gives a flat map.
+const DIO_PREF = { on: /slab/.test(location.hash) };
+try { if (localStorage.getItem('kardashev-slab') === 'on') DIO_PREF.on = true; } catch (e) { /* no storage */ }
+function setSlab(on) { DIO_PREF.on = !!on; try { localStorage.setItem('kardashev-slab', on ? 'on' : 'off'); } catch (e) { /* no storage */ } }
 function dioWanted(ui) {
   const P = G.planet;
-  return NIGHT.on && GFX.hd && ui.started !== false && !P.plat && P.z === 0 && !G.flight && !ui.system && !GFX.lite;
+  return DIO_PREF.on && NIGHT.on && GFX.hd && ui.started !== false && !P.plat && P.z === 0 && !G.flight && !ui.system && !GFX.lite;
 }
 function dioMatrix(t) {
   // perspective about the screen centre, tilt back about a line low on the screen, and shrink so the front face fits

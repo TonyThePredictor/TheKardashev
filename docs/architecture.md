@@ -28,20 +28,21 @@ The order in `index.html` is part of the program. A file may only use, at load t
 20. `src/simulation/stats.js`
 21. `src/simulation/farworlds.js`
 22. `src/view/render.js`
-23. `src/view/diorama.js`
-24. `src/ui/guide.js`
-25. `src/ui/ui.js`
-26. `src/ui/space.js`
-27. `src/ui/manual.js`
-28. `src/modes/api.js`
-29. `src/modes/disclosure.js`
-30. `src/modes/demo.js`
-31. `src/ui/share.js`
-32. `src/modes/replay-snap.js`
-33. `src/modes/gym.js`
-34. `src/modes/bench-mode.js`
-35. `src/modes/replay.js`
-36. `src/ui/update.js`
+23. `src/view/machines.js`
+24. `src/view/diorama.js`
+25. `src/ui/guide.js`
+26. `src/ui/ui.js`
+27. `src/ui/space.js`
+28. `src/ui/manual.js`
+29. `src/modes/api.js`
+30. `src/modes/disclosure.js`
+31. `src/modes/demo.js`
+32. `src/ui/share.js`
+33. `src/modes/replay-snap.js`
+34. `src/modes/gym.js`
+35. `src/modes/bench-mode.js`
+36. `src/modes/replay.js`
+37. `src/ui/update.js`
 
 ## Layers
 
@@ -51,7 +52,7 @@ Each layer is a folder, `src/<layer>/`, and a file's folder is its layer.
 |---|---|---|
 | Boot | `replay-boot.js` | nothing |
 | Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
-| View | `render.js`, `diorama.js` | everything above |
+| View | `render.js`, `machines.js`, `diorama.js` | everything above |
 | UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `update.js` | everything above |
 | Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 

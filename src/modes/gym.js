@@ -55,7 +55,7 @@ const SYSTEMS = [
   { id: 'help', name: 'Help for the player: manual, warnings, reminders, guide', files: ['manual.js', 'guide.js', 'share.js', 'api.js'], tools: ['manual', 'state'], builds: [] },
 ];
 // files that draw, record or explain, and simulate nothing: not systems
-const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js'];
+const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'machines.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js'];
 
 // ---------- helpers for scenario set-up (they build without pockets or reach) ----------
 const me = () => [Math.floor(G.player.x), Math.floor(G.player.y)];

@@ -14,7 +14,7 @@ export function bundle({ quiet = false } = {}) {
   const game = path.join(PKG, 'game'), lib = path.join(PKG, 'lib');
   fs.rmSync(game, { recursive: true, force: true }); fs.mkdirSync(game, { recursive: true });
   fs.mkdirSync(lib, { recursive: true });
-  for (const f of ['index.html', 'llms.txt', ...scripts]) fs.copyFileSync(path.join(REPO, f), path.join(game, f));
+  for (const f of ['index.html', 'llms.txt', ...scripts]) { fs.mkdirSync(path.dirname(path.join(game, f)), { recursive: true }); fs.copyFileSync(path.join(REPO, f), path.join(game, f)); }
   for (const f of ['game.mjs', 'run-log.mjs', 'submit.mjs', 'present.mjs']) fs.copyFileSync(path.join(REPO, 'bench', f), path.join(lib, f));
   let version = 'unknown';
   try { version = execSync('git rev-parse HEAD', { cwd: REPO, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch (e) {}

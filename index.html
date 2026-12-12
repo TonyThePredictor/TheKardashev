@@ -78,6 +78,14 @@ canvas#world{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:
 .toast{padding:10px 18px;font:600 16px/1.4 Barlow,sans-serif;animation:pop .35s ease-out;max-width:min(560px,calc(100vw - 24px))}
 .toast b{font:700 20px var(--fc);color:var(--brass2);margin-right:8px}
 .toast img{width:26px;height:26px;vertical-align:middle}
+.toast{position:relative;padding-right:34px}
+.tx{position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mute);font:600 18px/1 Barlow,sans-serif;cursor:pointer;pointer-events:auto;padding:0}
+.tx:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+#moment .tx{top:6px;right:6px}
+body.touch .tx{width:32px;height:32px;top:2px;right:2px;font-size:20px}body.touch .toast{padding-right:40px}
+body.demo .tx{display:none}
+.mlog{display:grid;gap:2px}.mrow{display:grid;grid-template-columns:76px 1fr;gap:10px;padding:7px 0;border-top:1px solid rgba(201,151,63,.15);font-size:14px;color:#e6d9bf}.mrow:first-child{border-top:0}
+.mrow>span{color:var(--mute);font-size:12px;padding-top:2px}.mrow b{color:var(--brass2);margin-right:6px}.mrow img{width:20px;height:20px;vertical-align:middle}.mrow i{color:var(--mute);font-style:normal}
 #moment{z-index:7;position:fixed;left:50%;top:16%;transform:translateX(-50%);text-align:center;padding:14px 30px 16px;min-width:min(340px,calc(100vw - 32px));max-width:min(560px,calc(100vw - 24px));border:1px solid var(--brass2);box-shadow:0 0 0 1px rgba(0,0,0,.5),0 10px 40px rgba(0,0,0,.55),0 0 60px rgba(232,146,60,.25);animation:momIn .55s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
 #moment.out{opacity:0;transform:translateX(-50%) translateY(-10px);transition:opacity .4s,transform .4s}
 #moment small{display:block;font:600 13px var(--fc);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
@@ -129,7 +137,7 @@ h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 .ladder .now i{background:var(--brass2);border-color:var(--brass2)}
 .ladder .past i{background:var(--mute)}
 .ladder b{font:700 18px var(--fc)}.ladder span{display:block;font-size:13px;color:var(--mute)}
-#tip{position:fixed;pointer-events:none;padding:8px 11px;font-size:13px;display:none;max-width:280px;z-index:5}
+#tip{position:fixed;pointer-events:none;padding:8px 11px;font-size:13px;display:none;max-width:280px;z-index:12}
 #tip .desc{margin:2px 0 6px;color:#e6d9bf;font-size:13px;line-height:1.35}
 #tip b{font:700 16px var(--fc);color:var(--brass2);display:block}
 #intro{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 40%,rgba(30,24,19,.55),rgba(14,10,8,.94));z-index:10;padding:16px}
@@ -201,7 +209,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   #menu .btn{min-height:38px;padding:4px 10px;font-size:13px}
   #cap{top:auto;bottom:196px;font-size:14px}#cap b{font-size:16px}
   .toast{font-size:14px}.toast b{font-size:17px}
-  #toasts{top:auto;bottom:196px}
+  #toasts{top:auto;bottom:196px;width:calc(100vw - 24px)}
   body.touch #joy{left:12px;bottom:72px;width:112px;height:112px}
   body.touch #joy i{width:48px;height:48px;margin:-24px 0 0 -24px}
   body.touch #tbtns{right:10px;bottom:72px;grid-template-columns:repeat(2,56px);gap:6px}
@@ -231,8 +239,8 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   #tr #gnum{display:none}#tr .g{font-size:14px}#tr .bar{height:4px;margin-top:3px}
   #menu,body.touch #menu{display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;max-width:180px;gap:5px}
   #menu .btn{min-height:38px}
-  #menu #bTech,#menu #bBp,#menu #bStat,#menu #bRiv,#menu #bSys,#menu #bGal,#menu #bMenu{display:none}
-  #menu.open #bTech,#menu.open #bBp,#menu.open #bStat,#menu.open #bRiv,#menu.open #bSys,#menu.open #bGal,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
+  #menu #bTech,#menu #bBp,#menu #bStat,#menu #bRiv,#menu #bLog,#menu #bSys,#menu #bGal,#menu #bMenu{display:none}
+  #menu.open #bTech,#menu.open #bBp,#menu.open #bStat,#menu.open #bRiv,#menu.open #bLog,#menu.open #bSys,#menu.open #bGal,#menu.open #bMenu{display:block;flex-basis:100%;order:2;background:#2a2118}
   #bInv{order:0}
   #bMore{display:block;order:1;min-width:44px;font-size:18px!important}
   body.touch #tZin,body.touch #tZout{display:none}
@@ -326,7 +334,7 @@ body.touch #hand{bottom:236px}
 #share{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.62);display:none;place-items:center;padding:12px}#share.open{display:grid}
 #share .card{max-width:640px;width:100%;padding:18px}#share canvas{width:100%;height:auto;border-radius:8px;display:block;margin:10px 0}
 #share a.btn{text-decoration:none}#share h3{margin:0;font:700 22px var(--fc);color:var(--brass2)}#share p{margin:0;color:#d8cbb0;font-size:14px}#share .msg{color:var(--mute);font-size:13px;margin-top:8px;min-height:1em}
-#bBp.locked,#bStat.locked,#bRiv.locked,#bGal.locked{display:none!important}
+#bBp.locked,#bStat.locked,#bRiv.locked,#bGal.locked,#bLog.locked{display:none!important}
 /* production window */
 .fchart{display:block;width:100%;height:220px;margin:6px 0 4px;background:rgba(0,0,0,.25);border-radius:8px;touch-action:none}
 .fchart.empty{display:grid;place-items:center;color:var(--mute);font-size:14px;height:120px}
@@ -417,7 +425,7 @@ canvas#world{will-change:transform}
 <div id="toasts"></div>
 <div id="moment" class="card" hidden></div>
 <div id="cap" class="card" aria-live="polite"></div>
-<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn locked" id="bRiv">Rivals<span class="kh"> (V)</span></button><button class="btn locked" id="bRuin">Ruins<span class="kh"> (J)</span></button><button class="btn locked" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn locked" id="bStat">Production<span class="kh"> (O)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn locked" id="bGal">Galaxy<span class="kh"> (G)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
+<div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn locked" id="bRiv">Rivals<span class="kh"> (V)</span></button><button class="btn locked" id="bRuin">Ruins<span class="kh"> (J)</span></button><button class="btn locked" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn locked" id="bStat">Production<span class="kh"> (O)</span></button><button class="btn locked" id="bLog">Messages<span class="kh"> (L)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn locked" id="bGal">Galaxy<span class="kh"> (G)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
 
 <canvas id="space" aria-label="3D view of the home system"></canvas>
 <div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>

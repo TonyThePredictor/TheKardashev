@@ -11,6 +11,7 @@ const ORE_ID = { 'iron-ore': 1, 'copper-ore': 2, 'coal': 3, 'stone': 4, 'quartz'
 const T_GRASS = 0, T_DRY = 1, T_SAND = 2, T_WATER = 3, T_DEEP = 4, T_PIT = 5, T_ROCK = 6, T_FLOOR = 7;
 const SOLID = [0, 0, 0, 1, 1, 1, 1, 0]; // tiles nothing can stand or be built on
 const DEPTHS = 3;                       // underground layers below the surface
+const MAINLAND = 4000;                  // open tiles a start must reach: lone islets hold under 200, real land 20,000+
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -95,6 +96,11 @@ class Planet {
     this.blob(cx + 9, cy - 17, 8, (i, d) => { if (this.tile[i] < T_WATER) this.tile[i] = T_SAND; }, true);
     // keep the spawn dry
     this.blob(cx, cy, 7, (i) => { if (this.tile[i] >= T_SAND) this.tile[i] = T_GRASS; });
+    // about one start in twenty landed on a lone islet in a sea: raise the land round it and walk a causeway to the mainland
+    if (this.landAround(cx, cy) < MAINLAND) {
+      this.blob(cx, cy, 20, (i) => { const x = i % W, y = (i / W) | 0; if (this.tile[i] >= T_WATER && Math.hypot(x - cx - 9, y - cy + 17) > 9.5) this.tile[i] = T_GRASS; });
+      this.causeway(cx, cy);
+    }
     // ore patches: four close to spawn, more further out
     // other planets mix their ores differently (Velm has quartz on the surface)
     const mix = (PLANET[this.id] && PLANET[this.id].ores) || [1, 2, 3, 4];
@@ -131,6 +137,49 @@ class Planet {
       else if (hash2(x, y, seed + 13) < 0.006) this.feat[i] = 2;
     }
     traitGenerate(this, R); // lava, ice and gas worlds reshape their ground (planets.js)
+  }
+  // how many open tiles the engineer could walk to from x,y, never counting more than `cap`
+  landAround(x, y, cap = MAINLAND) {
+    const { W, H } = this, seen = new Uint8Array(W * H), q = [this.idx(x, y)]; seen[q[0]] = 1; let n = 0;
+    while (q.length && n < cap) {
+      const k = q.pop(), kx = k % W, ky = (k / W) | 0; n++;
+      for (const [dx, dy] of DIRS) { const X = kx + dx, Y = ky + dy; if (!this.inb(X, Y)) continue; const j = this.idx(X, Y); if (seen[j] || SOLID[this.tile[j]]) continue; seen[j] = 1; q.push(j); }
+    }
+    return n;
+  }
+  // lay a two-tile sand path over water (or sinkholes) from x,y to the nearest ground that opens onto MAINLAND tiles;
+  // returns the tiles it changed, [] when x,y already stands on such ground
+  causeway(x, y) {
+    const { W, H } = this, N = W * H, lab = new Int32Array(N).fill(-1), size = [];
+    for (let s = 0; s < N; s++) {
+      if (lab[s] >= 0 || SOLID[this.tile[s]]) continue;
+      const id = size.length, q = [s]; lab[s] = id; let n = 0;
+      while (q.length) { const k = q.pop(), kx = k % W, ky = (k / W) | 0; n++; for (const [dx, dy] of DIRS) { const X = kx + dx, Y = ky + dy; if (!this.inb(X, Y)) continue; const j = this.idx(X, Y); if (lab[j] < 0 && !SOLID[this.tile[j]]) { lab[j] = id; q.push(j); } } }
+      size.push(n);
+    }
+    const big = Math.min(MAINLAND, Math.max(0, ...size)), start = this.idx(x, y), home = lab[start];
+    if (home >= 0 && size[home] >= big) return [];
+    // 0-1 search: open ground is free, each water tile crossed costs one
+    const cost = new Int32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), dq = new Int32Array(4 * N);
+    let head = 2 * N, tail = 2 * N, goal = -1;
+    cost[start] = 0; dq[tail++] = start;
+    while (head < tail) {
+      const k = dq[head++];
+      if (lab[k] >= 0 && lab[k] !== home && size[lab[k]] >= big) { goal = k; break; }
+      const kx = k % W, ky = (k / W) | 0;
+      for (const [dx, dy] of DIRS) {
+        const X = kx + dx, Y = ky + dy; if (!this.inb(X, Y)) continue;
+        const j = this.idx(X, Y), w = SOLID[this.tile[j]] ? 1 : 0, c = cost[k] + w;
+        if (c < cost[j]) { cost[j] = c; from[j] = k; if (w) dq[tail++] = j; else dq[--head] = j; }
+      }
+    }
+    if (goal < 0) return [];
+    const laid = [];
+    for (let k = goal; k >= 0; k = from[k]) {
+      const kx = k % W, ky = (k / W) | 0;
+      for (const [ox, oy] of [[0, 0], [1, 0], [0, 1]]) { if (!this.inb(kx + ox, ky + oy)) continue; const j = this.idx(kx + ox, ky + oy); if (SOLID[this.tile[j]]) { this.tile[j] = T_SAND; this.feat[j] = 0; this.ore[j] = 0; this.amt[j] = 0; laid.push(j); } }
+    }
+    return laid;
   }
   blob(cx, cy, r, fn, ring) {
     for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) {

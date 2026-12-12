@@ -9,7 +9,8 @@
   "scripts": {
     "setup": "npm ci && npm --prefix bench ci && npm --prefix mcp ci",
     "serve": "npx --yes http-server -p 8123 -c-1 .",
-    "test": "npm run lint && npm run test:manual && npm run test:present && npm run test:disclosure && npm run test:replay && npm run test:windows && npm run test:parity && npm run test:gym && npm run test:mcp",
+    "test": "npm run lint && npm run test:islands && npm run test:manual && npm run test:present && npm run test:disclosure && npm run test:replay && npm run test:windows && npm run test:parity && npm run test:gym && npm run test:mcp",
+    "test:islands": "node bench/island-check.mjs",
     "test:manual": "node bench/build-manual.mjs --check",
     "test:present": "node bench/present-check.mjs",
     "test:disclosure": "node bench/disclosure-check.mjs",

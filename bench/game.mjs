@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { DETAIL_ARG } from './present.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -81,7 +82,8 @@ export class Game {
 
   async tools() {
     const list = await this.page.evaluate(() => window.KARDASHEV.tools.map(({ run, ...d }) => d));
-    return [...list, WAIT_TOOL];
+    // every tool takes "detail": true for its result in full (the harness shortens results by default: present.mjs)
+    return [...list, WAIT_TOOL].map(t => ({ ...t, inputSchema: { ...(t.inputSchema || { type: 'object' }), properties: { ...((t.inputSchema || {}).properties || {}), detail: DETAIL_ARG } } }));
   }
 
   // one tool call; returns the parsed result and the game seconds it took

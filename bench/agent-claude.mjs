@@ -10,6 +10,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { Game } from './game.mjs';
 import { RunLog, SCENARIOS, act } from './run-log.mjs';
+import { present, benchLine, LoadMeter } from './present.mjs';
 
 const require = createRequire(import.meta.url);
 const Anthropic = require('@anthropic-ai/sdk');
@@ -21,11 +22,12 @@ const game = await Game.open();
 await game.start(cfg.seed);
 const log = new RunLog({ dir: path.resolve('bench/runs'), scenario, player: `${model} (${effort})`, kind: 'ai', model, effort });
 const guide = fs.readFileSync(new URL('../llms.txt', import.meta.url), 'utf8');
+const seen = {}, load = new LoadMeter();
 const tools = (await game.tools()).map(t => ({ name: t.name, description: t.description, input_schema: t.inputSchema }));
 
 const system = `You are playing The Kardashev, a factory game, through tools. This is a scored benchmark run.
 Goal: climb as many milestones as you can (kardashev_state shows the current one and its progress). The ultimate goal is at least a Dyson sphere around your sun (kardashev_manual {"topic":"goal"} lists every milestone on the way). Never give up: after a raid, a cave-in, a blackout or any other setback, rebuild and carry on. Keep playing until the game time runs out, and the run ends by itself when the budget is spent.
-Budget: ${cfg.maxActions} actions (a kardashev_batch of up to 20 steps is one action) and ${cfg.maxGameSeconds} seconds of game time. Game time is frozen while you think; it moves only while an action plays out or when you call kardashev_wait. Each tool result ends with _bench: the budget left.
+Budget: ${cfg.maxActions} actions (a kardashev_batch of up to 20 steps is one action) and ${cfg.maxGameSeconds} seconds of game time. Game time is frozen while you think; it moves only while an action plays out or when you call kardashev_wait. Each tool result ends with _bench: the budget left. Results are short by default; add "detail": true to any call's input to see its result in full. The first line of a result, when there is one, is the most urgent thing: buildings lost, a raid, power out, or a reminder question.
 Play on your own until the budget runs out; nobody will answer questions. Keep notes short.
 
 The game's guide for agents:
@@ -70,14 +72,16 @@ loop: while (true) {
     const m0 = await game.metrics(), left = log.budgetLeft(m0);
     if (left.actions <= 0 || left.gameSeconds <= 0) { end = 'budget'; break loop; }
     const out = await act(game, log, b.name, b.input), m = out.metrics;
-    const res = { ...out.result, _bench: { gameSeconds: out.gameSeconds, clock: m.gameSeconds, milestone: m.milestone, budgetLeft: log.budgetLeft(m) } };
-    results.push({ type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(res), ...(out.result && out.result.ok === false ? { is_error: true } : {}) });
+    // the information budget (present.mjs): a headline first, terse results unless "detail": true
+    const p = present(out.result, { tool: b.name, input: b.input, schema: (tools.find(t => t.name === b.name) || {}).input_schema, bench: benchLine({ gameSeconds: out.gameSeconds, clock: m.gameSeconds, maxGameSeconds: cfg.maxGameSeconds, milestones: m.milestones, calls: log.calls, budgetLeft: log.budgetLeft(m) }), seen });
+    load.add(b.name, p.text, !!p.body.shortened);
+    results.push({ type: 'tool_result', tool_use_id: b.id, content: p.text, ...(out.result && out.result.ok === false ? { is_error: true } : {}) });
     process.stdout.write(`${log.actions} ${b.name} ${JSON.stringify(b.input)} -> ${out.result && out.result.ok === false ? 'FAIL ' + out.result.error : 'ok'} | t=${m.gameSeconds}s milestones=${m.milestones}\n`);
   }
   messages.push({ role: 'user', content: results });
 }
 
-const summary = log.finish(await game.metrics(), { end, usage, pageErrors: game.errors.slice(0, 20) });
+const summary = log.finish(await game.metrics(), { end, usage, pageErrors: game.errors.slice(0, 20), load: load.summary() });
 await game.screenshot(log.file.replace(/\.jsonl$/, '.png'));
 console.log(JSON.stringify({ score: summary.score, milestones: summary.metrics.milestones, milestone: summary.metrics.milestone, actions: summary.actions, usage }, null, 1));
 await game.close();

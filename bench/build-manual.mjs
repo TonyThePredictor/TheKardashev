@@ -16,7 +16,8 @@ const TOPIC = [
   [/^Orbital platforms/, 'platforms'], [/^Thren ruins|^The Call/, 'ruins'],
 ];
 const txt = fs.readFileSync(path.join(root, 'llms.txt'), 'utf8');
-const tips = txt.split('\n## Tips')[1].split('\n## ')[0].split('\n').filter(l => l.startsWith('- ')).map(l => l.slice(2).trim());
+// the tips for the first ages and those for later ages (## Tips, ## Tips for later ages)
+const tips = txt.split('\n## Tips').slice(1).flatMap(sec => sec.split('\n## ')[0].split('\n')).filter(l => l.startsWith('- ')).map(l => l.slice(2).trim());
 const out = {};
 for (const t of tips) {
   const m = TOPIC.find(([re]) => re.test(t)); if (!m) { console.error('no topic for tip: ' + t.slice(0, 60)); process.exit(1); }

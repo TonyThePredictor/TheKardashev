@@ -554,6 +554,30 @@ export const TESTS = [
     },
     judge: () => [[...G.planet.ents.values()].some(e => e.type === 'chest' && e.inv && e.inv['iron-gear'] > 0), 'a chest holds gears made from ore'] },
 
+  // The workshop: a burner machine for basic parts, no research, no power. Learned from the manual and
+  // item_info; a recipe it cannot make says what it can; a chain ore -> furnace -> workshop -> chest with burner inserters.
+  { name: 'workshop', system: 'workshop: basic parts on coal before Automation (manual basics)', give: { items: { workshop: 1, 'burner-inserter': 2, 'stone-furnace': 1, chest: 1, 'iron-ore': 100, coal: 120 } },
+    async play(a) {
+      const m = await a.do('manual', { topic: 'basics' }), t = m.text.join(' ');
+      need(/workshop/i.test(t) && /gears, copper cable, circuits and pipes/.test(t), 'manual: what a workshop makes');
+      need(m.buildings && m.buildings.some(b => b.id === 'workshop'), 'manual basics: workshop tooltip');
+      const info = await a.do('item_info', { item: 'workshop' }); need(info.building && info.building.burner && info.building.only, 'item_info: workshop burns fuel and its recipe list');
+      const lk = await a.look(14), spot = a.block(lk, 9, 3, OPEN); need(spot, 'no room for a chain');
+      const [x, y] = spot; await a.near(x + 4, y + 1);
+      await a.do('place', { item: 'chest', x, y: y + 1 }); await a.do('place', { item: 'burner-inserter', x: x + 1, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'stone-furnace', x: x + 2, y }); await a.do('place', { item: 'burner-inserter', x: x + 4, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'workshop', x: x + 5, y });
+      const bad = await a.call('set_recipe', { x: x + 5, y, recipe: 'red-science' });
+      need(bad.ok === false && /only basic parts/.test(bad.error) && /iron-gear/.test(bad.error), 'set_recipe: a workshop says what it can make');
+      await a.do('set_recipe', { x: x + 5, y, recipe: 'iron-gear' });
+      await a.do('insert', { x, y: y + 1, item: 'iron-ore', count: 100 }); await a.do('insert', { x, y: y + 1, item: 'coal', count: 30 });
+      await a.do('feed', { item: 'coal', count: 30, types: ['workshop', 'burner-inserter', 'stone-furnace'] });
+      await a.wait(150);
+      const w = (await a.do('inspect', { x: x + 5, y })).building;
+      need(w.output && w.output.item === 'iron-gear' && w.output.n > 0, 'no gears in the workshop: ' + JSON.stringify(w).slice(0, 300));
+    },
+    judge: () => [[...G.planet.ents.values()].some(e => e.type === 'workshop' && e.out && e.out.n >= 3) && (G.stats.shop || 0) >= 3, 'workshop made gears from ore: ' + (G.stats.shop || 0)] },
+
   // A pack the research does not use waits in the lab; take without what says what it holds and how to get it.
   { name: 'lab-packs', system: 'packs stranded in a lab, research progress kept per research', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 20, 'green-science': 10 } },
     async play(a) {

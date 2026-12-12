@@ -67,7 +67,8 @@ const GUIDE = {
 
 // how the player is playing right now
 function inputMode(pad) { return pad ? 'pad' : document.body.classList.contains('touch') ? 'touch' : 'mouse'; }
-function guideFor(goal) { return goal && GUIDE[goal.id]; }
+// the #gym has its own panel: no milestone guide and no map marker there
+function guideFor(goal) { const K = window.KARDASHEV; return goal && !(K && K.ui && K.ui.gym) && GUIDE[goal.id]; }
 function guideStep(goal) {
   const gd = guideFor(goal); if (!gd) return null;
   for (let i = 0; i < gd.steps.length; i++) { const s = gd.steps[i]; if (s.n(G) < s.of) return { i, s }; }

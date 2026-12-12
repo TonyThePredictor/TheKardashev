@@ -1081,42 +1081,55 @@ function drawInserterArm(c, e, px, py, S) {
 // front or back view turned a little (head, tank, buckle and lean shift toward the way it walks). The brass tank
 // on its back shows which way that is. Never smaller than about 32 px on screen.
 const INK = '#2a2019';
+// The engineer: a brass-helmed suit. Every part sits on the facing vectors (F ahead, R to the right) and is drawn far side first,
+// so the figure turns smoothly through any angle instead of snapping between a few poses.
+const ENG = { h: 1.3, legH: 0.3, bodyW: 0.46, bodyH: 0.46, headR: 0.2, suit: '#34507a', suit2: '#263c5e', legs: '#232c3d', brass: '#d08a4a', trim: '#f1d27a', pack: '#c9cfd4', visor: '#8ff3ff' };
+function engUnit(S) { return S * Math.max(ENG.h, 32 / S); }
 function drawPlayer(c, p, S, time) {
-  const x = (p.x - cam.x) * S + CW / 2, y = (p.y - cam.y) * S + CH / 2, u = S * Math.max(1.3, 32 / S), fx = Math.cos(p.face), fy = Math.sin(p.face);
-  const side = Math.abs(fx) > Math.abs(fy) * 2.4, back = !side && fy < 0, flip = fx < 0 ? -1 : 1, q = !side && Math.abs(fx) > Math.abs(fy) * 0.41 ? flip : 0, sw = Math.sin(p.walk * 14), mining = p.mining && p.mining.p > 0;
-  const k = (col, path) => { c.fillStyle = col; path(); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, u * 0.035); c.lineJoin = 'round'; c.stroke(); };
-  c.fillStyle = 'rgba(10,14,8,.35)'; c.beginPath(); c.ellipse(x + u * 0.05, y + u * 0.3, u * 0.3, u * 0.13, 0, 0, 7); c.fill();
-  c.save(); c.translate(x, y + u * 0.28); if (side) c.scale(flip, 1); else if (q) c.rotate(q * 0.07);
-  // legs
-  if (side) for (const s of [-1, 1]) { c.save(); c.translate(0, -u * 0.3); c.rotate(s * sw * 0.55); k(s < 0 ? '#27333a' : '#2f3d45', () => rr(c, -u * 0.07, 0, u * 0.14, u * 0.32, u * 0.05)); c.restore(); }
-  else for (const s of [-1, 1]) k(q && s === -q ? '#27333a' : '#2f3d45', () => rr(c, s * u * (q ? 0.085 : 0.1) - u * 0.07 + q * u * 0.02, -u * 0.3, u * 0.14, u * 0.3 - Math.max(0, s * sw) * u * 0.08, u * 0.05));
-  c.translate(0, -Math.abs(sw) * u * 0.03);
-  // tank on the back, body, belt
-  if (side) k('#d2a24a', () => rr(c, -u * 0.3, -u * 0.72, u * 0.16, u * 0.36, u * 0.07));
-  else if (q && !back) k('#d2a24a', () => rr(c, -q * u * 0.25 - u * 0.08, -u * 0.71, u * 0.16, u * 0.34, u * 0.07));
-  k('#2f8f8a', () => rr(c, side ? -u * 0.15 : q ? -u * 0.19 : -u * 0.21, -u * 0.74, side ? u * 0.3 : q ? u * 0.38 : u * 0.42, u * 0.48, u * 0.1));
-  if (!back) { c.fillStyle = '#226e6a'; c.fillRect(side ? -u * 0.13 : -u * 0.19, -u * 0.4, side ? u * 0.26 : u * 0.38, u * 0.06); c.fillStyle = '#e2bd58'; c.fillRect(side ? u * 0.05 : -u * 0.04 + q * u * 0.07, -u * 0.41, u * 0.08, u * 0.08); }
-  else { const tx = -q * u * 0.06; k('#d2a24a', () => rr(c, tx - u * 0.12, -u * 0.72, u * 0.24, u * 0.4, u * 0.09)); c.fillStyle = 'rgba(255,240,200,.5)'; c.fillRect(tx - u * 0.07, -u * 0.66, u * 0.04, u * 0.26); }
-  // arms; one swings a pick when mining
-  const arm = (ax, a, tool) => {
-    c.save(); c.translate(ax, -u * 0.68); c.rotate(a);
-    k('#27807b', () => rr(c, -u * 0.06, 0, u * 0.12, u * 0.3, u * 0.05)); k('#e8b98a', () => { c.beginPath(); c.arc(0, u * 0.31, u * 0.06, 0, 7); });
-    if (tool) {
-      c.strokeStyle = INK; c.lineWidth = u * 0.09; c.lineCap = 'round'; c.beginPath(); c.moveTo(0, u * 0.3); c.lineTo(u * 0.34, u * 0.3); c.stroke(); c.strokeStyle = '#a8783e'; c.lineWidth = u * 0.05; c.stroke();
-      k('#c9cfd4', () => { c.beginPath(); c.moveTo(u * 0.3, u * 0.12); c.quadraticCurveTo(u * 0.44, u * 0.3, u * 0.3, u * 0.48); c.quadraticCurveTo(u * 0.37, u * 0.3, u * 0.3, u * 0.12); });
+  const st = ENG, x0 = (p.x - cam.x) * S + CW / 2, y0 = (p.y - cam.y) * S + CH / 2, u = engUnit(S);
+  const fx = Math.cos(p.face), fy = Math.sin(p.face), rx = -fy, ry = fx, sw = Math.sin(p.walk * 14), mining = p.mining && p.mining.p > 0;
+  const lw = Math.max(1, u * 0.03);
+  const k = (col, path) => { c.fillStyle = col; path(); c.fill(); c.strokeStyle = INK; c.lineWidth = lw; c.lineJoin = 'round'; c.stroke(); };
+  const limb = (x1, y1, x2, y2, w, col) => { c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = w + lw * 2; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.strokeStyle = col; c.lineWidth = w; c.stroke(); };
+  c.fillStyle = 'rgba(10,14,8,.35)'; c.beginPath(); c.ellipse(x0 + u * 0.04, y0 + u * 0.27, u * st.bodyW * 0.62, u * 0.1, 0, 0, 7); c.fill();
+  c.save(); c.translate(x0, y0 + u * 0.25);
+  const hipY = -u * st.legH, shY = hipY - u * st.bodyH * 0.86, headY = hipY - u * st.bodyH - u * st.headR * 0.72, bw = u * st.bodyW * (0.76 + 0.24 * Math.abs(fy));
+  // legs and boots, far one first
+  for (const s of [-1, 1].sort((a, b) => ry * a - ry * b)) {
+    const hx = rx * s * u * st.bodyW * 0.24, stride = s * sw, footX = hx + fx * stride * u * 0.13, lift = Math.max(0, stride) * Math.abs(fy) * u * 0.07 + Math.max(0, -stride) * Math.abs(fx) * u * 0.03;
+    limb(hx, hipY, footX, -lift - u * 0.04, u * 0.11, st.legs); k('#1c1a1e', () => { c.beginPath(); c.ellipse(footX + fx * u * 0.03, -lift, u * 0.075, u * 0.05, 0, 0, 7); });
+  }
+  c.translate(0, -Math.abs(sw) * u * 0.025);
+  const tank = () => { const tx = -fx * bw * 0.52, tw = u * 0.2 * (0.55 + 0.45 * Math.abs(fy)); k(st.pack, () => rr(c, tx - tw / 2, shY + u * 0.02, tw, u * st.bodyH * 0.62, u * 0.06)); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(tx - tw * 0.25, shY + u * 0.07, tw * 0.16, u * st.bodyH * 0.4); };
+  const arm = s => {
+    const sx = rx * s * bw * 0.52, raise = mining && s === 1; let hx, hy;
+    if (raise) { hx = sx + fx * u * 0.24; hy = shY + u * 0.05 + Math.sin(time * 16) * u * 0.1; }
+    else { hx = sx - fx * s * sw * u * 0.12; hy = shY + u * st.bodyH * 0.7 - Math.abs(sw) * u * 0.03; }
+    limb(sx, shY + u * 0.05, hx, hy, u * 0.1, st.suit2); k(st.brass, () => { c.beginPath(); c.arc(hx, hy, u * 0.055, 0, 7); });
+    if (raise) { // the pick swings on the side the engineer faces
+      const a = -0.9 + Math.sin(time * 16) * 0.6, dx = Math.abs(fx) > 0.3 ? Math.sign(fx) : 0.5, ex = hx + Math.cos(a) * dx * u * 0.36, ey = hy + Math.sin(a) * u * 0.36;
+      limb(hx, hy, ex, ey, u * 0.045, '#a8783e'); c.save(); c.translate(ex, ey); c.rotate(Math.atan2(ey - hy, ex - hx));
+      k('#c9cfd4', () => { c.beginPath(); c.moveTo(-u * 0.02, -u * 0.17); c.quadraticCurveTo(u * 0.1, 0, -u * 0.02, u * 0.17); c.quadraticCurveTo(u * 0.04, 0, -u * 0.02, -u * 0.17); }); c.restore();
     }
-    c.restore();
   };
-  const ms = mining ? -1.3 + Math.sin(time * 16) * 0.7 : 0;
-  if (side) arm(u * 0.02, mining ? ms : -sw * 0.6, mining);
-  else { arm(-u * 0.25, mining ? 0.1 : sw * 0.25, false); arm(u * 0.25, mining ? ms * 0.6 - 0.4 : -sw * 0.25, mining); }
-  // head, hat, brass goggles
-  k('#e8b98a', () => { c.beginPath(); c.arc(0, -u * 0.88, u * 0.155, 0, 7); });
-  k('#f1e4c4', () => { c.beginPath(); c.ellipse(0, -u * 0.95, u * 0.26, u * 0.085, 0, 0, 7); });
-  k('#f1e4c4', () => { c.beginPath(); c.moveTo(-u * 0.15, -u * 0.96); c.quadraticCurveTo(-u * 0.15, -u * 1.16, 0, -u * 1.16); c.quadraticCurveTo(u * 0.15, -u * 1.16, u * 0.15, -u * 0.96); c.closePath(); });
-  c.fillStyle = '#b5442e'; c.fillRect(-u * 0.145, -u * 1.01, u * 0.29, u * 0.045);
-  if (!back) { if (side) k('#d2a24a', () => { c.beginPath(); c.arc(u * 0.09, -u * 0.87, u * 0.055, 0, 7); }); else for (const s of [-1, 1]) k('#d2a24a', () => { c.beginPath(); c.arc(s * u * 0.07 + q * u * 0.055, -u * 0.87, u * (q && s === -q ? 0.042 : 0.055), 0, 7); }); }
-  else if (q) k('#d2a24a', () => { c.beginPath(); c.arc(q * u * 0.145, -u * 0.87, u * 0.035, 0, 7); }); // the near goggle shows past the hat
+  if (fy >= -0.3) tank();
+  for (const s of [-1, 1]) if (ry * s < 0) arm(s);
+  // suit, belt, buckle and the brass chest valve
+  k(st.suit, () => rr(c, -bw / 2, shY - u * 0.02, bw, u * st.bodyH + u * 0.02, u * 0.11)); c.fillStyle = st.suit2; c.fillRect(-bw / 2 + lw, hipY - u * 0.1, bw - lw * 2, u * 0.055);
+  if (fy > -0.3) { const bx = fx * bw * 0.4; c.fillStyle = '#e2bd58'; c.fillRect(bx - u * 0.035, hipY - u * 0.11, u * 0.07, u * 0.075); k(st.trim, () => { c.beginPath(); c.arc(bx * 0.8, shY + u * 0.16, u * 0.05, 0, 7); }); }
+  if (fy < -0.3) tank();
+  for (const s of [-1, 1]) if (ry * s >= 0) arm(s);
+  // helmet: collar, copper dome, side ports, lit visor, top valve
+  const hr = u * st.headR, hx = fx * u * 0.015;
+  k('#8a5a2c', () => rr(c, hx - hr * 0.8, headY + hr * 0.6, hr * 1.6, hr * 0.5, hr * 0.15));
+  const g = c.createRadialGradient(hx - hr * 0.35, headY - hr * 0.4, hr * 0.1, hx, headY, hr * 1.1); g.addColorStop(0, '#f0b06a'); g.addColorStop(1, '#a8642c'); k(g, () => { c.beginPath(); c.arc(hx, headY, hr, 0, 7); });
+  for (const s of [-1, 1]) if (ry * s > -0.5) k('#7a4a22', () => { c.beginPath(); c.ellipse(hx + rx * s * 0.95 * hr, headY, hr * 0.14, hr * 0.2, 0, 0, 7); });
+  if (fy > -0.45) {
+    const px = hx + fx * hr * 0.62, pw = Math.max(hr * 0.12, hr * 0.52 * (0.35 + 0.65 * Math.max(0, fy) + 0.25 * (1 - Math.abs(fx))));
+    k('#3a2a1e', () => { c.beginPath(); c.ellipse(px, headY + hr * 0.05, pw + hr * 0.1, hr * 0.6, 0, 0, 7); }); k(st.visor, () => { c.beginPath(); c.ellipse(px, headY + hr * 0.05, pw, hr * 0.48, 0, 0, 7); });
+    glow(c, px, headY, hr * 1.2, 0.25, '143,243,255');
+  }
+  k(st.trim, () => { c.beginPath(); c.arc(hx - fx * hr * 0.2, headY - hr * 0.98, hr * 0.16, 0, 7); });
   c.restore();
 }
 
@@ -1465,6 +1478,7 @@ function drawDark(P, vis, ox, oy, S, time, night = 0) {
     else if (e.k === 'pole' && e.net >= 0) tglow(ctx, x, y - S * 0.33, S * 1.4, 0.3 * k, '255,210,140');
   }
   tglow(ctx, ox + G.player.x * S, oy + G.player.y * S, S * 3, 0.2 * k, '255,200,130');
+  if (!G.flight && Math.sin(G.player.face) > -0.45) { const u = engUnit(S); tglow(ctx, ox + G.player.x * S + Math.cos(G.player.face) * u * 0.14, oy + G.player.y * S - u * 0.65, u * 0.9, 0.5 * k, '143,243,255'); } // the visor is a small lamp
   ctx.restore();
 }
 // ---- Night shift: the world is dark, and what you build is the light ----

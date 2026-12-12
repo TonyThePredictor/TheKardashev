@@ -1,0 +1,34 @@
+# Contributing
+
+## Setup
+
+You need Node 20 or later.
+
+```
+npm run setup     # installs the benchmark harness and the MCP package (Playwright included)
+npm run serve     # plays the game at http://localhost:8123
+npm test          # every check below
+```
+
+If Playwright has no browser yet: `cd bench && npx playwright install chromium`.
+
+## Checks
+
+| Command | What it proves |
+|---|---|
+| `npm run test:manual` | `manual.js` matches `llms.txt` (rebuild with `node bench/build-manual.mjs`). |
+| `npm run test:replay` | The same actions on the same seed end in exactly the same state. |
+| `npm run test:parity` | Every game system can be built from the agent tools alone. |
+| `npm run test:gym` | Every building, tool and game file belongs to a gym system; each gym scenario can be passed. |
+| `npm run test:mcp` | The MCP server starts, plays, and its log replays. |
+
+CI runs all of them on every pull request.
+
+## Rules for changes
+
+- **Determinism.** The benchmark and replays seed `Math.random` (see `replay-boot.js` and `bench/game.mjs`), so the simulation may roll dice with it, but it must not read the wall clock, the view or the UI, and drawing code must not change how many rolls the simulation makes. A change that alters how a seeded run plays is a rules change: say so in the PR.
+- **Load order.** Scripts share one global scope and load in the order `index.html` lists them. A new file goes in that list and in the gym's system list (`gym.js`), or `test:gym` fails. See [docs/architecture.md](docs/architecture.md).
+- **Agents and people get the same game.** A new action goes in `api.js` and `llms.txt` (then rebuild `manual.js`), and gets a parity test.
+- **Original content.** Names, art and text are our own, not taken from other games.
+- **Commits.** Use a GitHub noreply address as the commit email, never a personal one. Merge pull requests locally with that identity rather than with the web button, which can stamp a personal address on the merge commit.
+- **No secrets.** Never commit keys or tokens; the origin trial token in `index.html` is public by design.

@@ -1023,6 +1023,14 @@ function worldTip() {
 const stormLost = {};
 // the guided first hour: steps with counters and how to do the current one on this device
 let guideKey = '';
+// the milestone card folds down to its name and progress bar and opens again: the × style button, or a tap on the folded card.
+// The choice is kept in this browser.
+{ const tr = $('tr'), b = $('trMin');
+  const set = min => { tr.classList.toggle('min', min); b.textContent = min ? '+' : '−'; b.setAttribute('aria-expanded', !min); b.setAttribute('aria-label', min ? 'Expand the milestone card' : 'Minimize the milestone card'); try { localStorage.setItem('kardashev-card-min', min ? '1' : ''); } catch (e) { /* private mode */ } };
+  let saved = false; try { saved = localStorage.getItem('kardashev-card-min') === '1'; } catch (e) { /* private mode */ }
+  set(saved);
+  b.onclick = e => { e.stopPropagation(); set(!tr.classList.contains('min')); };
+  tr.addEventListener('click', () => { if (tr.classList.contains('min')) set(false); }); }
 function renderGuide(g) {
   const gd = g && guideFor(g), tr = $('tr');
   tr.classList.toggle('guided', !!gd);

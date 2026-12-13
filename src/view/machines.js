@@ -173,6 +173,85 @@ function drawTall(c, e, px, py, S, time) {
       for (const o of [-0.3, 0.3]) { c.fillStyle = '#d5e6ef'; c.beginPath(); c.arc(cx + o * S, top - S * 0.08, S * 0.065, 0, 7); c.fill(); ink(c, S); }
       break;
     }
+    case 'pipe': case 'pipe-tunnel': {
+      // a raised steel pipe: butt-ended arms to whatever it joins, a bolted collar at each joint, and a sight glass
+      // at the middle that shows which fluid is inside and how full the line is
+      const cy = py + h / 2, P = e.icon ? null : G.layers[-e.z], arms = [], tun = BUILD[e.type].tunnel;
+      for (let d = 0; d < 4; d++) {
+        if (e.icon) { if (d === 1 || d === 3) arms.push(d); continue; }
+        const o = P && P.entAt(e.x + DIRS[d][0], e.y + DIRS[d][1]);
+        if (o && (isFluidMember(o) || isFluidMachine(o)) && pipeJoins(e, o)) arms.push(d);
+      }
+      const n = e.fnet, col = n && n.fluid ? FLUIDS[n.fluid].col : null, lv = n && n.cap ? Math.min(1, n.amt / n.cap) : 0;
+      const seg = (wd, st, ox = 0, oy = 0) => { c.lineCap = 'butt'; c.strokeStyle = st; c.lineWidth = S * wd; c.beginPath(); for (const d of arms) { c.moveTo(cx + ox, cy + oy); c.lineTo(cx + ox + DIRS[d][0] * S / 2, cy + oy + DIRS[d][1] * S / 2); } c.stroke(); c.fillStyle = st; c.beginPath(); c.arc(cx + ox, cy + oy, S * wd / 2, 0, 7); c.fill(); };
+      seg(0.38, 'rgba(10,14,8,.3)', S * 0.08, S * 0.11); seg(0.4, INK); seg(0.31, '#85919c'); seg(0.1, '#c6cfd6', -S * 0.055, -S * 0.065);
+      for (const d of arms) { const [dx, dy] = DIRS[d], fx = cx + dx * S * 0.43, fy = cy + dy * S * 0.43; c.fillStyle = '#69747e'; rr(c, fx - (dx ? S * 0.06 : S * 0.24), fy - (dy ? S * 0.06 : S * 0.24), dx ? S * 0.12 : S * 0.48, dy ? S * 0.12 : S * 0.48, S * 0.03); c.fill(); ink(c, S); }
+      const straight = arms.length === 2 && ((arms[0] + 2) & 3) === arms[1];
+      if (straight && !tun) { // a slot of glass along the run
+        const hz = arms[0] & 1, gw = S * 0.34, gh = S * 0.13;
+        c.fillStyle = '#1c2228'; rr(c, cx - (hz ? gw : gh) / 2, cy - (hz ? gh : gw) / 2, hz ? gw : gh, hz ? gh : gw, gh / 2); c.fill(); ink(c, S);
+        if (col && lv > 0.01) { c.fillStyle = col; c.globalAlpha = 0.5 + lv * 0.5; const f = (gw - S * 0.05) * lv; rr(c, cx - (hz ? gw / 2 - S * 0.025 : gh / 2 - S * 0.025), hz ? cy - gh / 2 + S * 0.025 : cy + gw / 2 - S * 0.025 - f, hz ? f : gh - S * 0.05, hz ? gh - S * 0.05 : f, S * 0.03); c.fill(); c.globalAlpha = 1; }
+      } else if (!tun) { // a hub where the line turns, branches or ends
+        c.fillStyle = lg(c, cx - S * 0.2, cy - S * 0.2, cx + S * 0.2, cy + S * 0.2, '#a9b4bd', '#5f6a74'); c.beginPath(); c.arc(cx, cy, S * 0.22, 0, 7); c.fill(); ink(c, S);
+        c.fillStyle = '#1c2228'; c.beginPath(); c.arc(cx, cy, S * 0.11, 0, 7); c.fill();
+        if (col && lv > 0.01) { c.fillStyle = col; c.globalAlpha = 0.45 + lv * 0.55; c.beginPath(); c.arc(cx, cy, S * 0.085, 0, 7); c.fill(); c.globalAlpha = 1; }
+      } else { // the mouth where the pipe goes under
+        c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+        const y0 = e.tin === false ? 0 : -S * 0.5;
+        c.fillStyle = lg(c, -S * 0.36, 0, S * 0.36, 0, '#5d554c', '#38322c'); rr(c, -S * 0.37, y0, S * 0.74, S * 0.5, S * 0.1); c.fill(); ink(c, S);
+        c.fillStyle = '#85919c'; c.fillRect(-S * 0.33, e.tin === false ? S * 0.03 : -S * 0.14, S * 0.66, S * 0.11);
+        if (!e.mate && !e.icon) { c.fillStyle = 'rgba(255,90,60,.8)'; c.beginPath(); c.arc(0, S * 0.25, S * 0.07, 0, 7); c.fill(); }
+        c.restore();
+      }
+      break;
+    }
+    case 'offshore-pump': {
+      // a pump house on the bank: the intake reaches out over the water it faces, the hand wheel on the roof turns while it pumps
+      const cy = py + h / 2, [dx, dy] = DIRS[e.dir || 0];
+      const intake = () => {
+        const x1 = cx + dx * S * 0.2, y1 = cy + dy * S * 0.2 - S * 0.08, x2 = cx + dx * S * 0.86, y2 = cy + dy * S * 0.86;
+        c.lineCap = 'butt'; const st = (wd, col) => { c.strokeStyle = col; c.lineWidth = S * wd; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); };
+        st(0.3, INK); st(0.21, '#6d7882'); c.strokeStyle = '#b4bec7'; c.lineWidth = S * 0.06; c.beginPath(); c.moveTo(x1 - S * 0.04, y1 - S * 0.05); c.lineTo(x2 - S * 0.04, y2 - S * 0.05); c.stroke();
+        c.fillStyle = '#c9973f'; c.beginPath(); c.arc(x2, y2, S * 0.16, 0, 7); c.fill(); ink(c, S); c.fillStyle = '#1d3d55'; c.beginPath(); c.arc(x2, y2, S * 0.08, 0, 7); c.fill();
+        if (live) { c.strokeStyle = 'rgba(190,230,255,.55)'; c.lineWidth = Math.max(1, S * 0.03); const r = S * (0.2 + (time * 0.5 % 1) * 0.22); c.globalAlpha = 1 - (time * 0.5 % 1); c.beginPath(); c.arc(x2, y2, r, 0, 7); c.stroke(); c.globalAlpha = 1; }
+      };
+      gshadow(c, x + S * 0.08, y + S * 0.16, W - S * 0.16, Hh - S * 0.16, S);
+      if (e.dir !== 2) intake();
+      const b = box(c, x + S * 0.08, y + S * 0.2, W - S * 0.16, Hh - S * 0.2, S * 0.36, S, '#a3afb9', '#7b8791', '#727e88', '#434c54', 0.12);
+      rivets(c, x + S * 0.16, x + W - S * 0.16, b.fy + S * 0.05, 4, S);
+      c.fillStyle = '#16222b'; rr(c, cx - S * 0.2, b.fy + S * 0.12, S * 0.4, S * 0.13, S * 0.04); c.fill(); ink(c, S);
+      c.fillStyle = '#3d9bd6'; rr(c, cx - S * 0.17, b.fy + S * 0.145, S * 0.34 * (live ? 0.75 + Math.sin(time * 5) * 0.2 : e.icon ? 0.7 : 0.15), S * 0.08, S * 0.02); c.fill();
+      wheel(c, cx, b.ty + b.th * 0.5, S * 0.17, tt * 3, S, '#d2a24a', '#a8783e');
+      if (e.dir === 2) intake();
+      break;
+    }
+    case 'splitter': {
+      // two belt beds pass under a red gearbox that stands across both lanes
+      const cy = py + h / 2, hz = !(e.dir & 1), Wd = hz ? w : h; // hz: the lanes run north-south, the box lies east-west
+      c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
+      for (const o of [-Wd / 4, Wd / 4]) {
+        c.fillStyle = INK; c.fillRect(o - S * 0.49, -S / 2, S * 0.98, S); c.fillStyle = BELT_COL.splitter; c.fillRect(o - S * 0.45, -S / 2, S * 0.9, S);
+        c.fillStyle = INK; c.fillRect(o - S * 0.35, -S / 2, S * 0.7, S); c.fillStyle = '#2b2824'; c.fillRect(o - S * 0.32, -S / 2, S * 0.64, S);
+        c.strokeStyle = 'rgba(226,212,180,.9)'; c.lineWidth = Math.max(1, S * 0.065); c.lineJoin = 'round'; c.beginPath(); c.moveTo(o - S * 0.12, -S * 0.3); c.lineTo(o, -S * 0.42); c.lineTo(o + S * 0.12, -S * 0.3); c.stroke();
+      }
+      c.restore();
+      const bx = hz ? px + S * 0.05 : cx - S * 0.27, by = hz ? cy - S * 0.2 : py + S * 0.3, bw = hz ? w - S * 0.1 : S * 0.54, bh = hz ? S * 0.52 : h - S * 0.36;
+      gshadow(c, bx, by + S * 0.06, bw, bh - S * 0.04, S);
+      const b = box(c, bx, by, bw, bh, S * 0.3, S, '#d2584a', '#a53a2e', '#9a362b', '#5e1c14', 0.08);
+      rivets(c, bx + S * 0.1, bx + bw - S * 0.1, b.fy + b.H * 0.5, hz ? 6 : 3, S);
+      // the brass mark on the roof points the way the lanes run
+      c.save(); c.translate(bx + bw / 2, b.ty + b.th / 2); c.rotate(e.dir * Math.PI / 2); const q = hz ? 1 : 0.8;
+      c.strokeStyle = INK; c.lineWidth = S * 0.13; c.lineCap = 'round'; c.lineJoin = 'round'; c.beginPath(); c.moveTo(-Wd / 4, S * 0.07 * q); c.lineTo(0, -S * 0.07 * q); c.lineTo(Wd / 4, S * 0.07 * q); c.stroke(); c.strokeStyle = '#f1d27a'; c.lineWidth = S * 0.07; c.stroke();
+      c.restore();
+      // a favoured output: a bright arrow over that lane (left is -x when the frame faces up), and its filter item
+      if (e.prio === 'left' || e.prio === 'right') {
+        c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2); const o = e.prio === 'left' ? -Wd / 4 : Wd / 4;
+        c.fillStyle = '#ffd36a'; c.beginPath(); c.moveTo(o - S * 0.18, -S * 0.26); c.lineTo(o, -S * 0.46); c.lineTo(o + S * 0.18, -S * 0.26); c.closePath(); c.fill(); ink(c, S);
+        if (e.filter && !e.icon) { c.rotate(-e.dir * Math.PI / 2); const s2 = S * 0.42, [rx, ry] = [[o, S * 0.3], [-S * 0.3, o], [-o, -S * 0.3], [S * 0.3, -o]][e.dir]; c.drawImage(icon(e.filter), rx - s2 / 2, ry - s2 / 2, s2, s2); }
+        c.restore();
+      }
+      break;
+    }
     default: return false;
   }
   return true;

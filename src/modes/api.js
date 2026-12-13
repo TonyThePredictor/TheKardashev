@@ -574,15 +574,17 @@ const API = {
   feed(item, { count, per, types } = {}) {
     need(); if (!seenItem(item)) return fail(unmet(item, Object.keys(ITEMS)));
     if (!(G.inv[item] > 0)) return fail(`you have no ${item}.` + whereToGet(item));
-    const want = types && types.length ? new Set(types) : null, seen = new Set(), list = []; let far = 0;
+    const want = types && types.length ? new Set(types) : null, seen = new Set(), list = []; let far = 0, kept = 0;
     for (const e of G.planet.ents.values()) {
       if (seen.has(e.id) || e.k === 'belt' || e.k === 'splitter' || e.k === 'rival') continue;
       if (want ? !want.has(e.type) && !want.has(e.k) : FEED_SKIP.has(e.k)) continue;
       if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) && !shopFuel(e, item) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
+      // a blanket feed never turns a furnace over to another recipe (iron plates fed around made iron furnaces smelt steel and jam on ore)
+      if (!want && e.k === 'furnace' && e.recipe && furnaceRecipeFor(item) && !isFuel(item) && e.recipe !== furnaceRecipeFor(item).id) { if (reachTo(e) <= REACH) kept++; continue; }
       if (reachTo(e) > REACH) { far++; continue; }
       seen.add(e.id); list.push(e);
     }
-    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${want ? ' among ' + [...want].join(', ') : ''}${far ? ` (${far} beyond reach do: walk closer)` : ''}`);
+    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${kept ? ` (${kept} furnace${kept === 1 ? '' : 's'} smelting something else left alone: name stone-furnace in types to switch them)` : ''}${want ? ' among ' + [...want].join(', ') : ''}${far ? ` (${far} beyond reach do: walk closer)` : ''}`);
     list.sort((a, b) => a.y - b.y || a.x - b.x);
     let total = Math.min(G.inv[item], count ? Math.max(1, count | 0) : G.inv[item]);
     const each = per ? Math.max(1, per | 0) : Math.max(1, Math.floor(total / list.length)), fed = [];
@@ -591,7 +593,7 @@ const API = {
       const n = handInsert(e, item, Math.min(each, total)); if (!n) continue;
       invTake(G.inv, item, n); total -= n; fed.push({ type: e.type, x: e.x, y: e.y, inserted: n });
     }
-    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed, ...(far ? { outOfReach: `${far} more building(s) of those types are beyond reach: walk closer to feed them` } : {}) } : fail(`every building within reach that takes ${item} is full`);
+    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed, ...(far ? { outOfReach: `${far} more building(s) of those types are beyond reach: walk closer to feed them` } : {}), ...(kept ? { leftAlone: `${kept} furnace(s) smelting something else were not switched to ${furnaceRecipeFor(item).id}: name the furnace type in types to switch them` } : {}) } : fail(`every building within reach that takes ${item} is full`);
   },
   // take the output of every furnace, assembler and other machine within reach (chests too if asked)
   collect({ chests = false, types } = {}) {

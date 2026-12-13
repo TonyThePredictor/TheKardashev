@@ -103,5 +103,14 @@ await g.page.evaluate(() => { for (const r of Object.values(G.rivals || {})) r.c
 const gf = await call('kardashev_diplomacy', { planet: 'home', action: 'gift' });
 ok('a gift says what it raised relations by and what the next would add', gf.ok && gf.gift && gf.gift.relationsGained > 0 && /would add about [\d.]+/.test(gf.gift.next), JSON.stringify(gf.gift));
 
+// it8: feeding iron plates around never turns an iron furnace into a steel one
+const fpos = await g.page.evaluate(() => { G.inv['stone-furnace'] = 1; return [Math.floor(G.player.x), Math.floor(G.player.y)]; });
+let fz = null;
+for (const [dx, dy] of [[-3, 0], [3, 2], [0, -3], [-3, 3], [2, -4]]) { const r = await call('kardashev_place', { item: 'stone-furnace', x: fpos[0] + dx, y: fpos[1] + dy }); if (r.ok) { fz = [fpos[0] + dx, fpos[1] + dy]; break; } }
+await g.page.evaluate(([x, y]) => { const e = G.planet.entAt(x, y); e.recipe = 'iron-plate'; G.tech.done.steel = true; G.inv['iron-plate'] = 50; }, fz);
+const fd = await call('kardashev_feed', { item: 'iron-plate', count: 10 });
+const fin = await g.page.evaluate(([x, y]) => { const e = G.planet.entAt(x, y); return e.inp ? e.inp.item : null; }, fz);
+ok('a blanket feed leaves an iron furnace smelting iron', fin !== 'iron-plate' && (/left alone|not switched/.test(JSON.stringify(fd))), JSON.stringify(fd).slice(0, 300));
+
 await g.close();
 console.log(n + ' checks passed');

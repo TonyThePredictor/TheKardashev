@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuse Co-authored-by lines with a non-noreply address.
+exec node tools/commit-emails.mjs --message "$1"

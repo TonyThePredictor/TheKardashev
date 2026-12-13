@@ -8,6 +8,7 @@
   },
   "scripts": {
     "setup": "npm ci && npm --prefix bench ci && npm --prefix mcp ci",
+    "prepare": "node tools/install-hooks.mjs",
     "serve": "npx --yes http-server -p 8123 -c-1 .",
     "test": "npm run lint && npm run test:islands && npm run test:manual && npm run test:present && npm run test:disclosure && npm run test:replay && npm run test:windows && npm run test:parity && npm run test:gym && npm run test:mcp",
     "test:islands": "node bench/island-check.mjs",
@@ -19,7 +20,8 @@
     "test:parity": "node bench/parity/run.mjs",
     "test:gym": "node bench/gym/coverage.mjs && node bench/gym/guide-check.mjs && node bench/gym/selftest.mjs",
     "test:mcp": "npm --prefix mcp test",
-    "lint": "eslint . && node tools/layers.mjs"
+    "lint": "eslint . && node tools/layers.mjs",
+    "test:emails": "node tools/commit-emails.mjs origin/main..HEAD"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

@@ -27,7 +27,8 @@
      A token only works on the origin it was registered for (https://www.tinygameslab.com); elsewhere it is ignored. -->
 <script>(function(){var t='';if(t){var m=document.createElement('meta');m.httpEquiv='origin-trial';m.content=t;document.head.appendChild(m);}})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap" media="print" onload="this.media='all'">
 <style>
 /* VOICE: a working steam-age machine room; terse labels, brass gauges, soot.
    IDEA: the HUD is the engineer's instrument panel bolted over the planet.
@@ -530,6 +531,7 @@ canvas#world{will-change:transform}
 <script src="src/ui/splits-ai.js"></script>
 <script src="src/ui/splits.js"></script>
 <script src="src/ui/watch.js"></script>
+<script src="src/ui/perf.js"></script>
 <script src="src/modes/replay-snap.js"></script>
 <script src="src/modes/gym.js"></script>
 <script src="src/modes/bench-mode.js"></script>

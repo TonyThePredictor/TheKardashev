@@ -68,4 +68,39 @@ PLUG.ev.push(ev => {
       const mb = m.querySelector('.mb'); m.insertBefore(d, mb || m.querySelector('.tx')); }
   }, 0);
 });
+
+// ---------- research pace ----------
+// Under the research bar: time left at the pace of the last two minutes,
+// how many labs work, what the idle ones lack, and what one more lab saves.
+const res = $('res'), pace = document.createElement('div');
+pace.id = 'rpace'; pace.style.cssText = 'font-size:13px;color:#d4c6aa;margin-top:4px;line-height:1.35';
+if (res) res.appendChild(pace);
+pace.addEventListener('click', ev => { const b = ev.target.closest('[data-trace]'); if (!b || !K.traceOpen) return; ev.stopPropagation(); K.traceOpen(b.dataset.trace); });
+const hist = []; let pT = 0, lastP = '';
+const fmtMin = s => s >= 5400 ? `${(s / 3600).toFixed(1)} h` : s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`;
+function paceLine() {
+  const tc = G.tech.cur && TECH[G.tech.cur]; if (!tc) { hist.length = 0; return ''; }
+  const units = typeof techUnits === 'function' ? techUnits(tc) : tc.units, done = G.tech.prog[tc.id] || 0;
+  hist.push([G.time, tc.id, done]); while (hist.length && (hist[0][1] !== tc.id || G.time - hist[0][0] > 120)) hist.shift();
+  let work = 0, wait = 0, dark = 0; const lack = {};
+  for (const e of G.planet.ents.values()) { if (e.type !== 'lab') continue;
+    if (e.status === 'working') work++; else if (e.status === 'nopower') dark++;
+    else if (e.status === 'noinput') { wait++; for (const k in tc.cost) if ((e.inv[k] || 0) < tc.cost[k]) lack[k] = (lack[k] || 0) + 1; } }
+  const all = work + wait + dark; if (!all) return '';
+  const h0 = hist[0], span = h0 ? G.time - h0[0] : 0, rate = span >= 20 ? (done - h0[2]) / span : 0, left = units - done;
+  const parts = [];
+  if (rate > 0) parts.push(`<b style="color:var(--ink)">${fmtMin(left / rate)} left</b>`); else if (span >= 20) parts.push('<b style="color:var(--ink)">stalled</b>');
+  parts.push(`${work} of ${all} lab${all > 1 ? 's' : ''} working`);
+  const short = Object.keys(lack).sort((a, b) => lack[b] - lack[a])[0];
+  let tail = '';
+  if (short) tail = ` · <span role="button" tabindex="0" data-trace="${esc(short)}" style="color:var(--amber2, #f0c060);text-decoration:underline;cursor:pointer">short of ${esc(K.name(short).toLowerCase())}: why?</span>`;
+  else if (dark) tail = ` · ${dark} without power`;
+  else if (rate > 0 && work === all && left / rate > 120) tail = ` · one more lab saves ${fmtMin(left / rate / (all + 1))}`;
+  return parts.join(' · ') + tail;
+}
+PLUG.frame.push(dt => {
+  pT += dt; if (pT < 1) return; pT = 0;
+  const html = ui.demo || ui.gym ? '' : paceLine();
+  if (html !== lastP) { lastP = html; pace.innerHTML = html; }
+});
 }

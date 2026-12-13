@@ -442,7 +442,7 @@ function tickLayer(P, sat, want) {
         if (fluidRoom(e, 'crude') < rate * TICK) { e.status = 'blocked'; break; }
         want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true; e.rate = rate;
-        fluidPut(e, 'crude', rate * TICK * f); flowMade('fl-crude', rate * TICK * f);
+        fluidPut(e, 'crude', rate * TICK * f); flowMade('fl-crude', rate * TICK * f); bump(G.stats.fluids || (G.stats.fluids = {}), 'crude', rate * TICK * f);
         for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) P.amt[k] = Math.max(300, P.amt[k] - rate * TICK * f * 0.02); }
         break;
       }

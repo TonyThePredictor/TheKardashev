@@ -28,7 +28,9 @@ export const SCENARIOS = {
   //   walk stops beside a tree it cannot reach, collect with nothing ready is ok, a blanket feed never switches a furnace's recipe
   // rules v8: buildings, items and research are disclosed as met (item/recipe ids lost their enums in tool schemas;
   //   the manual lists only met buildings, shown research and the next milestones; unmet ids answer as unknown)
-  'steam-sprint': { seed: 20261205, rules: 9, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v10: the first milestone asks 5 stone and 5 coal (no trees), so the first machine runs sooner; new milestones
+  //   Steel works (50 steel, after One megawatt) and Pistons (10 engine units, after Industrial Revolution) fill the longest gaps (44 now)
+  'steam-sprint': { seed: 20261205, rules: 10, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

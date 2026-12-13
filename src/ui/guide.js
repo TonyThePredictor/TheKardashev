@@ -22,10 +22,9 @@ const HOW = {
 // target: what the map marker points at. ore id (world.js ORE_ID), 'tree', 'water', or a building type
 const GUIDE = {
   hand: { steps: [
-      { it: 'stone', text: 'Mine stone', n: g => _n(g.stats.hand, 'stone'), of: 10, target: { ore: 'stone' }, how: 'mine', where: 'on the pale rocks marked Stone' },
-      { it: 'coal', text: 'Mine coal', n: g => _n(g.stats.hand, 'coal'), of: 10, target: { ore: 'coal' }, how: 'mine', where: 'on the black lumps marked Coal' },
-      { it: 'wood', text: 'Chop trees', n: g => _n(g.stats.hand, 'wood'), of: 8, target: { tree: true }, how: 'mine', where: 'on a tree' } ],
-    why: 'Stone makes furnaces, coal feeds them, wood burns too.' },
+      { it: 'stone', text: 'Mine stone', n: g => _n(g.stats.hand, 'stone'), of: 5, target: { ore: 'stone' }, how: 'mine', where: 'on the pale rocks marked Stone' },
+      { it: 'coal', text: 'Mine coal', n: g => _n(g.stats.hand, 'coal'), of: 5, target: { ore: 'coal' }, how: 'mine', where: 'on the black lumps marked Coal' } ],
+    why: 'Stone makes furnaces, coal feeds them.' },
   drill: { steps: [
       { it: 'burner-drill', text: 'Place the burner drill on iron', n: g => Math.min(1, _ents('burner-drill')), of: 1, target: { ore: 'iron-ore' }, how: 'place', where: 'on the blue-grey ore marked Iron ore. Pick the drill from the hotbar first' },
       { it: 'coal', text: 'Give it coal', n: g => _fuelled('burner-drill'), of: 1, target: { ent: 'burner-drill' }, how: 'open', where: 'then put coal in its fuel slot' },

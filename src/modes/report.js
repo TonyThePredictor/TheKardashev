@@ -22,7 +22,7 @@
 {
 const K = window.KARDASHEV, PLUG = K.PLUG, ui = K.ui, esc = K.esc, $ = id => document.getElementById(id);
 const WINDOW_S = 30 * 60, EVERY = 60, NOTE_MAX = 1000, EXPECT_MAX = 300, SHOT_W = 1600;
-const API_URL = '/api/kardashev/reports', MINE = 'kardashev-reports';
+const API_URL = '/api/kardashev/reports', MINE = 'kardashev-reports', SEND_MAX = 2.4e6;
 const TYPES = [['bug', 'Bug'], ['slow', 'Slow or frozen'], ['confusing', 'Confusing'], ['idea', 'Idea']];
 const off = () => /^#replay/.test(location.hash) || ui.demo || !!K.manualClock || !window.KSNAP;
 const mode = () => /bench/.test(location.hash) ? 'bench' : ui.gym || /gym/.test(location.hash) ? 'gym' : 'play';
@@ -126,6 +126,24 @@ function recordingText(report) {
   for (const e of rec.errors) lines.push({ type: 'error', ...e });
   for (const p of rec.perf) lines.push({ type: 'perf', ...p });
   return lines.map(l => JSON.stringify(l)).join('\n') + '\n';
+}
+
+// The same recording with only its last keepS seconds: the minutes before are folded into the first
+// snapshot. A very large factory can make 30 minutes too big to send; the end of the window is what matters most.
+function shorten(text, keepS) {
+  const lines = text.trim().split('\n').map(l => JSON.parse(l)), snaps = lines.filter(l => l.type === 'snap');
+  const from = snaps[snaps.length - 1].t - keepS, base = snaps[0].full; let t0 = snaps[0].t, cut = 0;
+  for (const sn of snaps.slice(1)) { if (sn.t > from) break; KSNAP.apply(base, sn.d); t0 = sn.t; cut++; }
+  if (!cut) return text;
+  const out = [];
+  for (const l of lines) {
+    if (l.type === 'start') out.push({ ...l, window: keepS });
+    else if (l.type === 'snap') { if (l.full) out.push({ type: 'snap', t: t0, full: base }); else if (l.t > t0) out.push(l); }
+    else if (l.type === 'path') out.push({ type: 'path', p: l.p.filter(q => q[0] >= t0) });
+    else if (l.type === 'event') { if (l.t >= t0) out.push(l); }
+    else out.push(l);
+  }
+  return out.map(l => JSON.stringify(l)).join('\n') + '\n';
 }
 
 // ---------- kept on this device across a crash or a reload ----------
@@ -270,7 +288,12 @@ async function finish(how) {
 async function send(b) {
   const fd = new FormData();
   fd.append('manifest', JSON.stringify(b.manifest));
-  const body = JSON.stringify({ recording: b.recording, save: b.save }), z = await gzip(body).catch(() => null);
+  // the Tiny Games Lab takes a recording up to SEND_MAX: a bigger one is sent with fewer of its early minutes
+  let body = JSON.stringify({ recording: b.recording, save: b.save }), z = await gzip(body).catch(() => null);
+  for (let keep = WINDOW_S / 2; b.recording && (z || body).length > SEND_MAX && keep >= 120; keep /= 2) {
+    body = JSON.stringify({ recording: shorten(b.recording, keep), save: null }); z = await gzip(body).catch(() => null);
+  }
+  if ((z || body).length > SEND_MAX) throw new Error('the recording is too large to send');
   if (b.recording || b.save) fd.append('bundle', new Blob([z || body], { type: z ? 'application/gzip' : 'application/json' }), z ? 'bundle.json.gz' : 'bundle.json');
   if (b.screenshot) fd.append('screenshot', await (await fetch(b.screenshot)).blob(), 'screenshot.jpg');
   const res = await fetch(API_URL, { method: 'POST', body: fd });
@@ -312,5 +335,5 @@ window.addEventListener('keydown', e => {
 }, true);
 
 // for agents in a browser (kardashev_report_bug in api.js) and for tests
-K.bugReport = { open, close, recordingText, facts, bundle: () => draft && bundle(), errors: () => rec.errors, state: () => ({ snaps: rec.diffs.length + (rec.base ? 1 : 0), baseT: rec.baseT, bytes: rec.bytes, events: rec.events.length }), snapNow: () => { snap(); }, WINDOW_S };
+K.bugReport = { open, close, recordingText, shorten, facts, bundle: () => draft && bundle(), errors: () => rec.errors, state: () => ({ snaps: rec.diffs.length + (rec.base ? 1 : 0), baseT: rec.baseT, bytes: rec.bytes, events: rec.events.length }), snapNow: () => { snap(); }, WINDOW_S };
 }

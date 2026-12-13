@@ -39,6 +39,13 @@ ok('it starts with a full snapshot and events older than it are gone', !!snaps[0
 const same = await g.page.evaluate(t => { const ls = t.trim().split('\n').map(l => JSON.parse(l)).filter(l => l.type === 'snap'); const cur = JSON.parse(JSON.stringify(ls[0].full)); for (const s of ls.slice(1)) KSNAP.apply(cur, s.d); window.KARDASHEV.bugReport.snapNow(); const last = JSON.parse(window.KARDASHEV.bugReport.recordingText().trim().split('\n').map(l => JSON.parse(l)).filter(l => l.type === 'snap').pop().d ? '1' : '0'); return last === 1 && loadGame(KSNAP.toSave(cur)) === true; }, text);
 ok('the snapshots roll forward to a save the game loads', same);
 
+// a recording cut to its last 10 minutes still starts with a full snapshot and ends in the same game
+const short = await g.page.evaluate(t => { const K = window.KARDASHEV.bugReport, end = ls => { const cur = JSON.parse(JSON.stringify(ls[0].full)); for (const s of ls.slice(1)) KSNAP.apply(cur, s.d); return JSON.stringify(cur); };
+  const a = t.trim().split('\n').map(l => JSON.parse(l)), want = end(a.filter(l => l.type === 'snap'));
+  const b = K.shorten(t, 600).trim().split('\n').map(l => JSON.parse(l)), sn = b.filter(l => l.type === 'snap');
+  return { same: end(sn) === want, snaps: sn.length, full: !!sn[0].full, span: sn[sn.length - 1].t - sn[0].t, window: b[0].window, old: b.filter(l => l.type === 'event').some(e => e.t < sn[0].t) }; }, text);
+ok('a recording shortened to 10 minutes ends in the same game', short.same && short.full && short.snaps >= 9 && short.snaps <= 12 && short.span <= 660 && short.window === 600 && !short.old, JSON.stringify(short));
+
 // a script error: caught, kept, and offered once as a report
 await g.page.evaluate(() => { window.KARDASHEV.startGame(false, 20261205); });
 await wait(1300);

@@ -20,6 +20,9 @@ published.
 
 ## From a report to a fix
 
+0. **Get it.** A report sent from the game is fetched by the steps in the site repository's
+   `docs/kardashev-triage.md` (a one-time download pass). Its file holds the recording; its manifest
+   comes from the database row: save it to a file and pass `--manifest m.json`.
 1. **Read it.** `node bench/kbug.mjs report.kbug --run 0` prints the facts, the note and the errors
    the game recorded. `index.html#replay` opens the same file to watch the minutes before the report.
 2. **Use the reported build.** The manifest names the game commit. Make a worktree there

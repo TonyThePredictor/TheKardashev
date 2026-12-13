@@ -5,6 +5,7 @@
 //   node bench/report-check.mjs
 import fs from 'node:fs';
 import os from 'node:os';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { Game } from './game.mjs';
 import { RunLog, SCENARIOS, act } from './run-log.mjs';
@@ -97,6 +98,11 @@ ok('Save to file writes a .kbug file and says nothing was sent', /\.kbug$/.test(
   await h.page.evaluate(() => { const real = tick; let n = 0; window.tick = () => { if (++n > 300) throw new Error('test error 42'); real(); }; });
   const r2 = await runBundle(h, kb, { seconds: 30 });
   ok('an error in the run is caught with its time and matched to the recorded one', r2.errors.length === 1 && r2.errors[0].t > r2.from && /test error 42/.test(r2.sameError || ''), JSON.stringify(r2).slice(0, 400));
+  // a sent report is stored as { recording, save } with its manifest apart: that shape loads as well
+  const sent = path.join(os.tmpdir(), 'kbug-sent-' + process.pid + '.gz');
+  fs.writeFileSync(sent, zlib.gzipSync(JSON.stringify({ recording: kb.recording, save: null })));
+  const kb2 = readBundle(sent); fs.rmSync(sent);
+  ok('the file a sent report is stored as is read too', kb2.manifest === null && kb2.recording === kb.recording);
   await h.close();
 }
 await g.page.uncheck('#kbInRec'); await g.page.uncheck('#kbInPic');

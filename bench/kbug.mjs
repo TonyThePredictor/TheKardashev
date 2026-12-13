@@ -6,6 +6,7 @@
 //   node bench/kbug.mjs report.kbug --run 300        run on for 300 game seconds (0: only load)
 //   node bench/kbug.mjs report.kbug --shot out.png   a picture of the game after the run
 //   node bench/kbug.mjs report.kbug --json           the result as one JSON object
+//   node bench/kbug.mjs report.kbug --manifest m.json   the manifest from a file, for a sent report whose file has none
 //
 // The game it runs is the one in this folder: for a faithful run, use a git worktree at the build the
 // report names. A report is a player's data: keep the file outside the repository and never commit it,
@@ -19,13 +20,15 @@ import { Game } from './game.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-// A .kbug file is gzipped JSON { manifest, recording, save, screenshot }; a bare recording (jsonl) is read too.
+// A .kbug file is gzipped JSON { manifest, recording, save, screenshot }. A sent report's stored file
+// ({ recording, save }, its manifest kept apart) and a bare recording (jsonl) are read too.
 export function readBundle(file) {
   let buf = fs.readFileSync(file);
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
   const text = buf.toString('utf8');
-  if (/^\{"manifest"/.test(text)) { const b = JSON.parse(text); if (b.manifest && b.manifest.kind === 'kbug') return b; }
   if (/^\{"type":"start"/.test(text)) return { manifest: null, recording: text, save: null, screenshot: null };
+  // a file saved from the dialog carries its manifest; the file a sent report is stored as holds { recording, save } only
+  if (text[0] === '{') { const b = JSON.parse(text); if ((b.manifest && b.manifest.kind === 'kbug') || b.recording || b.save) return { manifest: b.manifest || null, recording: b.recording || null, save: b.save || null, screenshot: b.screenshot || null }; }
   throw new Error('not a bug report: expected a .kbug file or a recording');
 }
 
@@ -79,9 +82,10 @@ const head = () => { try { return execFileSync('git', ['-C', ROOT, 'rev-parse', 
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), opt = n => { const i = args.indexOf('--' + n); return i < 0 ? null : args[i + 1]; };
-  const file = args.find((a, i) => !a.startsWith('--') && !(i && ['--at', '--run', '--shot'].includes(args[i - 1])));
-  if (!file) { console.error('usage: node bench/kbug.mjs <report.kbug> [--at <game s>] [--run <s>] [--shot out.png] [--json]'); process.exit(2); }
-  const bundle = readBundle(file), m = bundle.manifest, asJson = args.includes('--json');
+  const file = args.find((a, i) => !a.startsWith('--') && !(i && ['--at', '--run', '--shot', '--manifest'].includes(args[i - 1])));
+  if (!file) { console.error('usage: node bench/kbug.mjs <report.kbug> [--at <game s>] [--run <s>] [--shot out.png] [--manifest m.json] [--json]'); process.exit(2); }
+  const bundle = readBundle(file); if (opt('manifest')) bundle.manifest = JSON.parse(fs.readFileSync(opt('manifest'), 'utf8'));
+  const m = bundle.manifest, asJson = args.includes('--json');
   const say = (...a) => { if (!asJson) console.log(...a); };
   if (m) {
     say(`${m.type} report from a ${m.source || 'player'} · build ${m.build} · ${m.mode} · seed ${m.seed} · game time ${m.gameTime} s · ${m.age} · milestone ${m.milestone}`);

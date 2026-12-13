@@ -140,5 +140,16 @@ const ho = await g.page.evaluate(() => {
 });
 ok('Hands off follows Science that makes itself and counts only machines no hand fed for 2 minutes', ho.after === 'autosci' && ho.mid === ho.before && ho.last === ho.before + 5, JSON.stringify(ho));
 
+// it11: collect with chests emptied the chest an inserter fed an assembler from
+const fc = await g.page.evaluate(() => {
+  const P = G.planet, x0 = Math.floor(G.player.x), y0 = Math.floor(G.player.y);
+  for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) { const x = x0 + dx, y = y0 + dy;
+    const ok = [[x, y], [x + 1, y], [x + 2, y], [x + 3, y], [x + 4, y], [x + 2, y + 1], [x + 3, y + 1], [x + 4, y + 1], [x + 2, y + 2], [x + 3, y + 2], [x + 4, y + 2], [x + 2, y - 1], [x + 3, y - 1], [x + 4, y - 1]].every(([a, b]) => P.inb(a, b) && !P.solidAt(a, b) && !P.isWater(a, b) && !P.feat[P.idx(a, b)] && !P.entAt(a, b) && Math.hypot(a - G.player.x, b - G.player.y) > 1.5);
+    if (ok) { const c = P.place('chest', x, y, 1); c.inv['iron-plate'] = 20; P.place('burner-inserter', x + 1, y, 1); const as = P.place('assembler', x + 2, y, 1); return [x, y, !!as]; } }
+  return null; });
+const cl = await call('kardashev_collect', { chests: true });
+const left = await g.page.evaluate(([x, y]) => G.planet.entAt(x, y).inv['iron-plate'] || 0, fc);
+ok('collect with chests leaves a chest an inserter loads a machine from', fc && left === 20 && /inserter loads a machine/.test(cl.leftAlone || ''), JSON.stringify({ fc, left, cl }).slice(0, 300));
+
 await g.close();
 console.log(n + ' checks passed');

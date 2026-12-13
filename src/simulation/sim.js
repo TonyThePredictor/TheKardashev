@@ -9,7 +9,7 @@ const GAP = 0.25; // belt item spacing (4 items per tile)
 
 const G = {
   planet: null, player: null, inv: {}, queue: [], tech: { done: {}, cur: null, prog: {} },
-  stats: { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} },
+  stats: { hand: {}, mined: {}, smelted: {}, assembled: {}, auto: {}, built: {}, crafted: {} },
   power: { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 }, goal: 0, time: 0, age: 0, events: [],
 };
 
@@ -21,7 +21,7 @@ function newGame(seed) {
   G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, z: 0, w: 'home', face: 2, walk: 0, mining: null };
   G.inv = { ...STARTING_KIT };
   G.queue = []; G.tech = { done: {}, cur: null, prog: {} };
-  G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} };
+  G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, auto: {}, built: {}, crafted: {} };
   G.power = { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 };
   G.goal = 0; G.time = 0; G.age = 0; G.seed = seed;
   G.changedFeat = new Set(); G._fresh = null; G.events = [];
@@ -87,9 +87,12 @@ function accepts(e, item) {
 // same rules for people and agents. Assemblers take any amount of an ingredient
 // of their recipe and labs any amount of science packs (inserters keep the small
 // buffer in accepts()); burner inserters hold 10 fuel. Returns how many went in.
+// made with no hand feeding the machine for 2 minutes (inserters, belts, drills, pipes brought it all)
+function handsOff(e, item, n) { if (!(G.time - (e.handAt ?? -1e9) < 120)) bump(G.stats.auto || (G.stats.auto = {}), item, n); }
 function handInsert(e, item, n) {
   const moved = handInsert0(e, item, n);
   // the reminders count hand-feeding by building and item (api.js)
+  if (moved > 0) e.handAt = G.time; // Hands off counts only what machines make without a hand feeding them
   if (moved > 0 && window.KARDASHEV && window.KARDASHEV.onHandFed) window.KARDASHEV.onHandFed(e, item, moved);
   return moved;
 }
@@ -415,7 +418,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = b.burner ? 'nofuel' : 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + ba.speed) * OC() / r.t;
-        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
+        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
         break;
       }
       case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;
@@ -465,7 +468,7 @@ function tickLayer(P, sat, want) {
         e.prog += TICK * f * b.speed * (1 + bc.speed) * OC() / r.t;
         if (e.prog >= 1) {
           e.prog = 0;
-          if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); }
+          if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); }
           for (const fl in r.fout || {}) {
             const fit = vent ? Math.min(r.fout[fl], fluidRoom(e, fl)) : r.fout[fl];
             if (fit > 0) { fluidPut(e, fl, fit); flowMade('fl-' + fl, fit); } bump(G.stats.fluids || (G.stats.fluids = {}), fl, fit);

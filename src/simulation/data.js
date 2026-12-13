@@ -604,6 +604,8 @@ const GOALS = [
     check: g => [g.tech.done['automation'] ? 1 : 0, 1], reward: { 'red-science': 10 } },
   { id: 'autosci', name: 'Science that makes itself', hint: 'Assembling machines can craft brass packs.',
     check: g => [g.stats.assembled['red-science'] || 0, 50], reward: { 'assembler': 2 } },
+  { id: 'handsoff', name: 'Hands off',        hint: 'Make 100 parts or packs in assemblers or workshops that no hand has fed for 2 minutes: inserters, belts and drills bring their inputs.',
+    check: g => [Math.min(100, Object.values(g.stats.auto || {}).reduce((a, b) => a + b, 0)), 100], reward: { 'burner-inserter': 6 } },
   { id: 'haul',    name: 'Up the shaft',       hint: 'A powered mine lift carries items between layers. Only items carried up count: put them into its bottom end, underground (by hand or with an inserter), and power its top end at the surface.',
     check: g => [g.stats.lifted || 0, 100], reward: { 'electric-drill': 2 } },
   { id: 'split',   name: 'Two lanes, two ways', hint: 'Research Logistics, then build a splitter and a pair of belt tunnels.',

@@ -453,7 +453,7 @@ export const TESTS = [
       await a.do('place_line', { item: 'belt', x0: x + 5, y0: y, x1: x + 8, y1: y, dir: 'east' });
       await a.do('place', { item: 'belt-tunnel', x: x + 5, y: y + 1, dir: 'east' }); await a.do('place', { item: 'belt-tunnel', x: x + 8, y: y + 1, dir: 'east' });
       await a.do('place', { item: 'chest', x: x + 9, y }); await a.do('place', { item: 'chest', x: x + 9, y: y + 1 });
-      for (let k = 0; k < 4; k++) await a.do('insert', { x: x + k, y, item: 'iron-plate', count: 4 });
+      for (let k = 3; k >= 0; k--) await a.do('insert', { x: x + k, y, item: 'iron-plate', count: 4 }); // downstream first: each hand insert takes game time, so plates move on meanwhile
       await a.wait(30);
       const c1 = (await a.do('inspect', { x: x + 8, y })).building, c2 = (await a.do('inspect', { x: x + 8, y: y + 1 })).building;
       need(JSON.stringify(c1).includes('iron-plate') && JSON.stringify(c2).includes('iron-plate'), 'both outputs should carry plates: ' + JSON.stringify([c1, c2]).slice(0, 400));

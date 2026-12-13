@@ -125,5 +125,20 @@ const rv = await call('kardashev_rivals');
 const vr = rv.rivals.find(r => r.planet === 'home');
 ok('the rivals tool names your buildings in their land', vr.yourBuildingsInTheirLand > 0 && (vr.whichInTheirLand || []).some(t => /Wooden chest \d+,\d+ \(\d+ tiles? in\)/.test(t)), JSON.stringify(vr.whichInTheirLand));
 
+// it10 (Nuno's pick): hand moves take game time, and a milestone counts what machines make with no hand feeding them
+await g.page.evaluate(() => { G.inv.coal = 20; });
+const hx = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'); return [e.x, e.y]; });
+const t0 = await g.page.evaluate(() => G.time);
+const hi = await call('kardashev_insert', { x: hx[0], y: hx[1], item: 'coal', count: 5 });
+const t1 = await g.page.evaluate(() => G.time);
+ok('a hand insert takes half a second of game time', hi.ok && hi.handTime >= 0.4 && t1 - t0 >= 0.4 && t1 - t0 < 1, JSON.stringify({ handTime: hi.handTime, dt: t1 - t0 }));
+const ho = await g.page.evaluate(() => {
+  const i = GOALS.findIndex(x => x.id === 'handsoff'), gl = GOALS[i];
+  const P = G.planet, a = { handAt: G.time - 10 }, b = {};
+  const before = gl.check(G)[0]; handsOff(a, 'iron-gear', 5); const mid = gl.check(G)[0]; handsOff(b, 'iron-gear', 5); const after = gl.check(G)[0];
+  return { i, after: GOALS[i - 1].id, before, mid, last: after };
+});
+ok('Hands off follows Science that makes itself and counts only machines no hand fed for 2 minutes', ho.after === 'autosci' && ho.mid === ho.before && ho.last === ho.before + 5, JSON.stringify(ho));
+
 await g.close();
 console.log(n + ' checks passed');

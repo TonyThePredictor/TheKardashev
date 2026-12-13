@@ -237,6 +237,7 @@ function whyRefused(e, item) {
   if (e.k === 'inserter') return BUILD[e.type].burner ? (isFuel(item) ? 'its fuel slot is full (10) or holds another fuel' : 'it burns fuel only') : 'electric inserters take no items';
   if (e.k === 'furnace') return isFuel(item) ? 'its fuel slot is full (50) or holds another fuel' : furnaceRecipeFor(item) ? 'its input is full (50) or holds another ore, or its output must be taken first' : `${item} is not fuel and cannot be smelted`;
   if (e.k === 'lift') return 'the lift is full (8 stacks): wait for it to carry them';
+  if (e.k === 'belt' || e.k === 'splitter') return `this belt tile is full (${e.items ? e.items.length : 0} items on it): wait for them to move on, or put items on a belt tile further along`;
   const nmE = ITEMS[e.type].name.toLowerCase();
   if (e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'thruster') return isFuel(item) && BUILD[e.type].burner ? 'its fuel slot is full (50) or holds another fuel' : `${an(nmE)} takes only fuel` + (BUILD[e.type].burner ? ' (coal, wood, solid fuel)' : ': it runs on electricity and takes nothing by hand');
   if (e.k === 'chest' || e.k === 'hub' || e.k === 'wagon' || e.k === 'pad' || e.k === 'chute') return `it is full (${BUILD[e.type].slots || ''} stacks)`;
@@ -1185,6 +1186,18 @@ for (const t of TOOLS) {
     const r = run(a, s);
     return !odd.length ? r : r && typeof r.then === 'function' ? r.then(x => tell(x, odd)) : tell(r, odd);
   };
+}
+// moving items by hand takes game time, as at a building's panel: HAND_S seconds for each building served
+const HAND_S = 0.5, HAND_TOOLS = { kardashev_insert: () => 1, kardashev_take: () => 1, kardashev_feed: r => r.buildings || 0, kardashev_collect: r => r.buildings || 0 };
+for (const t of TOOLS) {
+  const per = HAND_TOOLS[t.name]; if (!per) continue;
+  const run = t.run;
+  t.run = async (a, s) => {
+    const r = await run(a, s); const n = r && r.ok !== false ? per(r) : 0;
+    if (n > 0) { const t0 = G.time; await advance(HAND_S * n * 1000); r.handTime = +(G.time - t0).toFixed(1); }
+    return r;
+  };
+  t.description += ` Takes ${HAND_S} s of game time for each building served by hand.`;
 }
 // disclosure.js reads which buildings and items each manual topic covers
 K.manualKinds = MANUAL_KINDS; K.manualItems = MANUAL_ITEMS; K.manual = manual;

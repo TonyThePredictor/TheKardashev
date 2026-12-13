@@ -53,5 +53,30 @@ ok('and what it needs on the way is listed', list.research.some(t => t.id === 'r
 const far = await call('kardashev_research', { tech: 'rocket-silo' });
 ok('research far off still answers like an unknown id', !far.ok && /unknown technology/.test(far.error));
 
+// it2: research switches say what they paused; take says why nothing is ready; walk stops next to a closed tile; collect of nothing is no failure
+await g.page.evaluate(() => { G.tech.done = { automation: true }; G.tech.cur = 'logistic-science'; G.tech.prog['logistic-science'] = 10; G.tech.queue = []; });
+const sw = await call('kardashev_research', { tech: 'fast-inserter' });
+ok('switching research says what it paused and how far it got', sw.ok && /Mechanism packs \(logistic-science\) stopped at \d+%/.test(sw.paused || ''), JSON.stringify(sw));
+const same = await call('kardashev_research', { tech: 'fast-inserter' });
+ok('picking the current research again pauses nothing', same.ok && !same.paused);
+const col = await call('kardashev_collect', {});
+ok('collect with nothing ready is not a failure', col.ok && /took nothing/.test(col.note || ''), JSON.stringify(col));
+const tree = await g.page.evaluate(() => {
+  const P = G.planet, px = Math.floor(G.player.x), py = Math.floor(G.player.y);
+  for (let r = 3; r < 25; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const x = px + i, y = py + j; if (P.inb(x, y) && P.feat[P.idx(x, y)] === 1) return [x, y]; }
+  return null;
+});
+if (tree) {
+  const w = await call('kardashev_walk', { x: tree[0], y: tree[1] });
+  ok('walking onto a tree stops next to it', w.ok && /stopped at/.test(w.stoppedShort || ''), JSON.stringify(w));
+} else ok('a tree near the start to walk at', false);
+
+const spot = await g.page.evaluate(() => { G.inv.assembler = 1; return [Math.floor(G.player.x), Math.floor(G.player.y)]; });
+let placed = null;
+for (const [dx, dy] of [[2, 0], [-4, 0], [0, 2], [0, -4], [3, 3], [-5, -5]]) { const r = await call('kardashev_place', { item: 'assembler', x: spot[0] + dx, y: spot[1] + dy }); if (r.ok) { placed = [spot[0] + dx, spot[1] + dy]; break; } }
+await call('kardashev_set_recipe', { x: placed[0], y: placed[1], recipe: 'iron-gear' });
+const tk = await call('kardashev_take', { x: placed[0], y: placed[1], what: 'iron-gear' });
+ok('taking what a machine has not made yet says what it lacks', !tk.ok && /makes iron-gear but lacks iron-plate/.test(tk.error), tk.error);
+
 await g.close();
 console.log(n + ' checks passed');

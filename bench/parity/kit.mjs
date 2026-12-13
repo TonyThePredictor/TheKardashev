@@ -33,7 +33,7 @@ export function agentOf(g, trace) {
     },
     me(lk) { return a.tiles(lk, c => c === '@')[0]; },
     // walk next to a spot (a few tiles off, as a person would stand)
-    async near(x, y) { for (const [dx, dy] of [[-5, -5], [5, 5], [-5, 5], [5, -5], [0, -6], [0, 6], [-6, 0], [6, 0]]) { const r = await call('walk', { x: x + dx, y: y + dy }); if (r && r.ok !== false) return r; } need(false, `cannot walk near ${x},${y}`); },
+    async near(x, y) { for (const [dx, dy] of [[-5, -5], [5, 5], [-5, 5], [5, -5], [0, -6], [0, 6], [-6, 0], [6, 0]]) { const r = await call('walk', { x: x + dx, y: y + dy }); if (r && r.ok !== false && !r.stoppedShort) return r; } need(false, `cannot walk near ${x},${y}`); },
     async wait(s) { return call('wait', { seconds: s }); },
   };
   return a;

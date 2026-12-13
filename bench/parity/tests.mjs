@@ -736,10 +736,9 @@ export const TESTS = [
   { name: 'err-walk', system: 'error: walking onto a tile that cannot be stood on', give: { items: {} },
     async play(a) {
       const lk = await a.look(25), t = a.tiles(lk, c => c === '^')[0]; need(t, 'no tree in view');
-      const r = await a.call('walk', { x: t[0], y: t[1] }); need(r.ok === false, 'walked into a tree?');
-      need(/a tree/.test(r.error), 'walk error: what is there: ' + r.error);
-      const m = /stand on: (\d+),(\d+)/.exec(r.error); need(m, 'walk error: where to stand: ' + r.error);
-      await a.do('walk', { x: +m[1], y: +m[2] });
+      // the engineer stops on the open tile next to it and is told so
+      const r = await a.call('walk', { x: t[0], y: t[1] }); need(r.ok !== false, 'walk at a tree failed: ' + r.error);
+      need(/is a tree: stopped at \d+,\d+/.test(r.stoppedShort || ''), 'walk says what is there and where it stopped: ' + JSON.stringify(r));
     },
     judge: () => [true, 'walked'] },
   { name: 'err-building', system: 'error: aiming beside a building, unknown ids, research order', give: { items: { 'stone-furnace': 1, coal: 10, 'iron-plate': 20, 'copper-plate': 20 } },

@@ -163,6 +163,13 @@ function tooFar(x, y, e) {
   for (let r = e ? Math.max(e.w, e.h) : 1; r <= 12 && !st; r++) for (let j = -r; j <= r && !st; j++) for (let i = -r; i <= r && !st; i++) if (Math.max(Math.abs(i), Math.abs(j)) === r && P.inb(cx + i, cy + j) && walkable(P, cx + i + 0.5, cy + j + 0.5)) st = [cx + i, cy + j];
   return `out of reach: ${what} is ${d.toFixed(1)} tiles from the engineer at ${p.x.toFixed(1)},${p.y.toFixed(1)}; reach is ${REACH}.` + (st ? ` kardashev_walk to ${st[0]},${st[1]} first.` : ' No open tile to stand on within 12 tiles of it.');
 }
+// the tile the engineer can walk to that is closest to x,y: [x, y, distance]
+function closestReach(P, x, y) {
+  const sx = Math.floor(G.player.x), sy = Math.floor(G.player.y), side = (tx, ty) => P.inb(tx, ty) && walkable(P, tx + 0.5, ty + 0.5);
+  const R = 90, seen = new Set([sx + ',' + sy]), q = [[sx, sy]]; let best = [sx, sy], bd = Math.hypot(x - sx, y - sy);
+  for (let i = 0; i < q.length && q.length < 40000; i++) { const [cx, cy] = q[i]; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy, k = nx + ',' + ny; if (seen.has(k) || Math.abs(nx - sx) > R || Math.abs(ny - sy) > R || !side(nx, ny)) continue; seen.add(k); q.push([nx, ny]); const d = Math.hypot(x - nx, y - ny); if (d < bd) { bd = d; best = [nx, ny]; } } }
+  return [best[0], best[1], bd];
+}
 // why kardashev_walk found no way: boxed in, too far, or what closes the way
 function noRoute(P, x, y, boxOnly) {
   const sx = Math.floor(G.player.x), sy = Math.floor(G.player.y), side = (tx, ty) => P.inb(tx, ty) && walkable(P, tx + 0.5, ty + 0.5);
@@ -170,10 +177,8 @@ function noRoute(P, x, y, boxOnly) {
   if (shut.length === 4) return `could not get there: the engineer at ${sx},${sy} is boxed in (east ${tileSays(P, sx + 1, sy)}, west ${tileSays(P, sx - 1, sy)}, south ${tileSays(P, sx, sy + 1)}, north ${tileSays(P, sx, sy - 1)}). kardashev_mine a tree or rock, or kardashev_pick_up a building, next to you.`;
   if (boxOnly) return '';
   if (Math.max(Math.abs(x - sx), Math.abs(y - sy)) > 90) return `could not get there: ${x},${y} is more than 90 tiles from the engineer at ${sx},${sy}; a walk goes at most 90 tiles each way. Walk to a tile on the way first.`;
-  // the reachable tile closest to the target
-  const R = 90, seen = new Set([sx + ',' + sy]), q = [[sx, sy]]; let best = [sx, sy], bd = Math.hypot(x - sx, y - sy);
-  for (let i = 0; i < q.length && q.length < 40000; i++) { const [cx, cy] = q[i]; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = cx + dx, ny = cy + dy, k = nx + ',' + ny; if (seen.has(k) || Math.abs(nx - sx) > R || Math.abs(ny - sy) > R || !side(nx, ny)) continue; seen.add(k); q.push([nx, ny]); const d = Math.hypot(x - nx, y - ny); if (d < bd) { bd = d; best = [nx, ny]; } } }
-  const bx = best[0], by = best[1], stepx = Math.sign(x - bx), stepy = Math.sign(y - by), wx = bx + (Math.abs(x - bx) >= Math.abs(y - by) ? stepx : 0), wy = by + (Math.abs(x - bx) >= Math.abs(y - by) ? 0 : stepy);
+  const [bx, by, bd] = closestReach(P, x, y);
+  const stepx = Math.sign(x - bx), stepy = Math.sign(y - by), wx = bx + (Math.abs(x - bx) >= Math.abs(y - by) ? stepx : 0), wy = by + (Math.abs(x - bx) >= Math.abs(y - by) ? 0 : stepy);
   return `could not get there: no open route. The closest the engineer can get is ${bx},${by}, ${bd.toFixed(0)} tiles short; past it, ${wx},${wy} is ${tileSays(P, wx, wy)}.` + (shut.length ? ` Closed next to you: ${shut.map(s => s[0]).join(', ')}.` : '') + ' Clear that tile (kardashev_mine trees or rock, kardashev_pick_up a building) or pick another tile.';
 }
 // the nearest open tile the engineer can stand on
@@ -408,8 +413,15 @@ const API = {
   },
   async walkTo(x, y, { signal, timeoutMs = 20000, direct = false } = {}) {
     need(); const P = G.planet, t0 = G.time;
-    // a route around obstacles when one exists; otherwise straight at the tile
-    const path = (!direct && route(P, x, y)) || [[x, y]];
+    // a route around obstacles when one exists; when the tile itself is closed (a tree, a building) or walled off
+    // and an open tile within 3 of it can be reached, the engineer stops there instead (it is in reach all the same)
+    let path = !direct && route(P, x, y), short = null;
+    if (!path && !direct && P.inb(x, y) && Math.max(Math.abs(x - Math.floor(G.player.x)), Math.abs(y - Math.floor(G.player.y))) <= 90) {
+      const [bx, by, bd] = closestReach(P, x, y);
+      if (bd <= 3 && (bx !== Math.floor(G.player.x) || by !== Math.floor(G.player.y) || bd > 0)) { const p2 = route(P, bx, by); if (p2 || (bx === Math.floor(G.player.x) && by === Math.floor(G.player.y))) { path = p2 || [[bx, by]]; short = { x: bx, y: by, why: !walkable(P, x + 0.5, y + 0.5) ? `${x},${y} is ${tileSays(P, x, y)}` : `no open way reaches ${x},${y}`, d: bd }; } }
+    }
+    path = path || [[x, y]];
+    if (short) { x = short.x; y = short.y; }
     // keep the corners only, so the engineer walks straight between them
     const dirAt = i => { const a = i ? path[i - 1] : [Math.floor(G.player.x), Math.floor(G.player.y)], b = path[i]; return (b[0] - a[0]) + ',' + (b[1] - a[1]); };
     const pts = path.filter((pt, i) => i === path.length - 1 || dirAt(i) !== dirAt(i + 1));
@@ -423,6 +435,7 @@ const API = {
     }
     analog.x = analog.y = 0;
     const arrived = Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) < 0.8;
+    if (arrived && short) return { ok: true, x: +G.player.x.toFixed(2), y: +G.player.y.toFixed(2), stoppedShort: `${short.why}: stopped at ${short.x},${short.y}, ${short.d.toFixed(1)} tiles from it` };
     return { ok: arrived, x: +G.player.x.toFixed(2), y: +G.player.y.toFixed(2), ...(arrived ? {} : { error: P.inb(x, y) && !walkable(P, x + 0.5, y + 0.5) && !/boxed in/.test(noRoute(P, x, y, true)) ? `${x},${y} cannot be stood on: it is ${tileSays(P, x, y)}.` + (standNear(P, x, y) ? ` Nearest tile you can stand on: ${standNear(P, x, y).join(',')}.` : ' Walk next to it instead.') : noRoute(P, x, y) }) };
   },
   // hold "mine" on a tile: ore, tree, boulder, diggable rock, or a building (picks it up)
@@ -577,7 +590,7 @@ const API = {
       from.push({ type: e.type, x: e.x, y: e.y, took: r.took });
     }
     const itemTypes = want && [...want].filter(k => ITEMS[k] && !BUILD[k]);
-    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : fail(itemTypes && itemTypes.length ? `types are building types (e.g. stone-furnace, assembler, iron-chest), not items: ${itemTypes.join(', ')}` : `nothing within reach (${REACH} tiles) has output to take` + (() => { let b = null, bd = 1e9; for (const e of G.planet.ents.values()) { if (e.k === 'rival' || !(e.out && e.out.n >= 1 || e.recv && Object.keys(e.recv).length)) continue; const d = reachTo(e); if (d < bd) { bd = d; b = e; } } return b ? `: the nearest output waits in the ${ITEMS[b.type].name.toLowerCase()} at ${b.x},${b.y}, ${bd.toFixed(0)} tiles away` : ': no machine on this layer has output waiting'; })());
+    return from.length ? { ok: true, took: got, buildings: from.length, from: from.slice(0, 30) } : itemTypes && itemTypes.length ? fail(`types are building types (e.g. stone-furnace, assembler, iron-chest), not items: ${itemTypes.join(', ')}`) : { ok: true, took: {}, buildings: 0, note: `took nothing: nothing within reach (${REACH} tiles) has output to take` + (() => { let b = null, bd = 1e9; for (const e of G.planet.ents.values()) { if (e.k === 'rival' || !(e.out && e.out.n >= 1 || e.recv && Object.keys(e.recv).length)) continue; const d = reachTo(e); if (d < bd) { bd = d; b = e; } } return b ? `: the nearest output waits in the ${ITEMS[b.type].name.toLowerCase()} at ${b.x},${b.y}, ${bd.toFixed(0)} tiles away` : ': no machine on this layer has output waiting'; })() };
   },
   // what: leave out for the output (and a chest's, lift's or silo's contents); or 'fuel', 'input',
   // 'payload' or an item id to take that back out of a machine, as its panel allows
@@ -598,7 +611,14 @@ const API = {
       if (Object.keys(got).length) return { ok: true, took: got };
       const hold = {}; for (const inv of [e.inv, e.store, e.cargo, e.recv]) if (inv) for (const k in inv) if (inv[k] > 0) hold[k] = (hold[k] || 0) + Math.floor(inv[k]);
       if (e.out) hold[e.out.item] = (hold[e.out.item] || 0) + Math.floor(e.out.n); if (e.fuel) hold[e.fuel.item + ' (fuel)'] = e.fuel.n; if (e.inp) hold[e.inp.item + ' (input)'] = e.inp.n;
-      return fail(`it holds no ${what}: it holds ${Object.entries(hold).map(([k, n]) => n + ' ' + k).join(', ') || 'nothing'}`);
+      // a machine that makes it: say why none is ready (still crafting, or what it lacks)
+      let why = '';
+      const r = e.recipe && RECIPE[e.recipe];
+      if (r && r.out[what]) {
+        const miss = Object.keys(r.in).filter(k => ((e.inv && e.inv[k]) || 0) < r.in[k]);
+        why = miss.length ? ` It makes ${what} but lacks ${miss.join(', ')} for its next craft.` : e.status === 'nopower' ? ` It makes ${what} but has no power.` : ` It makes ${what}: the next one is about ${Math.round(100 * Math.min(1, e.prog || 0))}% done.`;
+      }
+      return fail(`it holds no ${what}: it holds ${Object.entries(hold).map(([k, n]) => n + ' ' + k).join(', ') || 'nothing'}.${why}`);
     }
     fromSlot('out');
     if (e.k === 'silo' && e.store) fromInv(e.store);
@@ -689,7 +709,11 @@ const API = {
       if (launches() < (t.launches || 0)) why.push(`it needs ${t.launches} rocket launches (you have ${launches()})`);
       if (t.minAge && G.age < AGES.findIndex(a => a.id === t.minAge)) why.push(`it needs the ${t.minAge} age`);
       return fail(`${t.id} is not available yet: ${why.join('; ') || 'its condition is not met (kardashev_manual tech says more)'}`);
-    } G.tech.cur = tech; if (G.tech.queue) G.tech.queue = G.tech.queue.filter(q => q !== tech); return { ok: true, researching: t.name, cost: t.cost, units: techUnits(t), ...(t.repeat ? { level: techLevel(t.id) + 1 } : {}), ...(G.tech.queue && G.tech.queue.length ? { queue: G.tech.queue } : {}) }; },
+    }
+    // switching away from research under way pauses it: its progress is kept, and the result says so
+    const was = G.tech.cur && G.tech.cur !== tech && TECH[G.tech.cur] && !G.tech.done[G.tech.cur] ? G.tech.cur : null;
+    const paused = was ? { paused: `${TECH[was].name} (${was}) stopped at ${Math.round(100 * (G.tech.prog[was] || 0) / techUnits(TECH[was]))}%; its progress is kept: research it again to go on. To read a research's cost without switching, use kardashev_manual {"topic":"tech","id":"..."}; to add one after the current, queue: true` } : {};
+    G.tech.cur = tech; if (G.tech.queue) G.tech.queue = G.tech.queue.filter(q => q !== tech); return { ok: true, researching: t.name, ...paused, cost: t.cost, units: techUnits(t), ...(t.repeat ? { level: techLevel(t.id) + 1 } : {}), ...(G.tech.queue && G.tech.queue.length ? { queue: G.tech.queue } : {}) }; },
   planets() {
     return { ok: true, here: G.player.w, launches: launches(), partsPerRocket: partsNeeded(), dysonSphere: Math.round(sphereDone() * 1000) / 10 + '%',
       planets: PLANETS.map(p => ({ id: p.id, name: p.name, about: p.about, orbit: p.orbit, colonized: colonized(p.id), home: !!p.home, dismantled: G.dyson.planets.includes(p.id), character: traitSummary(p.id) })),

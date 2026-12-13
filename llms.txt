@@ -52,3 +52,4 @@ In a benchmark run: the ultimate goal is at least a Dyson sphere around your sun
 ## Source
 
 https://github.com/TonyThePredictor/TheKardashev
+- A building placed within a rival's land (or within the 42 tiles it can grow to) comes back with `theirLand`; kardashev_rivals lists `whichInTheirLand`, deepest first. Each building there lowers relations 0.6 a minute.

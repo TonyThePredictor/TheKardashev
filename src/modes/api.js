@@ -497,6 +497,12 @@ const API = {
   },
   // x, y = top-left tile of the building
   // end: false for a tile in the middle of a line (placeLine), so only the line's last tile turns into a belt beside it
+  // your buildings inside a rival's land on its own surface, deepest first: "boiler 120,99 (4 tiles in)"
+  theirLand(r) {
+    const w = worldOf(r.w); if (!w) return [];
+    const cx = r.hx, cy = r.hy;
+    return yourEnts(w.layers[0]).map(e => [e, r.claim - Math.hypot(e.x - cx, e.y - cy)]).filter(([, d]) => d > 0).sort((a, b) => b[1] - a[1]).map(([e, d]) => `${(ITEMS[e.type] && ITEMS[e.type].name) || e.type} ${e.x},${e.y} (${Math.ceil(d)} tile${Math.ceil(d) === 1 ? '' : 's'} in)`);
+  },
   place(item, x, y, dir = 'north', end = true) {
     need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
     const P = G.planet, d = dirOf(dir);
@@ -511,7 +517,11 @@ const API = {
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
     const j = beltAutoJoin(P, e, end);
-    return { ok: true, building: entInfo(e), entity: e, ...(j ? { joined: `turned the belt at ${j.turned.x},${j.turned.y} to face ${['north', 'east', 'south', 'west'][j.dir]} so the belts meet in a corner` } : {}) };
+    const rv = rivalHere(), live = rv && rv.contact && rivalAlive(rv) && rv.state !== 'assimilated' && worldOf(rv.w) && worldOf(rv.w).layers[0] === P;
+    const land = live ? rv.claim - Math.hypot(e.x - rv.hx, e.y - rv.hy) : null, vey = live ? (/^the /i.test(rv.name) ? '' : 'the ') + rv.name : '';
+    const theirLand = land === null ? null : land > 0 ? `${e.x},${e.y} is ${Math.ceil(land)} tiles inside ${vey}'s land (${Math.round(rv.claim)} tiles round their capital at ${rv.hx},${rv.hy}; it grows with their industry, up to 42): each of your buildings there lowers relations 0.6 a minute`
+      : rv.claim - land < 42 ? `${e.x},${e.y} is ${Math.ceil(-land)} tiles outside ${vey}'s land, which grows with their industry up to 42 tiles round their capital at ${rv.hx},${rv.hy}` : null;
+    return { ok: true, building: entInfo(e), entity: e, ...(theirLand ? { theirLand } : {}), ...(j ? { joined: `turned the belt at ${j.turned.x},${j.turned.y} to face ${['north', 'east', 'south', 'west'][j.dir]} so the belts meet in a corner` } : {}) };
   },
   // everything the game's tooltips tell a person about an item or building
   itemInfo(item) {
@@ -850,7 +860,7 @@ const API = {
   cancelPlans() { need(); const gs = ghostsOn(G.planet); for (const g of gs) cancelGhost(g); return { ok: true, cancelled: gs.length }; },
   rivals() {
     need();
-    return { ok: true, rivals: Object.values(G.rivals || {}).map(r => ({ planet: r.w, name: r.name, met: r.contact, state: r.state, smogOverThem: (() => { const w = worldOf(r.w); return w ? `${Math.round(w.smogRival || 0)} (your smoke angers them x${smogFelt(w).toFixed(2)}; trees between soak it up)` : null; })(), treaty: r.treaty, relations: Math.round(r.rel), mood: REL_TEXT(r.rel), age: AGES[Math.min(r.age, AGES.length - 1)].name, industry: Math.round(r.ind), yourStrength: Math.round(yourStrength(r.w)), warScore: r.state === 'war' ? Math.round(r.score) : null, surrendered: !!r.surrender, capital: { x: r.hx, y: r.hy, w: 5, h: 5 }, claimRadius: Math.round(r.claim), yourBuildingsInTheirLand: r.border || 0, relationsPerMinute: Object.fromEntries((r.why || []).map(([k, v]) => [k, +(v * 60).toFixed(2)])), settlesNear: Math.round(r.settle || 0), lately: (r.news || []).filter(n => G.time - n[2] < 600).map(([what, change]) => ({ what, change })), theirMorale: worldOf(r.w) ? Math.round(rivalMood(r, worldOf(r.w))) : null, yourSmokePerHour: worldOf(r.w) ? +smokePerHour(worldOf(r.w)).toFixed(2) : 0, yourShareOfSmoke: worldOf(r.w) ? +smokeShare(worldOf(r.w)).toFixed(2) : 0, giftReadyIn: Math.max(0, Math.ceil((r.giftAt || -1e9) + LINK.giftEvery - G.time)) })),
+    return { ok: true, rivals: Object.values(G.rivals || {}).map(r => ({ planet: r.w, name: r.name, met: r.contact, state: r.state, smogOverThem: (() => { const w = worldOf(r.w); return w ? `${Math.round(w.smogRival || 0)} (your smoke angers them x${smogFelt(w).toFixed(2)}; trees between soak it up)` : null; })(), treaty: r.treaty, relations: Math.round(r.rel), mood: REL_TEXT(r.rel), age: AGES[Math.min(r.age, AGES.length - 1)].name, industry: Math.round(r.ind), yourStrength: Math.round(yourStrength(r.w)), warScore: r.state === 'war' ? Math.round(r.score) : null, surrendered: !!r.surrender, capital: { x: r.hx, y: r.hy, w: 5, h: 5 }, claimRadius: Math.round(r.claim), yourBuildingsInTheirLand: r.border || 0, ...(r.border ? { whichInTheirLand: API.theirLand(r).slice(0, 12) } : {}), claimGrows: 'their land grows with their industry, up to 42 tiles round the capital', relationsPerMinute: Object.fromEntries((r.why || []).map(([k, v]) => [k, +(v * 60).toFixed(2)])), settlesNear: Math.round(r.settle || 0), lately: (r.news || []).filter(n => G.time - n[2] < 600).map(([what, change]) => ({ what, change })), theirMorale: worldOf(r.w) ? Math.round(rivalMood(r, worldOf(r.w))) : null, yourSmokePerHour: worldOf(r.w) ? +smokePerHour(worldOf(r.w)).toFixed(2) : 0, yourShareOfSmoke: worldOf(r.w) ? +smokeShare(worldOf(r.w)).toFixed(2) : 0, giftReadyIn: Math.max(0, Math.ceil((r.giftAt || -1e9) + LINK.giftEvery - G.time)) })),
       squads: G.units.filter(u => u.side === 'you').length, raiders: G.units.filter(u => u.side === 'rival').length, lost: G.lost,
       how: 'Your smoke (fuel burnt on their planet) brings their scouts early and sours relations a little every second; relationsPerMinute lists every reason. diplomacy gift hands over 20 of a good they value (from your pockets) for a quick boost, every 90 s. When hostile (relations < -40) they raid, and a blackout or a storm brings the next raid forward. If your towns are 10+ morale happier than theirs, their families move into your homes (that is also how your first cottages fill); below morale 25 your people leave for them. Storms they blame on you (when most of the smoke is yours) cost relations. Trade posts sell to the rival and raise relations; keep out of their land and keep climate damage low. Pact at relations >= 0, alliance at >= 60, union (peaceful assimilation) at >= 90 if you are at least half as strong. At war, gun towers (rifle rounds) and laser towers defend; barracks train squads, then attack. War score +100: they surrender (assimilate or raze). -100: you are assimilated and the game ends.' };
   },
@@ -976,7 +986,7 @@ const compact = (r, full) => {
   const o = { ...r }; delete o.entity;
   if (full) return o;
   const j = JSON.stringify(o);
-  return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), ...(o.ignored ? { ignored: o.ignored } : {}), note: 'result shortened in a batch: read it with its own call' };
+  return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), ...(o.ignored ? { ignored: o.ignored } : {}), ...(o.theirLand ? { theirLand: o.theirLand } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
 async function runBatch(steps, signal, one) {
   if (!Array.isArray(steps) || !steps.length) return fail('steps: give a list of {tool, input}');
@@ -1129,7 +1139,7 @@ const reminderFor = (ctx) => {
   { const r = rivalHere(); if (r && r.contact && rivalAlive(r) && r.state !== 'war' && r.rel > -40) { const per = ((r.why || []).reduce((a, [, v]) => a + v, 0) - r.rel * LINK.cool) * 60, eta = per < 0 ? (r.rel + 40) / -per : 1e9;
     if (eta <= REMIND.raidEta && rmAsk('raid', r.name, t) && can('raid-ahead')) { rmAsked('raid', r.name, t);
       const top = (r.why || []).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([k, v]) => `${k} ${(v * 60).toFixed(1)}`).join(', ');
-      return say('raid-ahead', `Relations with ${/^the /i.test(r.name) ? '' : 'the '}${r.name} are ${Math.round(r.rel)} and fall ${(-per).toFixed(1)} a minute: they reach -40, where raids begin, in about ${Math.max(1, Math.round(eta))} minutes.` + (top ? ` Per minute: ${top}.` : '') + ' Why are they falling?'); } } }
+      return say('raid-ahead', `Relations with ${/^the /i.test(r.name) ? '' : 'the '}${r.name} are ${Math.round(r.rel)} and fall ${(-per).toFixed(1)} a minute: they reach -40, where raids begin, in about ${Math.max(1, Math.round(eta))} minutes.` + (top ? ` Per minute: ${top}.` : '') + (r.border ? ` In their land (${Math.round(r.claim)} tiles round ${r.hx},${r.hy}): ${API.theirLand(r).slice(0, 5).join(', ')}${r.border > 5 ? ` and ${r.border - 5} more` : ''}.` : '') + ' Why are they falling?'); } } }
   // only waiting: nothing but waits and reads for a while (an agent only)
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // nothing moves

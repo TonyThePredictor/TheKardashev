@@ -110,7 +110,7 @@ function capBody(o, cap) {
     let best = null;
     const visit = (obj, depth) => {
       for (const [k, v] of Object.entries(obj)) {
-        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench' || k === 'briefing' || k === 'ignored' || k === 'beyondThisMap') continue;
+        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench' || k === 'briefing' || k === 'ignored' || k === 'beyondThisMap' || k === 'theirLand') continue;
         const s = len(v);
         if ((Array.isArray(v) && v.length > 1) || (typeof v === 'string' && v.length > 200)) { if (!best || s > best.s) best = { obj, k, s }; }
         else if (v && typeof v === 'object' && depth < 2) visit(v, depth + 1);
@@ -152,6 +152,9 @@ export function headline(r) {
   // an argument the tool does not take: the call did not do what was meant
   const ign = [r.ignored, ...(Array.isArray(r.results) ? r.results.map(s => s && s.ignored) : [])].filter(Boolean);
   if (ign.length) items.push([3.5, 'IGNORED ARGUMENT: ' + ign.join('; ')]);
+  // a building placed inside a rival's land (it costs relations for as long as it stands)
+  const land = [r.theirLand, ...(Array.isArray(r.results) ? r.results.map(s => s && s.theirLand) : [])].filter(t => t && / inside /.test(t));
+  if (land.length) items.push([3.7, 'IN THEIR LAND: ' + land[0] + (land.length > 1 ? ` (and ${land.length - 1} more placed there in this batch)` : '')]);
   if (Array.isArray(r.results) && r.ok === false && r.stoppedAt) {
     const s = r.results[r.results.length - 1] || {};
     items.push([4, `BATCH STOPPED at step ${r.stoppedAt} of ${r.of} (${String(s.tool || '').replace('kardashev_', '')}): ${s.error || 'failed'}`]);

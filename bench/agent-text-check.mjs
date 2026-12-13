@@ -112,5 +112,18 @@ const fd = await call('kardashev_feed', { item: 'iron-plate', count: 10 });
 const fin = await g.page.evaluate(([x, y]) => { const e = G.planet.entAt(x, y); return e.inp ? e.inp.item : null; }, fz);
 ok('a blanket feed leaves an iron furnace smelting iron', fin !== 'iron-plate' && (/left alone|not switched/.test(JSON.stringify(fd))), JSON.stringify(fd).slice(0, 300));
 
+// it9: raids came from "Your buildings in their land" (-3 a minute) and agents only knew the count; placing there
+// now says so, and the rivals tool and the raid reminder name which buildings
+const lpos = await g.page.evaluate(() => { const r = G.rivals.home; r.contact = true; r.state = 'peace'; r.claim = 12; r.hx = Math.floor(G.player.x) + 6; r.hy = Math.floor(G.player.y); G.inv.chest = 3; return [Math.floor(G.player.x), Math.floor(G.player.y)]; });
+let ch = null;
+for (const [dx, dy] of [[2, 0], [2, 2], [0, 2], [-2, 0], [0, -2], [3, 3], [-3, -3]]) { const r = await call('kardashev_place', { item: 'chest', x: lpos[0] + dx, y: lpos[1] + dy }); if (r.ok) { ch = r; break; } }
+ok('placing inside a rival\'s land says so', ch && / inside the Vey's land/.test(ch.theirLand || ''), JSON.stringify(ch && ch.theirLand));
+const lh = present(ch, { tool: 'kardashev_place', input: {}, bench: '' }).headline;
+ok('a building in their land leads what the agent reads', /IN THEIR LAND/.test(lh || ''), lh);
+await call('kardashev_wait', { seconds: 2 });
+const rv = await call('kardashev_rivals');
+const vr = rv.rivals.find(r => r.planet === 'home');
+ok('the rivals tool names your buildings in their land', vr.yourBuildingsInTheirLand > 0 && (vr.whichInTheirLand || []).some(t => /Wooden chest \d+,\d+ \(\d+ tiles? in\)/.test(t)), JSON.stringify(vr.whichInTheirLand));
+
 await g.close();
 console.log(n + ' checks passed');

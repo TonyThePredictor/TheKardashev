@@ -1,0 +1,3 @@
+#!/bin/sh
+# Refuse to commit with a non-noreply author or committer address.
+exec node tools/commit-emails.mjs --next

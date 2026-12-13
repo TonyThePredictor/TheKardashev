@@ -142,9 +142,10 @@ function drawTall(c, e, px, py, S, time) {
       c.strokeStyle = 'rgba(42,32,25,.7)'; c.lineWidth = lw(S); for (const o of [1 / 3, 2 / 3]) { c.beginPath(); c.moveTo(gx + gw * o, gy + gh); c.lineTo(gx + gw * o, gy + gh * 0.13); c.stroke(); }
       c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = S * 0.05; c.beginPath(); c.moveTo(gx + S * 0.14, gy + gh * 0.5); c.lineTo(gx + S * 0.14, gy + gh * 0.85); c.stroke(); break;
     }
-    case 'assembler': {
+    case 'assembler': case 'assembler-2': {
       gshadow(c, x, y, W, Hh, S);
-      const b = box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.7, S, '#8f9aa3', '#69747d', '#69747d', '#3c444b', 0.12);
+      const a2 = e.type === 'assembler-2'; // the faster model: blue casing, a third gear
+      const b = a2 ? box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.7, S, '#86a6c6', '#587a9c', '#56779a', '#2d445c', 0.12) : box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.7, S, '#8f9aa3', '#69747d', '#69747d', '#3c444b', 0.12);
       // front: hatch, vents, lamp
       c.fillStyle = '#2f363c'; rr(c, cx - S * 0.5, b.fy + b.H * 0.22, S, b.H * 0.6, S * 0.06); c.fill(); ink(c, S);
       c.fillStyle = '#e0a23a'; for (let i = 0; i < 4; i++) c.fillRect(cx - S * 0.42 + i * S * 0.22, b.fy + b.H * 0.3, S * 0.11, b.H * 0.44);
@@ -153,10 +154,11 @@ function drawTall(c, e, px, py, S, time) {
       // roof: sunken deck with two meshing gears and a press arm
       c.fillStyle = '#39424a'; rr(c, x + S * 0.28, b.ty + S * 0.22, W - S * 0.56, b.th - S * 0.44, S * 0.1); c.fill(); ink(c, S);
       gear(c, cx - S * 0.32, b.ty + b.th * 0.52, S * 0.62, tt * 1.4, 10, '#d2a24a', S); gear(c, cx + S * 0.6, b.ty + b.th * 0.4, S * 0.36, -tt * 2.42 + 0.3, 6, '#c9cfd4', S);
+      if (a2) gear(c, cx + S * 0.62, b.ty + b.th * 0.74, S * 0.26, tt * 3.3, 5, '#e0a23a', S);
       const lamp = live ? '#6fe08a' : '#e2b340'; c.fillStyle = lamp; c.beginPath(); c.arc(x + W - S * 0.22, b.ty + S * 0.2, S * 0.08, 0, 7); c.fill(); ink(c, S); if (live) glow(c, x + W - S * 0.22, b.ty + S * 0.2, S * 0.25, 0.5);
       break;
     }
-    case 'burner-inserter': case 'inserter': {
+    case 'burner-inserter': case 'inserter': case 'fast-inserter': case 'long-inserter': case 'sorting-inserter': {
       const cy = py + h / 2, col = BUILD[e.type].color;
       c.fillStyle = 'rgba(10,14,8,.3)'; c.beginPath(); c.ellipse(cx + S * 0.08, cy + S * 0.14, S * 0.32, S * 0.22, 0, 0, 7); c.fill();
       cyl(c, cx, cy + S * 0.12, S * 0.28, S * 0.16, S, '#5a524b', '#35302c', '#4a433d');
@@ -250,6 +252,128 @@ function drawTall(c, e, px, py, S, time) {
         if (e.filter && !e.icon) { c.rotate(-e.dir * Math.PI / 2); const s2 = S * 0.42, [rx, ry] = [[o, S * 0.3], [-S * 0.3, o], [-o, -S * 0.3], [S * 0.3, -o]][e.dir]; c.drawImage(icon(e.filter), rx - s2 / 2, ry - s2 / 2, s2, s2); }
         c.restore();
       }
+      break;
+    }
+    // ---- Industrial Age ----
+    case 'steel-furnace': {
+      // plate steel where the stone furnace is brick: a riveted shell, a wide fire door, two stacks
+      gshadow(c, x, y, W, Hh, S);
+      const b = box(c, x, y, W, Hh, S * 0.85, S, '#a9b4bd', '#7b8791', '#75818b', '#3f474e', 0.14);
+      rivets(c, x + S * 0.12, x + W - S * 0.12, b.fy + S * 0.07, 7, S); rivets(c, x + S * 0.12, x + W - S * 0.12, b.fy + b.H - S * 0.07, 7, S);
+      c.fillStyle = '#c9973f'; c.fillRect(x + lw(S), b.fy - S * 0.06, W - lw(S) * 2, S * 0.07);
+      firedoor(c, cx, b.fy + b.H * 0.2, S * 1.0, b.H * 0.6, S, live, t);
+      c.fillStyle = '#5c6770'; rr(c, x + S * 0.2, b.ty + S * 0.16, W - S * 0.4, b.th - S * 0.32, S * 0.08); c.fill(); ink(c, S);
+      for (const o of [-0.3, 0.3]) { cyl(c, cx + o * S, b.ty + b.th * 0.5, S * 0.17, S * 0.5, S, '#8b96a0', '#4a535b', '#1c1410'); if (live) glow(c, cx + o * S, b.ty + b.th * 0.5 - S * 0.5, S * 0.26, 0.45); }
+      break;
+    }
+    case 'electric-drill': {
+      gshadow(c, x, y, W, Hh, S);
+      const b = box(c, x, y + S * 0.3, W, Hh - S * 0.3, S * 0.5, S, '#8996a0', '#63707a', '#5f6c76', '#363e45', 0.08);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 9, S);
+      c.fillStyle = '#3f9a92'; c.fillRect(x + lw(S), b.fy - S * 0.06, W - lw(S) * 2, S * 0.08);
+      // the bore, and a steel mast with the turning screw
+      const bx = cx - S * 0.4, byy = b.ty + b.th * 0.55, R = S * 0.72, hy = byy - S * 1.7;
+      c.fillStyle = '#1b1512'; c.beginPath(); c.ellipse(bx, byy, R, R * 0.62, 0, 0, 7); c.fill(); ink(c, S);
+      const legs = () => { c.beginPath(); c.moveTo(bx - R * 0.95, byy); c.lineTo(bx - S * 0.12, hy); c.moveTo(bx + R * 0.95, byy); c.lineTo(bx + S * 0.12, hy); c.moveTo(bx - R * 0.62, byy - S * 0.65); c.lineTo(bx + R * 0.62, byy - S * 0.65); c.moveTo(bx - R * 0.34, byy - S * 1.15); c.lineTo(bx + R * 0.34, byy - S * 1.15); c.stroke(); };
+      c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = S * 0.2; legs(); c.strokeStyle = '#c5d2d8'; c.lineWidth = S * 0.11; legs();
+      c.fillStyle = '#dfe5e9'; c.fillRect(bx - S * 0.09, hy, S * 0.18, byy - hy + S * 0.1); c.strokeStyle = INK; c.lineWidth = lw(S); c.strokeRect(bx - S * 0.09, hy, S * 0.18, byy - hy + S * 0.1);
+      c.strokeStyle = '#6c757d'; c.lineWidth = S * 0.05; for (let i = 0; i < 8; i++) { const yy = hy + ((i / 8 + tt * 2.4) % 1) * (byy - hy); c.beginPath(); c.moveTo(bx - S * 0.09, yy); c.lineTo(bx + S * 0.09, yy + S * 0.08); c.stroke(); }
+      c.fillStyle = '#3f9a92'; rr(c, bx - S * 0.24, hy - S * 0.12, S * 0.48, S * 0.24, S * 0.06); c.fill(); ink(c, S);
+      // the motor house on the right: cooling fins, a lamp that is green while it mines
+      const mx = x + W - S * 1.05, mb = box(c, mx, b.ty + b.th * 0.2, S * 0.9, b.th * 0.62, S * 0.34, S, '#3f9a92', '#2c7670', '#2f7d76', '#184541', 0.08);
+      c.strokeStyle = 'rgba(20,40,38,.6)'; c.lineWidth = S * 0.045; for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(mx + S * 0.18 * i, mb.fy + S * 0.05); c.lineTo(mx + S * 0.18 * i, mb.fy + mb.H - S * 0.05); c.stroke(); }
+      c.fillStyle = live ? '#6fe08a' : '#e2b340'; c.beginPath(); c.arc(mx + S * 0.45, mb.ty + mb.th * 0.5, S * 0.1, 0, 7); c.fill(); ink(c, S); if (live) glow(c, mx + S * 0.45, mb.ty + mb.th * 0.5, S * 0.3, 0.5, '110,224,138');
+      chute(c, e, px, py, S, '#566269'); break;
+    }
+    case 'storage-tank': {
+      // an upright steel tank: the gauge on its front shows the fluid and how full it is
+      const r = W * 0.46, by = y + Hh - r * 0.42 - S * 0.02, H = S * 1.45, n = e.fnet, col = n && n.fluid ? FLUIDS[n.fluid].col : null, lv = n && n.cap ? Math.min(1, n.amt / n.cap) : 0, cy = py + h / 2;
+      c.fillStyle = 'rgba(10,14,8,.32)'; c.beginPath(); c.ellipse(cx + S * 0.25, by + S * 0.12, r, r * 0.45, 0, 0, 7); c.fill();
+      c.fillStyle = '#c9973f'; for (const [ax, ay] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { rr(c, cx + ax * (w / 2 - S * 0.16) - S * 0.15, cy + ay * (h / 2 - S * 0.16) - S * 0.15, S * 0.3, S * 0.3, S * 0.05); c.fill(); ink(c, S); }
+      cyl(c, cx, by, r, H, S, '#b7c1c9', '#6a757e', '#9aa6af');
+      c.strokeStyle = 'rgba(42,32,25,.5)'; c.lineWidth = lw(S); for (const o of [0.33, 0.66]) { c.beginPath(); c.ellipse(cx, by - H * o, r, r * 0.42, 0, 0.02, Math.PI - 0.02); c.stroke(); }
+      c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = S * 0.09; c.beginPath(); c.moveTo(cx - r * 0.72, by - H + r * 0.3); c.lineTo(cx - r * 0.72, by + r * 0.22); c.stroke();
+      c.fillStyle = '#7f8b95'; c.beginPath(); c.ellipse(cx, by - H, r * 0.36, r * 0.15, 0, 0, 7); c.fill(); ink(c, S);
+      const gx = cx - S * 0.13, gy = by - H + r * 0.48, gh = H - S * 0.12;
+      c.fillStyle = '#16222b'; rr(c, gx, gy, S * 0.26, gh, S * 0.08); c.fill(); ink(c, S);
+      if (col && lv > 0.005) { const fh = (gh - S * 0.08) * lv; c.fillStyle = col; rr(c, gx + S * 0.05, gy + gh - S * 0.04 - fh, S * 0.16, fh, S * 0.04); c.fill(); }
+      break;
+    }
+    case 'oil-well': {
+      // a pumpjack: the beam nods on its post while the well draws, the crank turns beside the motor
+      gshadow(c, x, y + S * 0.9, W, Hh - S * 0.9, S);
+      const b = box(c, x, y + S * 1.0, W, Hh - S * 1.0, S * 0.24, S, '#5d554c', '#443d36', '#4a433c', '#2a2520', 0.06);
+      const pvx = cx + S * 0.1, pvy = b.ty - S * 0.55, a = live ? Math.sin(t * 3) * 0.3 : -0.12, L = S * 1.15;
+      const hxh = pvx - Math.cos(a) * L, hyh = pvy - Math.sin(a) * L, tx = pvx + Math.cos(a) * L * 0.8, ty = pvy + Math.sin(a) * L * 0.8, wy = b.ty + b.th * 0.55, wx = x + S * 0.45;
+      // wellhead and the rod down into it
+      cyl(c, wx, wy, S * 0.2, S * 0.3, S, '#8b96a0', '#4a535b', '#1c1410');
+      c.strokeStyle = INK; c.lineWidth = S * 0.09; c.beginPath(); c.moveTo(hxh - S * 0.1, hyh + S * 0.1); c.lineTo(wx, wy - S * 0.3); c.stroke(); c.strokeStyle = '#dfe5e9'; c.lineWidth = S * 0.04; c.stroke();
+      // motor house and crank
+      const mb = box(c, x + W - S * 0.95, b.ty + S * 0.2, S * 0.8, b.th - S * 0.3, S * 0.4, S, '#b5442e', '#8a2f20', '#8d3122', '#551a11', 0.08);
+      const kx = x + W - S * 1.15, ky = b.ty + b.th * 0.3, ka = live ? t * 3 : 0.6;
+      c.strokeStyle = INK; c.lineWidth = S * 0.11; c.lineCap = 'round'; c.beginPath(); c.moveTo(tx, ty); c.lineTo(kx + Math.cos(ka) * S * 0.2, ky + Math.sin(ka) * S * 0.2); c.stroke(); c.strokeStyle = '#8b96a0'; c.lineWidth = S * 0.05; c.stroke();
+      wheel(c, kx, ky, S * 0.3, ka, S, '#d2a24a', '#c9b48a');
+      c.fillStyle = live ? '#6fe08a' : '#e2b340'; c.beginPath(); c.arc(x + W - S * 0.55, mb.ty + mb.th * 0.5, S * 0.08, 0, 7); c.fill(); ink(c, S);
+      // post and beam with the horse head
+      const post = () => { c.beginPath(); c.moveTo(pvx - S * 0.45, b.ty + b.th * 0.75); c.lineTo(pvx, pvy); c.lineTo(pvx + S * 0.45, b.ty + b.th * 0.75); c.moveTo(pvx - S * 0.25, b.ty + b.th * 0.3); c.lineTo(pvx + S * 0.25, b.ty + b.th * 0.3); c.stroke(); };
+      c.lineJoin = 'round'; c.strokeStyle = INK; c.lineWidth = S * 0.2; post(); c.strokeStyle = '#8b96a0'; c.lineWidth = S * 0.11; post();
+      c.save(); c.translate(pvx, pvy); c.rotate(a);
+      c.fillStyle = lg(c, 0, -S * 0.13, 0, S * 0.13, '#e0b45c', '#a8783e'); rr(c, -L, -S * 0.13, L * 1.85, S * 0.26, S * 0.06); c.fill(); ink(c, S);
+      c.fillStyle = '#2f363c'; c.beginPath(); c.moveTo(-L - S * 0.02, -S * 0.3); c.quadraticCurveTo(-L - S * 0.4, 0, -L - S * 0.02, S * 0.36); c.lineTo(-L + S * 0.16, S * 0.13); c.lineTo(-L + S * 0.16, -S * 0.13); c.closePath(); c.fill(); ink(c, S);
+      c.fillStyle = '#2f363c'; rr(c, L * 0.62, -S * 0.2, S * 0.3, S * 0.4, S * 0.05); c.fill(); ink(c, S);
+      c.restore();
+      c.fillStyle = '#d2a24a'; c.beginPath(); c.arc(pvx, pvy, S * 0.1, 0, 7); c.fill(); ink(c, S);
+      break;
+    }
+    case 'distiller': {
+      // a small refinery: a tall column, a second column, a squat drum, and a flare that burns while it runs
+      gshadow(c, x, y + S * 0.6, W, Hh - S * 0.6, S);
+      const b = box(c, x, y + S * 0.7, W, Hh - S * 0.7, S * 0.45, S, '#7d858d', '#5a626a', '#575f67', '#31373d', 0.06);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 12, S);
+      const band = (tx, by, r, H, n) => { c.strokeStyle = 'rgba(42,32,25,.55)'; c.lineWidth = lw(S); for (let i = 1; i <= n; i++) { c.beginPath(); c.ellipse(tx, by - H * i / (n + 1), r, r * 0.42, 0, 0.02, Math.PI - 0.02); c.stroke(); } c.strokeStyle = 'rgba(255,255,255,.3)'; c.lineWidth = r * 0.16; c.beginPath(); c.moveTo(tx - r * 0.62, by - H + r * 0.34); c.lineTo(tx - r * 0.62, by + r * 0.2); c.stroke(); };
+      const t1x = x + W * 0.27, t1y = b.ty + b.th * 0.5, t2x = x + W * 0.62, t2y = b.ty + b.th * 0.42, fx = x + W * 0.88, fy = b.ty + b.th * 0.62;
+      // flare stack at the back right
+      cyl(c, fx, fy, S * 0.13, S * 1.9, S, '#6b6f73', '#3c4044', '#1c1410');
+      if (live) { const f = 0.85 + Math.sin(t * 13) * 0.1 + Math.sin(t * 29) * 0.06; c.fillStyle = '#ffd27a'; c.beginPath(); c.moveTo(fx - S * 0.12, fy - S * 1.9); c.quadraticCurveTo(fx - S * 0.2 * f, fy - S * 2.2, fx + S * 0.03, fy - S * (2.25 + 0.3 * f)); c.quadraticCurveTo(fx + S * 0.2, fy - S * 2.15, fx + S * 0.12, fy - S * 1.9); c.closePath(); c.fill(); glow(c, fx, fy - S * 2.05, S * 0.9 * f, 0.7); }
+      // second column, then the pipe across, then the tall column in front of it
+      cyl(c, t2x, t2y, S * 0.44, S * 1.35, S, '#c3ccd3', '#69747d', '#a3adb6'); band(t2x, t2y, S * 0.44, S * 1.35, 2);
+      c.lineCap = 'butt'; c.strokeStyle = INK; c.lineWidth = S * 0.2; c.beginPath(); c.moveTo(t1x + S * 0.3, t1y - S * 1.5); c.lineTo(t2x - S * 0.2, t1y - S * 1.5); c.stroke(); c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.11; c.stroke();
+      cyl(c, t1x, t1y, S * 0.56, S * 2.0, S, '#d3dbe1', '#737e88', '#b3bdc5'); band(t1x, t1y, S * 0.56, S * 2.0, 4);
+      c.fillStyle = '#c9973f'; c.beginPath(); c.ellipse(t1x, t1y - S * 2.0, S * 0.22, S * 0.09, 0, 0, 7); c.fill(); ink(c, S);
+      // the squat drum in front, with its fire port
+      const dx = x + W * 0.6, dy = b.ty + b.th * 0.88;
+      cyl(c, dx, dy, S * 0.62, S * 0.6, S, '#9aa6af', '#525c65', '#7f8b95');
+      c.fillStyle = '#1c1410'; rr(c, dx - S * 0.2, dy - S * 0.28, S * 0.4, S * 0.26, S * 0.08); c.fill(); ink(c, S);
+      if (live) { c.fillStyle = lg(c, 0, dy - S * 0.26, 0, dy - S * 0.04, '#ffd27a', '#e2571c'); rr(c, dx - S * 0.15, dy - S * 0.24, S * 0.3, S * 0.18, S * 0.05); c.fill(); glow(c, dx, dy - S * 0.15, S * 0.5, 0.6); }
+      if (e.recipe && !e.icon) { const ic = icon(recipeIcon(RECIPE[e.recipe])), s2 = S * 0.8; c.drawImage(ic, px + w - s2 - S * 0.1, py + h - s2 - S * 0.1, s2, s2); }
+      break;
+    }
+    case 'reactor-vat': {
+      // a glass-banded vat on a green frame: the band shows what it is making, and bubbles while it works
+      gshadow(c, x, y + S * 0.5, W, Hh - S * 0.5, S);
+      const b = box(c, x, y + S * 0.6, W, Hh - S * 0.6, S * 0.45, S, '#8aa39b', '#627a72', '#5f7770', '#34443f', 0.08);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 8, S);
+      const vx = cx - S * 0.15, vy = b.ty + b.th * 0.7, r = S * 0.95, H = S * 1.1;
+      const rc = e.recipe && RECIPE[e.recipe], fl = rc && (Object.keys(rc.fout || {})[0] || Object.keys(rc.fin || {})[0]), col = fl ? FLUIDS[fl].col : '#5a6a66';
+      cyl(c, vx, vy, r, H, S, '#e3eae7', '#8d9a96', '#c5cfcb');
+      // the glass band
+      c.fillStyle = '#16222b'; c.beginPath(); c.ellipse(vx, vy - H * 0.22, r * 0.86, r * 0.36, 0, 0, Math.PI); c.lineTo(vx - r * 0.86, vy - H * 0.72); c.ellipse(vx, vy - H * 0.72, r * 0.86, r * 0.36, 0, Math.PI, 0, true); c.closePath(); c.fill(); ink(c, S);
+      c.fillStyle = col; c.globalAlpha = live || e.icon ? 0.95 : 0.55; c.beginPath(); c.ellipse(vx, vy - H * 0.25, r * 0.78, r * 0.32, 0, 0, Math.PI); c.lineTo(vx - r * 0.78, vy - H * 0.55); c.ellipse(vx, vy - H * 0.55, r * 0.78, r * 0.32, 0, Math.PI, 0, true); c.closePath(); c.fill(); c.globalAlpha = 1;
+      if (live) { c.fillStyle = 'rgba(255,255,255,.6)'; for (let k = 0; k < 4; k++) { const ph = (t * 1.5 + k / 4) % 1; c.beginPath(); c.arc(vx + Math.sin(k * 2.1) * r * 0.5, vy - H * 0.1 - ph * H * 0.4, S * 0.05, 0, 7); c.fill(); } }
+      // stirrer motor on the lid, and a feed pipe to a small header tank
+      c.fillStyle = '#3f9a92'; rr(c, vx - S * 0.22, vy - H - S * 0.3, S * 0.44, S * 0.34, S * 0.06); c.fill(); ink(c, S);
+      c.fillStyle = live ? '#6fe08a' : '#e2b340'; c.beginPath(); c.arc(vx, vy - H - S * 0.13, S * 0.07, 0, 7); c.fill(); ink(c, S);
+      cyl(c, x + W - S * 0.45, b.ty + b.th * 0.45, S * 0.26, S * 0.75, S, '#c9973f', '#8a6226', '#a8783e');
+      if (e.recipe && !e.icon) { const ic = icon(recipeIcon(RECIPE[e.recipe])), s2 = S * 0.8; c.drawImage(ic, px + w - s2 - S * 0.1, py + h - s2 - S * 0.1, s2, s2); }
+      break;
+    }
+    case 'train-stop': {
+      // a station post: the red board carries the stop's number
+      const cy = py + h / 2, foot = cy + S * 0.34, top = py - S * 0.2;
+      c.strokeStyle = 'rgba(10,14,8,.3)'; c.lineWidth = S * 0.12; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx, foot); c.lineTo(cx + S * 0.7, foot + S * 0.3); c.stroke();
+      c.strokeStyle = INK; c.lineWidth = S * 0.17; c.beginPath(); c.moveTo(cx, foot); c.lineTo(cx, top + S * 0.2); c.stroke(); c.strokeStyle = '#6d7882'; c.lineWidth = S * 0.09; c.stroke();
+      c.fillStyle = lg(c, 0, top, 0, top + S * 0.46, '#d2584a', '#9a362b'); rr(c, cx - S * 0.38, top, S * 0.76, S * 0.46, S * 0.08); c.fill(); ink(c, S);
+      c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.3)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e.icon ? 'S' : String(stopNum(e)), cx, top + S * 0.24);
       break;
     }
     default: return false;

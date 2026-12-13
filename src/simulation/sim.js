@@ -912,8 +912,10 @@ function canDig(P, x, y) {
 // take the stairs you stand next to; returns true if you moved
 function useStairs() {
   const p = G.player, P = G.planet;
-  let best = null, bd = 1.3;
-  for (const e of P.ents.values()) if (e.k === 'stairs' && e.pair) { const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y); if (d < bd) { bd = d; best = e; } }
+  // on the stairs or on any of the 8 tiles round them (it was 1.3 tiles from their middle, so a far corner of a tile next to them failed)
+  const tx = Math.floor(p.x), ty = Math.floor(p.y);
+  let best = null, bd = 1e9;
+  for (const e of P.ents.values()) if (e.k === 'stairs' && e.pair && Math.abs(tx - e.x) <= 1 && Math.abs(ty - e.y) <= 1) { const d = Math.hypot(e.x + 0.5 - p.x, e.y + 0.5 - p.y); if (d < bd) { bd = d; best = e; } }
   if (!best) return false;
   const to = best.pair;
   p.z = to.z; p.x = to.x + 0.5; p.y = to.y + 0.5; p.mining = null;

@@ -106,6 +106,18 @@ Open the game with `#replay` in the address (`index.html#replay`) and drop a run
 - **Reasons.** `play.mjs <tool> '<json>' --why "short reason"` logs the reason with the call, and `agent-claude.mjs` logs the model's text and thinking as notes; the viewer shows both beside the calls.
 - **People.** A `#bench` run in the browser records itself (`replay-snap.js`): a snapshot of the game every minute of game time (only what changed after the first), the engineer's path, and milestones and research as they happen. At the end the player can watch it, save it, and it goes to the leaderboard with the run (gzipped, `gz64:`). A person's clicks cannot be played again like an agent's calls, so their replay loads each snapshot and lets the factory run on between them.
 
+## Bug reports
+
+**People.** The game keeps the last 30 minutes of play on the device (`src/modes/report.js`): a snapshot a minute in the same shape as a `#bench` recording, what was built, removed and turned, messages, script errors and frame times. "Report a bug" in the menu (F8) shows a picture of the game canvas, takes a note and a kind (bug, slow or frozen, confusing, idea), lists what the report holds, and then either saves it as a `.kbug` file or sends it to the Tiny Games Lab (`/api/kardashev/reports` in the site repository). A script error raises a one-time offer to report it. Nothing is sent before the player presses Send. A `.kbug` file is gzipped JSON, `{ manifest, recording, save, screenshot }`; drop it on `#replay` to see the report and watch the minutes before it.
+
+**Agents.** `kardashev_report_bug {title, expected, actual}` (rules v12) writes a `report` line into the run log after the action it follows. It is no action: nothing is counted, no game time passes, the page is not called, and the log replays as before. At most 10 a run, and not inside a batch. Replaying the log up to a report line gives the exact game the agent saw:
+
+```
+{"type":"report","n":212,"call":198,"t":5120.4,"milestones":9,"title":"...","expected":"...","actual":"...","ts":...}
+```
+
+`node bench/report-check.mjs` checks both.
+
 ## Results so far
 
 | date | player | scenario | score | milestones | research | actions | failed | game min |

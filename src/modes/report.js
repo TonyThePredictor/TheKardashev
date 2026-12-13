@@ -200,7 +200,7 @@ function open(pre, useHeld) {
     <textarea id="kbNote" maxlength="${NOTE_MAX}" rows="4" style="${field};resize:vertical">${esc((pre && pre.note) || '')}</textarea>
     <label for="kbExpect" style="display:block;margin:8px 0 4px">What did you expect? <span style="color:#a89a80">(optional)</span></label>
     <input id="kbExpect" maxlength="${EXPECT_MAX}" style="${field}" value="${esc((pre && pre.expected) || '')}">
-    <p style="margin:10px 0 6px;font-size:13px;color:#d4c6aa">The report holds what is listed here and nothing else: no name, email or account. Please leave personal details out of the note.</p>
+    <p style="margin:10px 0 6px;font-size:13px;color:#d4c6aa">The report holds what is listed here and nothing else: no name, email or account. Please leave personal details out of the note. <a href="/kardashev-privacy.html" target="_blank" rel="noopener" style="color:#e8b765">What is stored and how to delete it</a></p>
     <div style="font-size:14px;display:grid;gap:4px;margin:0 0 12px">
       <label><input type="checkbox" checked disabled> Your note, and the run: game version, map seed, game time, age, browser and screen size</label>
       ${pic ? `<label><input type="checkbox" id="kbInPic" checked> The picture above <span id="kbPicSize" style="color:#a89a80"></span></label>` : ''}

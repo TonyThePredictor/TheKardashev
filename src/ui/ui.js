@@ -617,8 +617,7 @@ function renderWin(force) {
     html = ui.log.length ? `<div class="mlog">${ui.log.map(n => `<div class="mrow"><span>${agoText(n.t)}</span><div>${n.html}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</div></div>`).join('')}</div>` : '<p style="color:var(--mute)">No messages yet.</p>';
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button>${PLUG.menu.map(m => m()).join('')}<span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
-      <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · J ruins · wheel zoom.</p>`;
+    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button>${PLUG.menu.map(m => m()).join('')}<span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>`;
   } else if (PLUG.wins[w]) {
     const r = PLUG.wins[w](); title = r.title; html = r.html;
   } else if (w === 'ent') {
@@ -1312,7 +1311,7 @@ function pollPad(dt) {
   }
   pad.prev = gp.buttons.map(b => b.pressed);
 }
-window.addEventListener('gamepadconnected', () => { toast('<b>Controller connected</b> Left stick walk · right stick aim · A place/open · X mine · Y stairs · LB/RB hotbar · RT rotate · Start craft · D-pad ← blueprints, → production', 6000); });
+window.addEventListener('gamepadconnected', () => { toast('<b>Controller connected</b> Press the right stick (R3) to see every button.', 6000); });
 
 // ---------- loop ----------
 let last = performance.now(), acc = 0, uiT = 0, saveT = 0, shake = 0, flash = 0;

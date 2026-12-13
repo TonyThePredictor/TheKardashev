@@ -364,7 +364,15 @@ function goalSteps(g) {
   return { steps: gd.steps.map((s, i) => { const n = Math.min(s.of, Math.floor(s.n(G))); return { step: s.text, done: n, of: s.of, now: i === cur.i && n < s.of ? true : undefined, where: i === cur.i ? s.where : undefined }; }), why: gd.why };
 }
 const API = {
-  state() {
+  state({ only } = {}) {
+    const full = API.stateAll();
+    if (!Array.isArray(only) || !only.length || !full.ok) return full;
+    const o = { ok: true }, missing = only.filter(k => !(k in full));
+    for (const k of only) if (k in full) o[k] = full[k];
+    if (missing.length) o.unknownParts = `${missing.join(', ')}: not a part of state; its parts are ${Object.keys(full).filter(k => k !== 'ok').join(', ')}`;
+    return o;
+  },
+  stateAll() {
     need();
     fresh();
     const p = G.player, P = G.planet, g = GOALS[G.goal], cave = P.z < 0 && P.caveAt(Math.floor(p.x), Math.floor(p.y));
@@ -928,7 +936,7 @@ K.api = API;
 const xy = { x: { type: 'integer', description: 'tile column' }, y: { type: 'integer', description: 'tile row' } };
 const strip = o => { const { entity, ...rest } = o; return rest; };
 const TOOLS = [
-  { name: 'kardashev_state', description: 'Read the game state: engineer position and depth, inventory, crafting queue, current milestone, research, power, and cave water/strain when underground. Call this first.', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true }, run: () => API.state() },
+  { name: 'kardashev_state', description: 'Read the game state: engineer position and depth, inventory, crafting queue, current milestone, research, power, and cave water/strain when underground. Call this first. only: list the parts you want (e.g. ["inventory","goal","hud"]) to get just those.', inputSchema: { type: 'object', properties: { only: { type: 'array', items: { type: 'string' }, description: 'optional: the top-level parts to return, e.g. ["inventory","goal","research","power","hud","progress"]; leave out for all' } } }, annotations: { readOnlyHint: true }, run: a => API.state(a) },
   { name: 'kardashev_look', description: 'A text map of the tiles around the engineer (one character per tile, with a legend) plus the buildings in view. radius is at most 30 tiles; walk to see further. Coordinates are absolute: map row 0 column 0 is at origin.', inputSchema: { type: 'object', properties: { radius: { type: 'integer', minimum: 3, maximum: 30, default: 12 } } }, annotations: { readOnlyHint: true }, run: a => API.look(a.radius) },
   { name: 'kardashev_inspect', description: 'Details of one tile on the current layer: terrain, ore and amount, tree or boulder, building with status and contents, cave water.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, annotations: { readOnlyHint: true }, run: a => API.inspect(a.x, a.y) },
   { name: 'kardashev_walk', description: 'Walk the engineer to a tile, routing around trees, rock, water and buildings (up to 90 tiles away). Fails if no open route exists.', inputSchema: { type: 'object', properties: xy, required: ['x', 'y'] }, run: (a, s) => API.walkTo(a.x, a.y, { signal: s }) },
@@ -1062,7 +1070,7 @@ K.news = evs => {
 // The things a person notices change on screen between two moments: power going out or back,
 // a new warning in the warnings card, the rival's mood or war, a storm, a strike. game.mjs reads
 // K.status() before each call and adds K.changes(before, after) to its news.
-K.status = () => { const h = hud(), pt = powerTrouble(); return { power: pt.length ? pt[0].why : null, warnings: h.warnings.map(x => x.warning), mood: h.rival && h.rival.mood, war: h.rival && h.rival.state, storm: h.climate.storm, strike: !!(h.people && h.people.strike) }; };
+K.status = () => { const h = hud(), pt = powerTrouble(), r = rivalHere(); return { power: pt.length ? pt[0].why : null, warnings: h.warnings.map(x => x.warning), mood: h.rival && h.rival.mood, war: h.rival && h.rival.state, storm: h.climate.storm, strike: !!(h.people && h.people.strike), land: r && r.contact && rivalAlive(r) ? r.border || 0 : 0, claim: r ? Math.round(r.claim || 0) : 0 }; };
 K.changes = (a, b) => {
   const out = [];
   if (b.power && b.power !== a.power) out.push({ type: 'power-out', why: b.power });
@@ -1073,6 +1081,9 @@ K.changes = (a, b) => {
   if (b.storm && b.storm !== a.storm) out.push({ type: 'storm', storm: b.storm });
   if (!b.storm && a.storm) out.push({ type: 'storm-over' });
   if (b.strike && !a.strike) out.push({ type: 'strike', note: 'morale below 25: workers slow machines down (kardashev_people)' });
+  // the rival's land grows with their industry and can swallow buildings that stood outside it (a person sees the border move on the map);
+  // a building placed inside it is told by the place result itself (theirLand)
+  if ((b.land || 0) > (a.land || 0) && (b.claim || 0) > (a.claim || 0)) { const r = rivalHere(); if (r) out.push({ type: 'their-land', n: b.land, added: b.land - (a.land || 0), note: `${b.land} of your buildings now stand in ${/^the /i.test(r.name) ? '' : 'the '}${r.name}'s land (${Math.round(r.claim)} tiles round their capital at ${r.hx},${r.hy}; it grows with their industry, up to 42): each lowers relations 0.6 a minute. Which: ${API.theirLand(r).slice(0, 4).join(', ')}${b.land > 4 ? ` and ${b.land - 4} more (kardashev_rivals whichInTheirLand)` : ''}.` }); }
   return out;
 };
 // Reminders (benchmark rules v4): now and then, mostly when nothing moves, a question that asks the

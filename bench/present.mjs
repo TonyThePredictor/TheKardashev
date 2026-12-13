@@ -143,6 +143,7 @@ export function headline(r) {
     else if (n.type === 'raid') items.push([1, 'RAID: ' + (n.note || 'raiders are coming')]);
     else if (n.type === 'power-out') items.push([2, 'POWER OUT: ' + n.why]);
     else if (n.type === 'rival-state' && n.to === 'war') items.push([1, 'WAR: the rival is now at war with you (kardashev_rivals)']);
+    else if (n.type === 'their-land') items.push([3.6, 'IN THEIR LAND: ' + n.note]);
   }
   // a new age or a system that just opened: its briefing is in the result (never cut)
   const brief = [...(r.briefing || []), ...(Array.isArray(r.results) ? r.results.flatMap(s => s.briefing || []) : [])];
@@ -205,7 +206,8 @@ export function present(result, { tool, input = {}, schema, bench, seen = {}, ca
     if (!UNCAPPED.has(tool) && capBody(o, cap)) o.shortened = `cut to fit ${cap} characters; add "detail": true to see it all`;
     if (brief) o.briefing = brief;
   }
-  if (bench !== undefined) o._bench = bench;
+  // the headline rides on the budget line too: scripts that keep only _bench (or skip a first line that is not JSON) still see it
+  if (bench !== undefined) o._bench = head && typeof bench === 'string' ? bench + ' · ALERT: ' + head.replace(/\n/g, ' / ') : head && bench && typeof bench === 'object' ? { ...bench, alert: head } : bench;
   const text = (head ? head + '\n' : '') + (map ? map.join('\n') + '\n' : '') + JSON.stringify(o);
   return { headline: head, body: o, map, text };
 }

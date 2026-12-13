@@ -44,8 +44,16 @@ function drawTall(c, e, px, py, S, time) {
   const w = e.w * S, h = e.h * S, cx = px + w / 2, t = e.anim || 0, m = S * 0.07, live = tallLive(e), tt = live ? time : 0;
   const x = px + m, y = py + m, W = w - m * 2, Hh = h - m * 2;
   switch (e.type) {
-    case 'chest': case 'iron-chest': {
-      const iron = e.type !== 'chest'; gshadow(c, x, y + S * 0.1, W, Hh - S * 0.1, S);
+    case 'chest': case 'iron-chest': case 'provider-chest': case 'requester-chest': {
+      const iron = e.type !== 'chest', logi = BUILD[e.type].logi; gshadow(c, x, y + S * 0.1, W, Hh - S * 0.1, S);
+      if (logi) { // drone chests: red gives, blue asks; the mast lamp is how a drone finds it
+        const pv = logi === 'provider', b = box(c, x + S * 0.04, y + S * 0.12, W - S * 0.08, Hh - S * 0.12, S * 0.36, S, pv ? '#e07a68' : '#73a4de', pv ? '#b04a3a' : '#3f6fae', pv ? '#a84434' : '#3a68a6', pv ? '#5e1c14' : '#1b3660');
+        c.fillStyle = '#f1ead8'; rr(c, cx - S * 0.2, b.fy + S * 0.06, S * 0.4, S * 0.16, S * 0.03); c.fill(); ink(c, S);
+        c.fillStyle = pv ? '#b04a3a' : '#3f6fae'; c.beginPath(); if (pv) { c.moveTo(cx, b.fy + S * 0.08); c.lineTo(cx + S * 0.07, b.fy + S * 0.19); c.lineTo(cx - S * 0.07, b.fy + S * 0.19); } else { c.moveTo(cx, b.fy + S * 0.2); c.lineTo(cx + S * 0.07, b.fy + S * 0.09); c.lineTo(cx - S * 0.07, b.fy + S * 0.09); } c.closePath(); c.fill();
+        const ax = x + W - S * 0.2, ay = b.ty + S * 0.14; c.strokeStyle = INK; c.lineWidth = S * 0.07; c.lineCap = 'round'; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax, ay - S * 0.3); c.stroke(); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.03; c.stroke();
+        const bl = e.icon || Math.sin(time * 4 + e.x) > 0; c.fillStyle = bl ? '#8ff3ff' : '#2a4a55'; c.beginPath(); c.arc(ax, ay - S * 0.32, S * 0.06, 0, 7); c.fill(); ink(c, S); if (bl && !e.icon) glow(c, ax, ay - S * 0.32, S * 0.22, 0.4, '143,243,255');
+        break;
+      }
       const b = box(c, x + S * 0.04, y + S * 0.12, W - S * 0.08, Hh - S * 0.12, S * 0.36, S, iron ? '#b9c3cb' : '#c98f4c', iron ? '#8b96a0' : '#a66f35', iron ? '#7d8791' : '#99622c', iron ? '#525b64' : '#6a401b');
       c.strokeStyle = iron ? '#3f4850' : '#5a3616'; c.lineWidth = S * 0.06; for (const o of [0.24, 0.76]) { c.beginPath(); c.moveTo(x + W * o, b.ty + S * 0.03); c.lineTo(x + W * o, y + Hh - S * 0.03); c.stroke(); }
       c.fillStyle = '#e2bd58'; rr(c, cx - S * 0.07, b.fy + S * 0.02, S * 0.14, S * 0.16, S * 0.03); c.fill(); ink(c, S); break;
@@ -374,6 +382,87 @@ function drawTall(c, e, px, py, S, time) {
       c.strokeStyle = INK; c.lineWidth = S * 0.17; c.beginPath(); c.moveTo(cx, foot); c.lineTo(cx, top + S * 0.2); c.stroke(); c.strokeStyle = '#6d7882'; c.lineWidth = S * 0.09; c.stroke();
       c.fillStyle = lg(c, 0, top, 0, top + S * 0.46, '#d2584a', '#9a362b'); rr(c, cx - S * 0.38, top, S * 0.76, S * 0.46, S * 0.08); c.fill(); ink(c, S);
       c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.3)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e.icon ? 'S' : String(stopNum(e)), cx, top + S * 0.24);
+      break;
+    }
+    // ---- Computer Age: cream enamel casings, green screens, small blinking lamps ----
+    case 'fabricator': {
+      gshadow(c, x, y, W, Hh, S);
+      const b = box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.75, S, '#efe8d6', '#cfc6ae', '#d8cfb8', '#8f866f', 0.14);
+      c.fillStyle = '#c0463a'; c.fillRect(x + lw(S), b.fy - S * 0.06, W - lw(S) * 2, S * 0.08);
+      // front: a green screen that scrolls while it works, a row of lamps, a tape reel
+      const sx = x + S * 0.25, sy = b.fy + b.H * 0.2, sw = S * 1.25, sh = b.H * 0.62;
+      c.fillStyle = '#0d1f14'; rr(c, sx, sy, sw, sh, S * 0.08); c.fill(); ink(c, S);
+      c.strokeStyle = live || e.icon ? '#7dff96' : '#2f6b40'; c.lineWidth = Math.max(1, S * 0.035); for (let i = 0; i < 3; i++) { const ly = sy + sh * (0.25 + i * 0.25), ln = sw * (0.35 + 0.5 * Math.abs(Math.sin(i * 2.3 + Math.floor(tt * 3)))); c.beginPath(); c.moveTo(sx + S * 0.1, ly); c.lineTo(sx + S * 0.1 + ln * 0.8, ly); c.stroke(); }
+      if (live) glow(c, sx + sw / 2, sy + sh / 2, S * 0.8, 0.22, '125,255,150');
+      for (let i = 0; i < 4; i++) { const on = live && Math.sin(tt * 6 + i * 1.7) > 0; c.fillStyle = on ? ['#ffd36a', '#7dff96', '#8ff3ff', '#ff8a6a'][i] : '#4a4538'; c.beginPath(); c.arc(x + W - S * 0.95 + i * S * 0.2, b.fy + b.H * 0.3, S * 0.055, 0, 7); c.fill(); }
+      for (const o of [0, 0.42]) { const rx2 = x + W - S * 0.85 + o * S, ry2 = b.fy + b.H * 0.66; c.fillStyle = '#2f363c'; c.beginPath(); c.arc(rx2, ry2, S * 0.15, 0, 7); c.fill(); ink(c, S); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.03; c.beginPath(); c.moveTo(rx2, ry2); c.lineTo(rx2 + Math.cos(tt * 4 + o) * S * 0.12, ry2 + Math.sin(tt * 4 + o) * S * 0.12); c.stroke(); }
+      // roof: a work plate and a jointed arm that sweeps over it
+      c.fillStyle = '#39424a'; rr(c, x + S * 0.3, b.ty + S * 0.25, W - S * 0.6, b.th - S * 0.5, S * 0.1); c.fill(); ink(c, S);
+      c.fillStyle = '#d2a24a'; rr(c, cx - S * 0.3, b.ty + b.th * 0.55, S * 0.6, S * 0.36, S * 0.04); c.fill(); ink(c, S);
+      const a1 = -0.9 + Math.sin(tt * 2.2) * 0.5, jx = cx + S * 0.7 + Math.cos(Math.PI + a1) * S * 0.6, jy = b.ty + b.th * 0.4 + Math.sin(Math.PI + a1) * S * 0.3, hx2 = jx - S * 0.35, hy2 = jy + S * 0.28 + Math.sin(tt * 4.4) * S * 0.06;
+      const arm = (wd, col) => { c.strokeStyle = col; c.lineWidth = S * wd; c.beginPath(); c.moveTo(cx + S * 0.7, b.ty + b.th * 0.4); c.lineTo(jx, jy); c.lineTo(hx2, hy2); c.stroke(); };
+      c.lineCap = 'round'; c.lineJoin = 'round'; arm(0.2, INK); arm(0.11, '#e8dfc8');
+      c.fillStyle = '#c0463a'; c.beginPath(); c.arc(cx + S * 0.7, b.ty + b.th * 0.4, S * 0.14, 0, 7); c.fill(); ink(c, S); c.fillStyle = '#2f363c'; c.beginPath(); c.arc(jx, jy, S * 0.08, 0, 7); c.fill();
+      if (live && Math.sin(tt * 4.4) > 0.6) glow(c, hx2, hy2, S * 0.3, 0.6, '143,243,255');
+      break;
+    }
+    case 'electric-furnace': {
+      // no fire: heating bars glow behind a window, three insulators take the power in on the roof
+      gshadow(c, x, y, W, Hh, S);
+      const b = box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.85, S, '#5f6a73', '#434c54', '#4a535b', '#262c31', 0.12);
+      c.fillStyle = '#e8dfc8'; c.fillRect(x + lw(S), b.fy - S * 0.06, W - lw(S) * 2, S * 0.08);
+      const wx = cx - S * 0.85, wy = b.fy + b.H * 0.2, ww = S * 1.7, wh = b.H * 0.6;
+      c.fillStyle = '#1c1410'; rr(c, wx, wy, ww, wh, S * 0.1); c.fill(); ink(c, S);
+      for (let i = 0; i < 5; i++) { const bx2 = wx + ww * (0.14 + i * 0.18), f = live ? 0.8 + Math.sin(t * 9 + i) * 0.2 : 0; c.fillStyle = live ? `rgb(255,${Math.round(150 + 70 * f)},${Math.round(60 + 40 * f)})` : '#4a3a30'; rr(c, bx2 - S * 0.045, wy + wh * 0.15, S * 0.09, wh * 0.7, S * 0.04); c.fill(); }
+      if (live) glow(c, cx, wy + wh * 0.5, S * 1.3, 0.7);
+      rivets(c, x + S * 0.14, x + W - S * 0.14, b.fy + b.H - S * 0.08, 9, S);
+      c.fillStyle = '#2f363c'; rr(c, x + S * 0.3, b.ty + S * 0.25, W - S * 0.6, b.th - S * 0.5, S * 0.08); c.fill(); ink(c, S);
+      c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = S * 0.05; for (let i = 1; i < 6; i++) { c.beginPath(); c.moveTo(x + S * 0.45, b.ty + S * 0.25 + (b.th - S * 0.5) * i / 6); c.lineTo(x + W - S * 1.2, b.ty + S * 0.25 + (b.th - S * 0.5) * i / 6); c.stroke(); }
+      for (let i = 0; i < 3; i++) { const ix = x + W - S * 0.75, iy = b.ty + b.th * (0.36 + i * 0.22); cyl(c, ix, iy, S * 0.14, S * 0.34, S, '#f1ead8', '#b5ab94', '#d2a24a'); }
+      c.fillStyle = live ? '#6fe08a' : '#e2b340'; c.beginPath(); c.arc(x + S * 0.22, b.ty + S * 0.18, S * 0.08, 0, 7); c.fill(); ink(c, S);
+      break;
+    }
+    case 'booster-tower': {
+      // a short mast: the emitter on top pulses blue while its chips are lending speed
+      gshadow(c, x + S * 0.1, y + S * 0.6, W - S * 0.2, Hh - S * 0.6, S);
+      const b = box(c, x + S * 0.12, y + S * 0.75, W - S * 0.24, Hh - S * 0.78, S * 0.4, S, '#efe8d6', '#cfc6ae', '#d8cfb8', '#8f866f', 0.12);
+      for (let i = 0; i < 2; i++) { c.fillStyle = e.inv && Object.keys(e.inv).length > i ? '#7dff96' : '#4a4538'; rr(c, cx - S * 0.3 + i * S * 0.36, b.fy + b.H * 0.3, S * 0.24, b.H * 0.4, S * 0.03); c.fill(); ink(c, S); }
+      const fy2 = b.ty + b.th * 0.6, ty2 = fy2 - S * 1.35;
+      const mast = () => { c.beginPath(); c.moveTo(cx - S * 0.42, fy2); c.lineTo(cx - S * 0.1, ty2); c.moveTo(cx + S * 0.42, fy2); c.lineTo(cx + S * 0.1, ty2); for (const o of [0.3, 0.62]) { const yy = fy2 + (ty2 - fy2) * o, hw = S * (0.42 - 0.32 * o); c.moveTo(cx - hw, yy); c.lineTo(cx + hw, yy); } c.stroke(); };
+      c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = S * 0.17; mast(); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.09; mast();
+      const on = live || e.working, pul = on ? 0.6 + Math.sin(t * 4) * 0.4 : 0;
+      if (on) for (let k = 0; k < 2; k++) { const ph = (t * 0.7 + k / 2) % 1; c.strokeStyle = `rgba(143,220,255,${0.6 * (1 - ph)})`; c.lineWidth = Math.max(1, S * 0.04); c.beginPath(); c.ellipse(cx, ty2, S * (0.25 + ph * 0.6), S * (0.12 + ph * 0.28), 0, 0, 7); c.stroke(); }
+      c.fillStyle = on ? lg(c, 0, ty2 - S * 0.2, 0, ty2 + S * 0.2, '#e6fbff', '#58b8e8') : lg(c, 0, ty2 - S * 0.2, 0, ty2 + S * 0.2, '#aab4bb', '#5d666e'); c.beginPath(); c.arc(cx, ty2, S * 0.2, 0, 7); c.fill(); ink(c, S);
+      if (on) glow(c, cx, ty2, S * (0.7 + pul * 0.3), 0.5, '143,220,255');
+      break;
+    }
+    case 'drone-dock': {
+      // a landing deck with four charging posts; the lamp is green when a drone is home
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = box(c, x, y + S * 0.35, W, Hh - S * 0.35, S * 0.4, S, '#9aa593', '#6f7a69', '#6b7665', '#3a4236', 0.1);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 12, S);
+      const px2 = cx, py2 = b.ty + b.th * 0.5, home = e.icon || (e.inv && e.inv.drone);
+      c.fillStyle = '#2f363c'; c.beginPath(); c.ellipse(px2, py2, W * 0.34, b.th * 0.36, 0, 0, 7); c.fill(); ink(c, S);
+      c.strokeStyle = '#e2b340'; c.lineWidth = S * 0.08; c.beginPath(); c.ellipse(px2, py2, W * 0.27, b.th * 0.28, 0, 0, 7); c.stroke(); c.beginPath(); c.moveTo(px2 - S * 0.45, py2); c.lineTo(px2 + S * 0.45, py2); c.moveTo(px2, py2 - S * 0.4); c.lineTo(px2, py2 + S * 0.4); c.stroke();
+      for (const [ox2, oy2] of [[0.1, 0.16], [0.9, 0.16], [0.1, 0.86], [0.9, 0.86]]) { const qx = x + W * ox2, qy = b.ty + b.th * oy2; cyl(c, qx, qy, S * 0.13, S * 0.45, S, '#efe8d6', '#a8a08a', '#d8cfb8'); const bl = Math.sin(time * 3 + ox2 * 5 + oy2 * 3) > 0; c.fillStyle = bl ? '#8ff3ff' : '#2a4a55'; c.beginPath(); c.arc(qx, qy - S * 0.47, S * 0.06, 0, 7); c.fill(); }
+      if (home) { // the drone at rest: four rotors on a small body
+        const dy2 = py2 - S * 0.12; c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(px2 + S * 0.06, py2 + S * 0.08, S * 0.4, S * 0.2, 0, 0, 7); c.fill();
+        c.strokeStyle = INK; c.lineWidth = S * 0.1; c.beginPath(); c.moveTo(px2 - S * 0.36, dy2 - S * 0.2); c.lineTo(px2 + S * 0.36, dy2 + S * 0.2); c.moveTo(px2 + S * 0.36, dy2 - S * 0.2); c.lineTo(px2 - S * 0.36, dy2 + S * 0.2); c.stroke(); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.05; c.stroke();
+        for (const [qx, qy] of [[-0.36, -0.2], [0.36, -0.2], [-0.36, 0.2], [0.36, 0.2]]) { c.fillStyle = 'rgba(220,235,240,.75)'; c.beginPath(); c.ellipse(px2 + qx * S, dy2 + qy * S, S * 0.16, S * 0.08, 0, 0, 7); c.fill(); ink(c, S); }
+        c.fillStyle = '#e2b340'; rr(c, px2 - S * 0.16, dy2 - S * 0.12, S * 0.32, S * 0.24, S * 0.07); c.fill(); ink(c, S);
+      }
+      c.fillStyle = home ? '#6fcf6a' : '#c0392b'; c.beginPath(); c.arc(x + W - S * 0.3, b.fy + b.H * 0.5, S * 0.1, 0, 7); c.fill(); ink(c, S);
+      break;
+    }
+    case 'solar-panel': {
+      // a tilted array on a frame: nine blue cells, a glint that tells you the sun is on it
+      gshadow(c, x, y + S * 0.5, W, Hh - S * 0.5, S);
+      const b = box(c, x, y + S * 0.5, W, Hh - S * 0.5, S * 0.5, S, '#22303f', '#141d28', '#4a535b', '#262c31', 0.05);
+      for (const o of [0.2, 0.5, 0.8]) { c.fillStyle = '#8b96a0'; c.fillRect(x + W * o - S * 0.05, b.fy + S * 0.04, S * 0.1, b.H - S * 0.06); }
+      const gx = x + S * 0.1, gy = b.ty + S * 0.1, gw = W - S * 0.2, gh = b.th - S * 0.2, sun = e.icon ? 1 : sunlight();
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const qx = gx + gw * i / 3, qy = gy + gh * j / 3; c.fillStyle = lg(c, qx, qy, qx + gw / 3, qy + gh / 3, '#4f86cc', '#17305a'); c.fillRect(qx + S * 0.03, qy + S * 0.03, gw / 3 - S * 0.06, gh / 3 - S * 0.06);
+        c.strokeStyle = 'rgba(170,205,255,.28)'; c.lineWidth = 1; c.beginPath(); c.moveTo(qx + gw / 6, qy + S * 0.03); c.lineTo(qx + gw / 6, qy + gh / 3 - S * 0.03); c.moveTo(qx + S * 0.03, qy + gh / 6); c.lineTo(qx + gw / 3 - S * 0.03, qy + gh / 6); c.stroke(); }
+      c.fillStyle = `rgba(255,255,255,${0.06 + 0.16 * sun})`; c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + gw * 0.55, gy); c.lineTo(gx, gy + gh * 0.55); c.closePath(); c.fill();
       break;
     }
     case 'battery-bank': {

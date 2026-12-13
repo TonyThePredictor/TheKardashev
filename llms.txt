@@ -7,6 +7,7 @@
 The game tells you what you need when you need it, as it tells a player:
 
 - At the start, and whenever a new age begins, a result carries an age `briefing`: what the age is about, which research ends it, and the next milestones.
+- Belts and inserters (how machines feed each other without you) are told in full when your first workshop, assembler or lab is down, and every reminder about hand-feeding repeats the core of it.
 - When research, a new age or an event (first contact with a rival, climate damage) opens a system (oil, trains, rivals, space...), the next result carries that system's `briefing`: how it works and its tools. Read it when it comes.
 - Tool lists show only the tools of open systems and grow as systems open. A tool of a system that is not open yet answers with what opens it.
 - Buildings, items and research are disclosed the same way, as a player sees them: you are told about what you hold, have made or built, or can make with unlocked recipes. What research you can start now would bring shows by name only, with that research; anything further on is unknown (an id you have not met answers as unknown) until you get there. Research shows once what it needs is done.

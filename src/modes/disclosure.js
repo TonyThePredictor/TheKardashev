@@ -21,7 +21,8 @@ const climateFelt = () => (G.worlds || []).some(w => climateOf(w) >= 5) || SHORT
 // when each system opens: open(G) -> bool, and how a locked one is opened, in words
 const SYSTEMS = {
   basics:     { title: 'Basics: mining, smelting, machines', start: true },
-  belts:      { title: 'Belts and inserters', start: true },
+  // told in full when the first machine that wants feeding is down (a workshop, an assembler or a lab), not in the pile at the start
+  belts:      { title: 'Belts and inserters', start: true, brief: () => ['workshop', 'assembler', 'lab', 'inserter', 'burner-inserter'].some(t => (G.stats.built[t] || 0) > 0) },
   research:   { title: 'Research and science packs', start: true },
   power:      { title: 'Power: boilers, engines and poles', start: true },
   fluids:     { title: 'Fluids and pipes', start: true, short: true },
@@ -104,7 +105,7 @@ K.disclose = () => {
   if (!G.tech) return [];
   const c = G.codex || (G.codex = { age: -1, topics: [], tools: [] }), out = [];
   if (c.age !== G.age) { c.age = G.age; out.push(ageBriefing()); }
-  for (const id of Object.keys(SYSTEMS)) if (!c.topics.includes(id) && isOpen(id)) { out.push(systemBriefing(id)); c.topics.push(id); }
+  for (const id of Object.keys(SYSTEMS)) if (!c.topics.includes(id) && isOpen(id) && (!SYSTEMS[id].brief || SYSTEMS[id].brief())) { out.push(systemBriefing(id)); c.topics.push(id); }
   // a tool that opens with its own research is announced on its own
   for (const t of Object.keys(TOOL_TECH)) if (!c.tools.includes(t) && toolOpen(t)) { c.tools.push(t); out.push({ kind: 'tool', id: t, title: 'New tool: ' + t, text: (K.tools.find(x => x.name === t) || {}).description || '' }); }
   if (out.length && K.registerNewTools) K.registerNewTools();
@@ -113,7 +114,7 @@ K.disclose = () => {
 // for players: a card for each system that opens mid-game (the first hour has its own guide)
 K.discloseCards = () => {
   if (!G.codex) { K.disclose(); return []; } // a new or loaded game: what is open now is known, not announced
-  return K.disclose().filter(b => b.kind === 'system');
+  return K.disclose().filter(b => b.kind === 'system' && !SYSTEMS[b.id].start); // the first hour's guide covers the start systems
 };
 K.toolOpen = toolOpen; K.toolLock = toolLock;
 if (K.registerNewTools) K.registerNewTools();

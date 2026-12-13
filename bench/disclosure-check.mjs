@@ -14,15 +14,18 @@ const b0 = first.result.briefing || [];
 ok('the first result briefs the Steam Age', b0[0] && b0[0].kind === 'age' && b0[0].id === 'steam' && b0[0].nextMilestones.length === 5);
 const systems = await g.page.evaluate(() => window.KARDASHEV.systems());
 const startOpen = Object.entries(systems).filter(([, s]) => s.open).map(([id]) => id);
-ok('the start systems are briefed at once', startOpen.every(id => b0.some(b => b.id === id && b.text)), startOpen.join(','));
+ok('the start systems are briefed at once, except belts', startOpen.filter(id => id !== 'belts').every(id => b0.some(b => b.id === id && b.text)) && !b0.some(b => b.id === 'belts'), startOpen.join(','));
 ok('nothing is briefed twice', !(await g.call('kardashev_state')).result.briefing);
+// belts and inserters are told in full when the first machine that wants feeding is down
+const bb = await g.page.evaluate(() => { G.stats.built.workshop = 1; return window.KARDASHEV.disclose(); });
+ok('belts are briefed with the first workshop, assembler or lab', bb.length === 1 && bb[0].id === 'belts' && /takes from the tile behind it/.test(bb[0].text) && /plan_row/.test(bb[0].text), JSON.stringify(bb).slice(0, 200));
 const topics = await g.page.evaluate(() => Object.keys(MANUAL_TIPS));
 ok('every manual topic is a system, or general (tools)', topics.every(t => systems[t] || t === 'tools'), topics.filter(t => !systems[t]).join(','));
 const all = (await g.tools()).map(t => t.name), open0 = await g.openTools();
 ok(`fewer tools are listed at the start (${open0.size} of ${all.length})`, open0.size < all.length);
 
 // open each locked system in turn the way the game does (research, age, contact, climate) and check its briefing
-const briefed = new Set(b0.map(b => b.id));
+const briefed = new Set([...b0, ...bb].map(b => b.id));
 const opener = {
   rivals: () => { for (const r of Object.values(G.rivals || {})) r.contact = true; },
   climate: () => { G.worlds[0].climate = 6; },

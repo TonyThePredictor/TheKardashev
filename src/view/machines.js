@@ -536,6 +536,131 @@ function drawTall(c, e, px, py, S, time) {
       if (on) { c.strokeStyle = tap ? `rgba(190,150,255,${0.35 + Math.sin(t * 6) * 0.15})` : `rgba(255,230,140,${0.35 + Math.sin(t * 6) * 0.15})`; c.lineWidth = S * 0.3; c.beginPath(); c.moveTo(fx2, fy2); c.lineTo(fx2 + S * 2, fy2 - S * 12); c.stroke(); glow(c, fx2, fy2, S * 0.7, 0.5, tap ? '190,150,255' : '255,230,140'); }
       break;
     }
+    // ---- Reactors, climate and defence ----
+    case 'lightning-rod': {
+      const cy = py + h / 2, foot = cy + S * 0.3, top = py - S * 0.75;
+      c.strokeStyle = 'rgba(10,14,8,.3)'; c.lineWidth = S * 0.1; c.lineCap = 'round'; c.beginPath(); c.moveTo(cx, foot); c.lineTo(cx + S * 0.9, foot + S * 0.38); c.stroke();
+      c.fillStyle = '#6d7882'; rr(c, cx - S * 0.24, foot - S * 0.1, S * 0.48, S * 0.2, S * 0.05); c.fill(); ink(c, S);
+      c.strokeStyle = INK; c.lineWidth = S * 0.15; c.beginPath(); c.moveTo(cx, foot - S * 0.05); c.lineTo(cx, top + S * 0.2); c.stroke(); c.strokeStyle = '#d9a640'; c.lineWidth = S * 0.08; c.stroke();
+      for (const o of [0.35, 0.6]) { c.fillStyle = '#f1ead8'; c.beginPath(); c.ellipse(cx, foot + (top - foot) * o, S * 0.13, S * 0.06, 0, 0, 7); c.fill(); ink(c, S); }
+      c.fillStyle = '#f3d27a'; c.beginPath(); c.moveTo(cx, top - S * 0.1); c.lineTo(cx + S * 0.1, top + S * 0.22); c.lineTo(cx - S * 0.1, top + S * 0.22); c.closePath(); c.fill(); ink(c, S);
+      break;
+    }
+    case 'scrubber': {
+      // an air cleaner: four fans in the roof turn while it runs, louvres on the front
+      gshadow(c, x, y, W, Hh, S);
+      const b = box(c, x, y + S * 0.2, W, Hh - S * 0.2, S * 0.7, S, '#9cb8a4', '#6f8c78', '#688572', '#35493c', 0.12);
+      c.strokeStyle = 'rgba(20,32,25,.6)'; c.lineWidth = S * 0.06; for (let i = 1; i < 5; i++) { c.beginPath(); c.moveTo(x + S * 0.2, b.fy + b.H * i / 5); c.lineTo(x + W - S * 0.2, b.fy + b.H * i / 5); c.stroke(); }
+      for (const [fx2, fy2] of [[0.28, 0.3], [0.72, 0.3], [0.28, 0.74], [0.72, 0.74]]) { const qx = x + W * fx2, qy = b.ty + b.th * fy2, R = S * 0.42;
+        c.fillStyle = '#1e2a22'; c.beginPath(); c.arc(qx, qy, R, 0, 7); c.fill(); ink(c, S);
+        c.save(); c.translate(qx, qy); c.rotate(live ? time * 8 : 0.4); c.fillStyle = '#d5e4da'; for (let k = 0; k < 4; k++) { c.rotate(Math.PI / 2); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(R * 0.5, R * 0.15, R * 0.2, R * 0.85); c.quadraticCurveTo(-R * 0.1, R * 0.5, 0, 0); c.fill(); } c.restore();
+        c.fillStyle = '#c9973f'; c.beginPath(); c.arc(qx, qy, R * 0.16, 0, 7); c.fill(); }
+      break;
+    }
+    case 'force-field': {
+      // a projector: two rings and a lens that pulses while the field is up
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = box(c, x, y + S * 0.4, W, Hh - S * 0.4, S * 0.55, S, '#66788f', '#44536a', '#3f4d62', '#1d2530', 0.14);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 8, S);
+      const on = e.icon || e.on, pulse = on ? 0.6 + 0.4 * Math.sin(time * 4) : 0.12, qy = b.ty + b.th * 0.42;
+      cyl(c, cx, qy + S * 0.35, S * 0.95, S * 0.4, S, '#8fa3bb', '#4b5a6e', '#2a3340');
+      c.strokeStyle = '#c9d6e6'; c.lineWidth = S * 0.06; c.beginPath(); c.ellipse(cx, qy - S * 0.05, S * 0.72, S * 0.3, 0, 0, 7); c.stroke();
+      const g = c.createRadialGradient(cx, qy - S * 0.2, 0, cx, qy - S * 0.2, S * 0.6); g.addColorStop(0, `rgba(220,245,255,${Math.min(1, pulse + 0.2)})`); g.addColorStop(1, `rgba(60,150,255,${pulse * 0.5})`);
+      c.fillStyle = g; c.beginPath(); c.arc(cx, qy - S * 0.2, S * 0.48, Math.PI, 0); c.ellipse(cx, qy - S * 0.2, S * 0.48, S * 0.2, 0, 0, Math.PI); c.closePath(); c.fill(); ink(c, S);
+      if (on && !e.icon) glow(c, cx, qy - S * 0.3, S * 1.3, 0.35 * pulse, '120,200,255');
+      break;
+    }
+    case 'centrifuge': {
+      // two drums that spin: the stripe on each shows the turning
+      gshadow(c, x, y + S * 0.4, W, Hh - S * 0.4, S);
+      const b = box(c, x, y + S * 0.5, W, Hh - S * 0.5, S * 0.45, S, '#8f9aa3', '#69747d', '#5f6a73', '#343b42', 0.1);
+      for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.fillRect(x + lw(S) + (W - lw(S) * 2) * i / 6, b.fy + b.H * 0.6, (W - lw(S) * 2) / 6, b.H * 0.25); }
+      for (const o of [-0.62, 0.62]) { const qx = cx + o * S, qy = b.ty + b.th * 0.62, r = S * 0.52, H = S * 0.95;
+        cyl(c, qx, qy, r, H, S, '#e6ecef', '#8d99a2', '#c5cfd5');
+        const ph = ((live ? time * 3 : 0.3) + o) % 1, sx2 = qx - r + ph * r * 2; c.fillStyle = '#7dd66a'; c.fillRect(Math.max(qx - r + lw(S), sx2 - S * 0.07), qy - H + r * 0.42, Math.min(S * 0.14, qx + r - lw(S) - sx2 + S * 0.07), H - r * 0.2);
+        c.fillStyle = live ? '#7dff96' : '#4a4538'; c.beginPath(); c.ellipse(qx, qy - H, r * 0.3, r * 0.13, 0, 0, 7); c.fill(); ink(c, S); }
+      if (live) glow(c, cx, b.ty + b.th * 0.2, S * 0.9, 0.2, '125,255,150');
+      if (e.recipe && !e.icon) { const ic = icon(recipeIcon(RECIPE[e.recipe])), s2 = S * 0.8; c.drawImage(ic, px + w - s2 - S * 0.1, py + h - s2 - S * 0.1, s2, s2); }
+      break;
+    }
+    case 'fission-reactor': {
+      // a containment dome between four cooling stacks; the core window goes from blue to red as it heats
+      gshadow(c, x, y + S * 0.4, W, Hh - S * 0.4, S);
+      const b = box(c, x, y + S * 0.5, W, Hh - S * 0.5, S * 0.6, S, '#c2beb3', '#96928a', '#8b877e', '#4e4b45', 0.1);
+      const hot = Math.min(1, (e.heat || 0) / 100), run = e.icon ? 0.8 : (e.load || 0), cy2 = b.ty + b.th * 0.6, r = S * 1.45;
+      for (let i = 0; i < 15; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.fillRect(x + lw(S) + (W - lw(S) * 2) * i / 15, b.fy + b.H * 0.62, (W - lw(S) * 2) / 15, b.H * 0.22); }
+      for (const o of [0.12, 0.88]) cyl(c, x + W * o, b.ty + b.th * 0.22, S * 0.34, S * 0.9, S, '#d6d2c8', '#8f8b82', '#1c1410');
+      cyl(c, cx, cy2, r, S * 0.5, S, '#e6e2d8', '#9a968c', '#e6e2d8');
+      c.fillStyle = lg(c, cx - r, cy2 - S * 2, cx + r, cy2, '#ffffff', '#aaa69c'); c.beginPath(); c.moveTo(cx - r, cy2 - S * 0.5); c.bezierCurveTo(cx - r, cy2 - S * 0.5 - r * 1.2, cx + r, cy2 - S * 0.5 - r * 1.2, cx + r, cy2 - S * 0.5); c.ellipse(cx, cy2 - S * 0.5, r, r * 0.42, 0, 0, Math.PI); c.closePath(); c.fill(); ink(c, S);
+      const wy = cy2 - S * 0.5 + r * 0.05; c.fillStyle = '#1c2228'; rr(c, cx - S * 0.5, wy - S * 0.2, S, S * 0.4, S * 0.12); c.fill(); ink(c, S);
+      c.fillStyle = `rgb(${Math.round(60 + 190 * hot)},${Math.round(190 - 120 * hot)},${Math.round(255 - 200 * hot)})`; c.globalAlpha = 0.3 + 0.7 * run; rr(c, cx - S * 0.42, wy - S * 0.13, S * 0.84, S * 0.26, S * 0.08); c.fill(); c.globalAlpha = 1;
+      if (run > 0.05 && !e.icon) glow(c, cx, wy, S * 1.1, 0.3 * run, hot > 0.5 ? '255,120,70' : '110,200,255');
+      for (const o of [0.12, 0.88]) cyl(c, x + W * o, b.ty + b.th * 0.92, S * 0.34, S * 0.9, S, '#d6d2c8', '#8f8b82', '#1c1410');
+      if (hot > 0.2 && (time * 4 | 0) % 2) { c.strokeStyle = '#ff4a2a'; c.lineWidth = S * 0.12; rr(c, x, b.ty, W, b.th, S * 0.1); c.stroke(); }
+      break;
+    }
+    case 'fusion-reactor': {
+      // a torus in a cradle: the plasma ring brightens with the load
+      gshadow(c, x, y + S * 0.4, W, Hh - S * 0.4, S);
+      const b = box(c, x, y + S * 0.5, W, Hh - S * 0.5, S * 0.55, S, '#7f7d9c', '#565472', '#514f6c', '#252338', 0.12);
+      rivets(c, x + S * 0.15, x + W - S * 0.15, b.fy + b.H * 0.5, 10, S);
+      const run = e.icon ? 0.8 : (e.load || 0), cy2 = b.ty + b.th * 0.45, rx2 = W * 0.42, ry2 = b.th * 0.36, fl = 0.7 + 0.3 * Math.sin(time * 9);
+      c.fillStyle = lg(c, cx - rx2, cy2 - ry2, cx + rx2, cy2 + ry2, '#e6e4f2', '#77749a'); c.beginPath(); c.ellipse(cx, cy2, rx2, ry2, 0, 0, 7); c.fill(); ink(c, S);
+      c.fillStyle = '#2d2b40'; c.beginPath(); c.ellipse(cx, cy2, rx2 * 0.42, ry2 * 0.42, 0, 0, 7); c.fill(); ink(c, S);
+      c.strokeStyle = '#1c1a2a'; c.lineWidth = S * 0.24; c.beginPath(); c.ellipse(cx, cy2, rx2 * 0.71, ry2 * 0.71, 0, 0, 7); c.stroke();
+      c.strokeStyle = `rgba(${Math.round(150 + 80 * run)},${Math.round(90 + 90 * run)},255,${0.35 + 0.65 * run * fl})`; c.lineWidth = S * 0.15; c.stroke();
+      for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; c.fillStyle = '#c9973f'; rr(c, cx + Math.cos(a) * rx2 * 0.71 - S * 0.09, cy2 + Math.sin(a) * ry2 * 0.71 - S * 0.2, S * 0.18, S * 0.4, S * 0.05); c.fill(); ink(c, S); }
+      if (run > 0.05 && !e.icon) glow(c, cx, cy2, S * 1.8, 0.35 * run * fl, '200,150,255');
+      break;
+    }
+    case 'stone-wall': {
+      // dressed stone with a top course: neighbours join into one run
+      c.fillStyle = 'rgba(10,14,8,.28)'; c.fillRect(px + S * 0.14, py + S * 0.2, w, h);
+      const b = box(c, px, py + S * 0.1, w, h - S * 0.1, S * 0.4, S, '#c8bba6', '#a39682', '#9a8d78', '#5e5446', 0.02);
+      c.strokeStyle = 'rgba(42,32,25,.45)'; c.lineWidth = lw(S) * 0.8; c.beginPath(); c.moveTo(px, b.fy + b.H * 0.5); c.lineTo(px + w, b.fy + b.H * 0.5); c.moveTo(px + w * 0.5, b.fy); c.lineTo(px + w * 0.5, b.fy + b.H * 0.5); c.moveTo(px + w * 0.25, b.fy + b.H * 0.5); c.lineTo(px + w * 0.25, b.fy + b.H); c.moveTo(px + w * 0.75, b.fy + b.H * 0.5); c.lineTo(px + w * 0.75, b.fy + b.H); c.stroke();
+      break;
+    }
+    case 'gun-tower': case 'laser-tower': {
+      // a squat tower; the turret on top turns to where it aims
+      const laser = !!BUILD[e.type].elec;
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = laser ? box(c, x + S * 0.05, y + S * 0.4, W - S * 0.1, Hh - S * 0.4, S * 0.7, S, '#737c8c', '#4b5362', '#454d5b', '#1f232b', 0.12) : box(c, x + S * 0.05, y + S * 0.4, W - S * 0.1, Hh - S * 0.4, S * 0.7, S, '#a89a80', '#7c6f58', '#75684f', '#40382a', 0.08);
+      rivets(c, x + S * 0.2, x + W - S * 0.2, b.fy + b.H * 0.3, 5, S);
+      c.fillStyle = '#17130f'; rr(c, cx - S * 0.22, b.fy + b.H * 0.5, S * 0.44, b.H * 0.5, S * 0.05); c.fill(); ink(c, S);
+      const qy = b.ty + b.th * 0.45, aim = e.aim !== undefined ? e.aim : e.icon ? -0.6 : time * 0.3;
+      c.fillStyle = laser ? '#1b1e25' : '#3a3228'; c.beginPath(); c.ellipse(cx, qy + S * 0.08, S * 0.62, S * 0.5, 0, 0, 7); c.fill(); ink(c, S);
+      c.save(); c.translate(cx, qy); c.rotate(aim);
+      c.fillStyle = INK; c.fillRect(S * 0.1, -S * 0.13, S * 0.95, S * 0.26); c.fillStyle = laser ? '#c9d2e0' : '#a7a9ad'; c.fillRect(S * 0.1, -S * 0.085, S * 0.9, S * 0.17); c.fillStyle = laser ? '#ff5a5a' : '#6b6e73'; c.fillRect(S * 0.85, -S * 0.1, S * 0.14, S * 0.2);
+      c.restore();
+      c.fillStyle = laser ? lg(c, cx - S * 0.4, 0, cx + S * 0.4, 0, '#9aa4b6', '#4b5362') : lg(c, cx - S * 0.4, 0, cx + S * 0.4, 0, '#c9b48a', '#75684f'); c.beginPath(); c.arc(cx, qy, S * 0.4, 0, 7); c.fill(); ink(c, S);
+      c.fillStyle = laser ? '#ff7070' : '#d9a640'; c.beginPath(); c.arc(cx, qy, S * 0.14, 0, 7); c.fill(); ink(c, S);
+      if (laser && !e.icon) glow(c, cx, qy, S * 0.4, 0.3, '255,110,110');
+      break;
+    }
+    case 'barracks': {
+      // a long hall with a pitched roof and a flag; the yard lamps count the garrison
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = box(c, x, y + S * 0.4, W, Hh - S * 0.4, S * 1.0, S, '#8b4a36', '#6b3526', '#a39682', '#6a5f4e', 0.04);
+      c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x + S * 0.03, b.ty + b.th * 0.5, W - S * 0.06, b.th * 0.5 - S * 0.03);
+      c.strokeStyle = INK; c.lineWidth = lw(S); c.beginPath(); c.moveTo(x, b.ty + b.th * 0.5); c.lineTo(x + W, b.ty + b.th * 0.5); c.stroke();
+      c.strokeStyle = 'rgba(42,32,25,.3)'; for (const o of [0.25, 0.75]) { c.beginPath(); c.moveTo(x + S * 0.05, b.ty + b.th * o); c.lineTo(x + W - S * 0.05, b.ty + b.th * o); c.stroke(); }
+      c.fillStyle = '#2b241c'; rr(c, cx - S * 0.45, b.fy + b.H * 0.25, S * 0.9, b.H * 0.75, S * 0.06); c.fill(); ink(c, S);
+      const gar = Math.min(10, e.garrison || 0); for (let i = 0; i < 10; i++) { const wx2 = x + S * 0.3 + (i < 5 ? i : i + 3.2) * S * 0.28; c.fillStyle = i < gar ? '#ffd27a' : '#3c342a'; rr(c, wx2, b.fy + b.H * 0.35, S * 0.18, b.H * 0.3, S * 0.03); c.fill(); ink(c, S); }
+      const fx2 = x + S * 0.6, fy2 = b.ty + b.th * 0.4; c.strokeStyle = INK; c.lineWidth = S * 0.1; c.lineCap = 'round'; c.beginPath(); c.moveTo(fx2, fy2); c.lineTo(fx2, fy2 - S * 1.2); c.stroke(); c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.05; c.stroke();
+      const wv = Math.sin(time * 3) * S * 0.04; c.fillStyle = '#b8402e'; c.beginPath(); c.moveTo(fx2, fy2 - S * 1.2); c.quadraticCurveTo(fx2 + S * 0.3, fy2 - S * 1.25 + wv, fx2 + S * 0.6, fy2 - S * 1.15); c.lineTo(fx2 + S * 0.6, fy2 - S * 0.8); c.quadraticCurveTo(fx2 + S * 0.3, fy2 - S * 0.9 + wv, fx2, fy2 - S * 0.85); c.closePath(); c.fill(); ink(c, S);
+      break;
+    }
+    case 'trade-post': {
+      // a market stall: striped awning, crates of goods out front
+      gshadow(c, x, y + S * 0.4, W, Hh - S * 0.4, S);
+      const b = box(c, x + S * 0.1, y + S * 0.6, W - S * 0.2, Hh - S * 0.6, S * 0.8, S, '#b08a56', '#8a683c', '#a27a48', '#6a5030', 0.05);
+      c.fillStyle = '#2b241c'; rr(c, x + S * 0.3, b.fy + b.H * 0.15, W - S * 0.6, b.H * 0.5, S * 0.05); c.fill(); ink(c, S);
+      const ay = b.ty - S * 0.1, ah = b.th * 0.75; for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#f1ead8' : '#c0463a'; c.beginPath(); c.moveTo(x + W * i / 6, ay + ah); c.lineTo(x + W * (i + 1) / 6, ay + ah); c.lineTo(x + S * 0.3 + (W - S * 0.6) * (i + 1) / 6, ay); c.lineTo(x + S * 0.3 + (W - S * 0.6) * i / 6, ay); c.closePath(); c.fill(); }
+      c.beginPath(); c.moveTo(x, ay + ah); c.lineTo(x + W, ay + ah); c.lineTo(x + W - S * 0.3, ay); c.lineTo(x + S * 0.3, ay); c.closePath(); ink(c, S);
+      for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#f1ead8' : '#c0463a'; c.beginPath(); c.arc(x + W * (i + 0.5) / 6, ay + ah, W / 12, 0, Math.PI); c.fill(); ink(c, S); }
+      for (const [ox2, col] of [[0.5, '#b07a3a'], [1.3, '#7c8894'], [2.1, '#9a5530']]) { c.fillStyle = col; rr(c, x + S * ox2, b.fy + b.H * 0.7, S * 0.5, S * 0.42, S * 0.04); c.fill(); ink(c, S); }
+      break;
+    }
     case 'battery-bank': {
       // a rack of four cells: the bar on each cell's face is the charge, yellow while it drains
       gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);

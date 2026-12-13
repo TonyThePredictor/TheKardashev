@@ -259,6 +259,9 @@ if (/^#replay/.test(location.hash)) {
     if (s.tool === 'kardashev_wait') {
       const secs = Math.max(1, Math.min(300, (s.input && s.input.seconds) | 0)), t0 = G.time, g0 = G.goal;
       let left = Math.round(secs * 60);
+      // until (bench/game.mjs): the same early stop, checked after every tick so a replay ends where the run did
+      const u = s.input && s.input.until && K.waitDone && K.WAIT_UNTIL.includes(s.input.until) ? s.input.until : null, u0 = u ? K.waitStart() : null;
+      if (u) { RNG.sim(true); while (left > 0 && !G.lost) { let k = 0; const cap = paced ? Math.min(left, 20) : left; while (k < cap && !G.lost) { realTick(); k++; if (K.waitDone(u, u0)) { left = k; break; } } left -= k; const p = pace(k * (fastWaits ? 1 / 6 : 1)); if (p) await p; } }
       while (left > 0 && !G.lost) { const k = paced ? Math.min(left, 20) : left; runTicks(k); left -= k; const p = pace(k * (fastWaits ? 1 / 6 : 1)); if (p) await p; }
       const g = GOALS[G.goal];
       return { ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null };

@@ -135,6 +135,16 @@ ok('their land growing over a building is news', !(before.news || []).some(x => 
 // round 7: loss news named only rough spots; now each lost building and where
 const lostN = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'); return KARDASHEV.news([{ type: 'fall', e: { type: e.type, x: e.x, y: e.y } }]).find(x => x.type === 'buildings-lost'); });
 ok('loss news names each lost building and where', lostN && /^stone-furnace \d+,\d+$/.test(lostN.which), JSON.stringify(lostN));
+// round 7: Haiku waited 3,863 s with a hand-craft queue, 1,818 s of it after the queue was empty
+await g.page.evaluate(() => { G.queue.length = 0; G.inv['iron-plate'] = 200; });
+const cr = await call('kardashev_craft', { recipe: 'iron-gear', count: 10 });
+ok('craft says when the queue is ready', cr.ok && cr.readyIn > 0 && cr.readyIn < 30, JSON.stringify(cr));
+const wu = await call('kardashev_wait', { seconds: 300, until: 'crafted' });
+const qn = await g.page.evaluate(() => G.queue.length);
+ok('wait until crafted stops when the queue is empty', wu.ok && wu.waited < 30 && /crafted/.test(wu.stopped || '') && qn === 0 && !wu.ignored, JSON.stringify(wu));
+await call('kardashev_craft', { recipe: 'iron-gear', count: 4 });
+const wl = await call('kardashev_wait', { seconds: 60 });
+ok('a long wait says when hand crafting ran dry', /queue was empty after [\d.]+ s/.test(wl.handCrafting || ''), JSON.stringify(wl));
 const sto = await call('kardashev_state', { only: ['inventory', 'goal', 'nope'] });
 ok('state returns only the parts asked for', sto.ok && sto.inventory && sto.goal && !sto.research && !sto.power && /nope: not a part of state/.test(sto.unknownParts || ''), JSON.stringify(sto).slice(0, 300));
 

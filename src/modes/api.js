@@ -568,7 +568,7 @@ const API = {
     if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');
     if (!recipeUnlocked(r)) return fail(`needs research: ${TECH[r.tech] ? TECH[r.tech].name + ' (' + r.tech + ')' : r.tech}`);
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
-    return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
+    return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })), readyIn: Math.ceil(K.craftSeconds()), note: 'hand crafting runs only as game time passes: kardashev_wait {"seconds":300,"until":"crafted"} stops as soon as the queue is empty' };
   },
   recipes(search) {
     const row = r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || recipeWhere(r), canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) });
@@ -1034,6 +1034,13 @@ TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' 
   inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
   run: (a, s) => runBatch(a.steps, s, runOne) });
 K.runBatch = runBatch;
+// seconds of hand crafting still queued (updateCrafting in sim.js)
+K.craftSeconds = () => G.queue.reduce((a, q) => a + (q.left - q.p) * Math.max(0.15, RECIPE[q.id].t * 0.75), 0);
+// kardashev_wait {until}: a wait that ends early, as a person stops watching when the thing they wait for happens.
+// start() is read before the wait; done(s0) is checked after every tick (bench/game.mjs and replay.js)
+K.WAIT_UNTIL = ['crafted', 'research', 'milestone'];
+K.waitStart = () => ({ goal: G.goal, done: Object.keys(G.tech.done).length });
+K.waitDone = (until, s0) => until === 'crafted' ? !G.queue.length : until === 'research' ? Object.keys(G.tech.done).length > s0.done : until === 'milestone' ? G.goal > s0.goal : false;
 // WebMCP: the page offers the tools that are open (disclosure.js), and more as systems open
 const registered = new Set();
 async function registerWebMCP() {

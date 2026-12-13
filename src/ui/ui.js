@@ -1157,7 +1157,7 @@ function renderHUD() {
   } else { renderGuide(null); $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Two worlds are yours'; $('ghint').textContent = 'Build up your colony, or launch more pods. The Solar System Age is the next build of this prototype.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
   const tc = G.tech.cur && TECH[G.tech.cur];
   $('rname').textContent = tc ? tc.name : (TECHS.some(techAvailable) ? 'None selected' : 'All done');
-  $('rbar').style.width = tc ? ((G.tech.prog[tc.id] || 0) / tc.units * 100) + '%' : '0';
+  $('rbar').style.width = tc ? Math.min(100, (G.tech.prog[tc.id] || 0) / techUnits(tc) * 100) + '%' : '0';
   // crafting queue
   $('queue').innerHTML = G.queue.slice(0, 7).map(q => { const out = Object.keys(RECIPE[q.id].out)[0]; return `<div class="slot card">${img(out, 30)}<span class="n">${q.left}</span><span class="p" style="width:${q.p * 100}%"></span></div>`; }).join('');
   renderHotbar();

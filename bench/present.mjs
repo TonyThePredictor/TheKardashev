@@ -110,7 +110,7 @@ function capBody(o, cap) {
     let best = null;
     const visit = (obj, depth) => {
       for (const [k, v] of Object.entries(obj)) {
-        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench' || k === 'briefing' || k === 'ignored') continue;
+        if (k === 'ok' || k === 'error' || k === 'reminder' || k === '_bench' || k === 'briefing' || k === 'ignored' || k === 'beyondThisMap') continue;
         const s = len(v);
         if ((Array.isArray(v) && v.length > 1) || (typeof v === 'string' && v.length > 200)) { if (!best || s > best.s) best = { obj, k, s }; }
         else if (v && typeof v === 'object' && depth < 2) visit(v, depth + 1);

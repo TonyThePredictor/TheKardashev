@@ -94,5 +94,9 @@ ok('a 7-tile rail line is laid', pl.ok, JSON.stringify(pl).slice(0, 200));
 const tr = await call('kardashev_place', { item: 'freight-train', x: line[0] + 2, y: line[1], dir: 'east' });
 ok('a train placed near the west end facing east still goes on the line', tr.ok && tr.train, JSON.stringify(tr));
 
+// it6: look names the nearest resources beyond its map, as a person zoomed out sees them (oil seeps were never found)
+const lk = await call('kardashev_look', { radius: 5 });
+ok('look names the nearest oil seep beyond its map', /oil seep \d+,\d+ \(\d+ tiles\)/.test(lk.beyondThisMap || ''), lk.beyondThisMap);
+
 await g.close();
 console.log(n + ' checks passed');

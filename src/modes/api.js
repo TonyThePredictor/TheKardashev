@@ -399,7 +399,18 @@ const API = {
       }
       rows.push(row);
     }
+    // what a person sees zoomed all the way out (about 85 tiles each way): the nearest of each resource not on this map
+    const far = {}, R2 = 85;
+    for (let y = py - R2; y <= py + R2; y++) for (let x = px - R2; x <= px + R2; x++) {
+      if (Math.abs(x - px) <= r && Math.abs(y - py) <= r || !P.inb(x, y)) continue;
+      const k = P.idx(x, y), o = P.ore[k]; let name = null;
+      if (o && P.tile[k] !== T_ROCK && !P.feat[k]) name = o === OIL ? 'oil seep' : ORE[o]; else if (ruinAt(P, x, y)) name = 'Thren ruin';
+      if (!name) continue;
+      const d = Math.hypot(x - px, y - py); if (!far[name] || d < far[name].d) far[name] = { x, y, d };
+    }
+    const farther = Object.entries(far).sort((a, b) => a[1].d - b[1].d).map(([n, f]) => `${n} ${f.x},${f.y} (${Math.round(f.d)} tiles)`);
     return { ok: true, origin: { x: px - r, y: py - r }, radius: r, ...(clipped ? { note: `radius is at most 30: this map shows 30 tiles around you; walk to see further` } : {}), depth: -G.player.z,
+      ...(farther.length ? { beyondThisMap: 'nearest of each, out to 85 tiles: ' + farther.join('; ') } : {}),
       legend: 'Terrain: @ you, . grass, d platform deck, (blank) empty space round a platform, , dry grass, : sand, ~ water, * sinkhole, # rock, _ dug floor, ^ tree, 0 boulder. Letters are ore only (capital = ore inside rock): i iron, k copper, c coal, s stone, q quartz, o oil seep, t tungsten, w ice, u uranium, l lithium. R Thren ruin (mine it to dig for relics; kardashev_ruins). Buildings: = belt or splitter, % inserter, | pole, > stairs, $ chest, + timber prop, & wall, ! tower, X rival building, - rail, / rail semaphore, [ train station, ) signal lamp, B any other building (see buildings for type, top-left x,y and size).',
       map: rows, buildings: [...ents.values()].map(entInfo) };
   },

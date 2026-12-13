@@ -21,7 +21,7 @@
     "test:parity": "node bench/parity/run.mjs",
     "test:gym": "node bench/gym/coverage.mjs && node bench/gym/guide-check.mjs && node bench/gym/selftest.mjs",
     "test:mcp": "npm --prefix mcp test",
-    "lint": "eslint . && node tools/layers.mjs",
+    "lint": "eslint . && node tools/layers.mjs && node tools/no-reports.mjs",
     "test:emails": "node tools/commit-emails.mjs origin/main..HEAD"
   },
   "devDependencies": {

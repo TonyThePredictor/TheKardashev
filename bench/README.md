@@ -118,6 +118,10 @@ Open the game with `#replay` in the address (`index.html#replay`) and drop a run
 
 `node bench/report-check.mjs` checks both.
 
+`node bench/kbug.mjs report.kbug` loads a report file into the headless game and runs it on, to see a
+reported fault again. [docs/bug-reports.md](../docs/bug-reports.md) has the steps from a report to a fix, and the rule
+that no report data is ever committed.
+
 ## Results so far
 
 | date | player | scenario | score | milestones | research | actions | failed | game min |

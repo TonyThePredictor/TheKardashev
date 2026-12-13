@@ -584,8 +584,8 @@ const PLAYER_SLOTS = 60; // stacks the player can carry
 // Milestones guide the first hours and pay out small rewards.
 // check(g) returns [current, target].
 const GOALS = [
-  { id: 'hand',    name: 'Gather by hand',     hint: 'Hold right mouse on stone, coal and trees.',
-    check: g => [Math.min(10, g.stats.hand['stone'] || 0) + Math.min(10, g.stats.hand['coal'] || 0) + Math.min(8, g.stats.hand['wood'] || 0), 28], reward: { 'iron-plate': 10 } },
+  { id: 'hand',    name: 'Gather by hand',     hint: 'Hold right mouse on stone and coal.',
+    check: g => [Math.min(5, g.stats.hand['stone'] || 0) + Math.min(5, g.stats.hand['coal'] || 0), 10], reward: { 'iron-plate': 10 } },
   { id: 'drill',   name: 'First automation',   hint: 'Place a burner drill on iron ore. Click it and add coal.',
     check: g => [g.stats.mined['iron-ore'] || 0, 10], reward: { 'burner-drill': 1 } },
   { id: 'smelt',   name: 'Iron from fire',     hint: 'Point a drill into a stone furnace: it feeds itself.',
@@ -614,8 +614,12 @@ const GOALS = [
     check: g => [g.stats.assembled['green-science'] || 0, 30], reward: { 'inserter': 10 } },
   { id: 'mw',      name: 'One megawatt',       hint: 'Run 1 MW at once. That is Kardashev 0.00.',
     check: g => [Math.min(1e6, g.power.peak), 1e6], fmt: 'power', reward: { 'steam-engine': 2 } },
+  { id: 'steelmade', name: 'Steel works',     hint: 'Steel processing opens after 400 iron plates. Feed iron plates to a stone furnace: 5 make a steel plate. Make 50.',
+    check: g => [g.stats.smelted['steel-plate'] || 0, 50], reward: { 'stone-furnace': 6 } },
   { id: 'indus',   name: 'Industrial Revolution', hint: 'Research Industrial Revolution, the last steam age technology.',
     check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: { 'steel-plate': 20 } },
+  { id: 'pistons', name: 'Pistons',            hint: 'Research Engines. Engine units take a steel plate, a gear and 2 iron plates: make 10 in assemblers.',
+    check: g => [g.stats.assembled['engine-unit'] || 0, 10], reward: { 'pipe': 20 } },
   { id: 'oil',     name: 'Black gold',         hint: 'Research Oil processing. Put an oil well on a black seep and pipe the crude to a distiller.',
     check: g => [Math.min(100, ((g.stats.fluids || {}).naphtha || 0) / 10), 100], reward: { 'storage-tank': 2 } },
   { id: 'plastic', name: 'Plastic world',      hint: 'Reactor vats turn fuel gas and coal into plastic. Make 100.',

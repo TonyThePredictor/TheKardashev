@@ -5,6 +5,9 @@
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// plug: what files loaded after this one add (sound.js, flowtrace.js, returns.js, splits.js): windows, menu buttons, button actions,
+// a call each frame and each sim event, and a call when a game starts
+const PLUG = { wins: {}, menu: [], acts: [], frame: [], ev: [], start: [], draw: [], entx: [] };
 const ui = { cursor: null, dir: 0, hover: null, ghost: null, showPower: false, win: null, winEnt: null, mouse: { x: 0, y: 0, l: false, r: false }, drag: null, started: false };
 const fmtW = w => w >= 1e9 ? (w / 1e9).toFixed(2) + ' GW' : w >= 1e6 ? (w / 1e6).toFixed(2) + ' MW' : w >= 1e3 ? (w / 1e3).toFixed(0) + ' kW' : Math.round(w) + ' W';
 const kIndex = w => w > 0 ? (Math.log10(w) - 6) / 10 : null;
@@ -13,9 +16,12 @@ const img = (it, s = 38) => `<img src="${iconURL(it)}" width="${s}" height="${s}
 
 // ---------- sound: small synthesized clicks and chimes ----------
 let AC = null;
+// the one audio context: sound.js plays the factory's sound bed and the music on it too, and owns the volume (PLUG.out)
+function audio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); return AC; }
 function sfx(kind) {
   try {
-    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (PLUG.sfxOff && PLUG.sfxOff()) return;
+    audio();
     // the mining click's pitch wobble must not draw from the game's dice: a benchmark run would then depend
     // on when sounds play (the warnings scan runs on the wall clock). Runs logged before this fix drew one
     // roll per sound; replays of them set window.__sfxLegacy to draw it again (bench/replay-check.mjs, replay.js).
@@ -28,7 +34,7 @@ function sfx(kind) {
     for (const [f, d, type, v, delay = 0] of notes) {
       const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.value = f;
       g.gain.setValueAtTime(v, t + delay); g.gain.exponentialRampToValueAtTime(0.0001, t + delay + d + 0.08);
-      o.connect(g); g.connect(AC.destination); o.start(t + delay); o.stop(t + delay + d + 0.1);
+      o.connect(g); g.connect(PLUG.out ? PLUG.out(AC) : AC.destination); o.start(t + delay); o.stop(t + delay + d + 0.1);
     }
   } catch (e) { /* audio is optional */ }
 }
@@ -611,11 +617,13 @@ function renderWin(force) {
     html = ui.log.length ? `<div class="mlog">${ui.log.map(n => `<div class="mrow"><span>${agoText(n.t)}</span><div>${n.html}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</div></div>`).join('')}</div>` : '<p style="color:var(--mute)">No messages yet.</p>';
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button><span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
+    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button>${PLUG.menu.map(m => m()).join('')}<span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>
       <h4 style="margin-top:16px">Controls</h4><p style="margin:0;color:#d4c6aa;font-size:14px">WASD walk · right mouse mine or pick up · left mouse place or open · R rotate · Q empty hand or copy · 1–0 hotbar · E craft · T research · B blueprints (Ctrl+C copy an area, Ctrl+V paste) · O production · P people · J ruins · wheel zoom.</p>`;
+  } else if (PLUG.wins[w]) {
+    const r = PLUG.wins[w](); title = r.title; html = r.html;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
-    title = name(e.type); html = entityHTML(e);
+    title = name(e.type); html = entityHTML(e) + PLUG.entx.map(f => f(e)).join('');
   }
   if (!force && html === lastWin) return;
   // don't wipe a blueprint string being typed or pasted
@@ -919,6 +927,7 @@ function winAction(t0, ev) {
   else if (d.act === 'look') { setNightShift(!NIGHT.on); renderWin(true); return; }
   else if (d.act === 'slab') { setSlab(!DIO_PREF.on); renderWin(true); return; }
   else if (d.act === 'cancel') { renderWin(true); return; }
+  else if (d.act && PLUG.acts.some(f => f(d.act, e))) return;
   renderWin(true);
 }
 $('wb').addEventListener('contextmenu', e => e.preventDefault());
@@ -1157,6 +1166,7 @@ function renderHUD() {
 // ---------- events from the sim ----------
 function drainEvents() {
   for (const ev of G.events) {
+    for (const f of PLUG.ev) try { f(ev); } catch (x) { console.error(x); }
     if (ev.type === 'gain') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('mine'); }
     else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> ${PLAYER_SLOTS} stacks is all you can carry. Put things in a chest, or build belts and let the factory carry them.`, 4500); sfx('deny'); }
     else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
@@ -1326,6 +1336,7 @@ function frame(now) {
     if (ui.mouse.r && G.player.mining && !inReach(G.player.mining.x, G.player.mining.y, HAND.mine)) G.player.mining = null; // walked away while holding
     if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.mineReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
     powerWatch(dt);
+    for (const f of PLUG.frame) try { f(dt); } catch (x) { console.error(x); }
     if (ui.win && ui.pad) markFocus();
   } else { G.time += dt; }
   // during a liftoff the camera stays on the silo and leans after the rocket
@@ -1351,6 +1362,7 @@ function frame(now) {
   if (!ui.pad) updateHover(); worldTip();
   { const now = performance.now(); if (ui.lastFrame && !ui.system && document.visibilityState === 'visible') gfxFrame(now - ui.lastFrame); ui.lastFrame = now; }
   draw(G.time, ui);
+  if (ui.started) for (const f of PLUG.draw) try { f(); } catch (x) { console.error(x); }
   if (ui.started && !ui.demo) {
     if (!ui.guideRects || now - ui.guideRects.t > 500) { const rs = ['tl', 'tr', 'hotbar', 'menu', 'joy', 'tbtns'].map(id => $(id).getBoundingClientRect()).filter(r => r.width), tr = $('tr').getBoundingClientRect(), hb = $('hotbar').getBoundingClientRect(); ui.guideRects = { t: now, avoid: rs, top: Math.max(100, (tr.width ? tr.bottom : 0) + 34), bottom: Math.max(120, CH - (hb.width ? hb.top : CH) + 40) }; }
     if (window.drawAlertPing) window.drawAlertPing();
@@ -1384,8 +1396,10 @@ function stairsHint() {
   if (h !== lastHint) { lastHint = h; $('stairs').textContent = h; $('stairs').hidden = !h; }
 }
 $('stairs').addEventListener('pointerdown', e => { e.preventDefault(); if (useStairs()) sfx('place'); });
-function startGame(cont) {
-  if (!(cont && loadGame())) newGame((Math.random() * 1e9) | 0);
+// seed: a chosen map for a new game (the weekly map); otherwise a random one
+function startGame(cont, seed) {
+  const loaded = !!(cont && loadGame());
+  if (!loaded) newGame(seed || ((Math.random() * 1e9) | 0));
   for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
   cam.x = G.player.x; cam.y = G.player.y; ui.pan = null; ui.panBack = 0;
   ui.log.length = 0; $('bLog').classList.add('locked');
@@ -1395,6 +1409,7 @@ function startGame(cont) {
     if (best && (Math.abs(best.dx) > hw || Math.abs(best.dy) > hh)) { cam.x = best.x; cam.y = best.y; ui.pan = { x: best.x, y: best.y, until: performance.now() + 1100 }; } }
   ui.started = true; ui.cursor = null; hbKey = ''; ui.demo = false;
   $('intro').style.display = 'none'; renderHUD();
+  for (const f of PLUG.start) try { f(loaded, seed); } catch (x) { console.error(x); }
 }
 // a live backdrop behind the title card
 newGame(20261205);
@@ -1405,7 +1420,7 @@ $('bBots').onclick = () => { sfx('place'); location.hash = 'bench'; location.rel
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
-window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx,
+window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx, audio, moment, renderWin, worksCentre, PLUG, esc, img, name, fmtW,
   statusText: s => ((STATUS[s] || [])[0] || '') }; // the words a building's panel shows for its status (api.js)
 requestAnimationFrame(frame);
 }

@@ -587,6 +587,33 @@ function drawCircuitWires(ctx, P, ox, oy, S, time, ui) {
     }
   }
 }
+// Each ore has its own lump, so a patch reads by shape as well as colour: iron in blocky chunks, copper in
+// round nuggets, coal in sharp shards, stone in flat slabs, quartz in crystal points, tungsten in cubes.
+const ORE_SHAPE = {
+  1: [[-1, -0.1], [-0.45, -0.8], [0.5, -0.7], [1, 0], [0.6, 0.7], [-0.6, 0.65]],
+  3: [[-1, 0.5], [-0.5, -0.55], [0, -0.1], [0.45, -0.95], [1, 0.5]],
+  4: [[-1.1, 0.1], [-0.8, -0.4], [0.7, -0.45], [1.1, 0], [0.9, 0.45], [-0.85, 0.5]],
+  5: [[-0.75, 0.6], [-0.6, -0.3], [-0.3, -0.75], [0, -0.3], [0.15, -1.2], [0.5, -0.45], [0.75, 0.6]],
+  7: [[-0.8, -0.35], [0, -0.8], [0.8, -0.35], [0.8, 0.45], [0, 0.85], [-0.8, 0.45]],
+};
+function oreLump(c, o, x, y, r, col, h) {
+  const sh = ORE_SHAPE[o], flip = h > 0.5 ? -1 : 1;
+  if (!sh) { // copper and the rest: round nuggets, two to a lump
+    for (const [dx, dy, q] of o === 2 ? [[0.3, 0.1, 0.75], [-0.3, -0.05, 0.85]] : [[0, 0, 1]]) {
+      const nx = x + dx * r * flip, ny = y + dy * r, nr = r * q * 0.85;
+      c.fillStyle = col[0]; c.beginPath(); c.ellipse(nx, ny + nr * 0.25, nr, nr * 0.8, 0, 0, 7); c.fill();
+      c.fillStyle = col[1]; c.beginPath(); c.ellipse(nx - nr * 0.1, ny, nr * 0.85, nr * 0.65, 0, 0, 7); c.fill();
+      c.fillStyle = col[2]; c.beginPath(); c.ellipse(nx - nr * 0.35, ny - nr * 0.25, nr * 0.3, nr * 0.2, -0.5, 0, 7); c.fill();
+    }
+    return;
+  }
+  const poly = (k, oy2) => { c.beginPath(); for (const [px2, py2] of sh) c.lineTo(x + px2 * r * k * flip, y + oy2 + py2 * r * k); c.closePath(); c.fill(); };
+  c.fillStyle = col[0]; poly(1, r * 0.22); c.fillStyle = col[1]; poly(0.9, 0);
+  // one lit facet toward the upper left
+  const a = sh[flip > 0 ? 1 : 2], b = sh[flip > 0 ? 2 : 1]; c.fillStyle = col[2]; c.beginPath(); c.moveTo(x + a[0] * r * 0.8 * flip, y + a[1] * r * 0.8); c.lineTo(x + b[0] * r * 0.8 * flip, y + b[1] * r * 0.8); c.lineTo(x + (a[0] + b[0]) * 0.2 * r * flip, y + (a[1] + b[1]) * 0.12 * r); c.closePath(); c.fill();
+}
+// what a wire stays fully visible over: its own poles and the flat things on the ground
+const WIRE_OVER = new Set(['pole', 'belt', 'pipe', 'rail', 'road', 'wall', 'prop', 'lamp']);
 function drawEntity(c, e, px, py, S, time) {
   if (drawTall(c, e, px, py, S, time)) return; // machines.js: the buildings redrawn as tall machines
   if (PLAT_TYPES.has(e.type)) return drawPlatEnt(c, e, px, py, S, time);
@@ -1216,9 +1243,7 @@ function draw(time, ui) {
     if (P.tile[i] === T_ROCK) ctx.globalAlpha = 0.55;
     for (let k = 0; k < n; k++) {
       const rx = ox + (x + 0.15 + hash2(x, y, k * 3 + 1) * 0.7) * S, ry = oy + (y + 0.15 + hash2(x, y, k * 3 + 2) * 0.7) * S, r = S * (0.12 + hash2(x, y, k * 3 + 3) * 0.1);
-      ctx.fillStyle = col[0]; ctx.beginPath(); ctx.ellipse(rx, ry + r * 0.25, r, r * 0.8, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = col[1]; ctx.beginPath(); ctx.ellipse(rx - r * 0.1, ry, r * 0.85, r * 0.65, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = col[2]; ctx.beginPath(); ctx.ellipse(rx - r * 0.35, ry - r * 0.25, r * 0.3, r * 0.2, -0.5, 0, 7); ctx.fill();
+      oreLump(ctx, o, rx, ry, r * 1.15, col, hash2(x, y, k * 3 + 4));
     }
     ctx.globalAlpha = 1;
   }
@@ -1297,12 +1322,22 @@ function draw(time, ui) {
   }
   // wires
   ctx.strokeStyle = GFX.hd ? 'rgba(30,20,14,.6)' : 'rgba(40,25,15,.85)'; ctx.lineWidth = Math.max(1, S * (GFX.hd ? 0.03 : 0.04));
-  for (const [a, b] of GFX.hd ? tidyWires(P) : P.wires || []) {
+  // wires run at full strength over open ground and belts, and faint where they cross a machine
+  const wireList = GFX.hd ? tidyWires(P) : P.wires || [], strokeWires = () => {
+  for (const [a, b] of wireList) {
     if (a.k !== 'pole' || b.k !== 'pole') { const ax = ox + (a.x + a.w / 2) * S, ay = oy + (a.y + 0.2) * S, bx = ox + (b.x + b.w / 2) * S, by = oy + (b.y + 0.2) * S; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke(); continue; }
     for (const o of [-0.3, 0.3]) {
       const ax = ox + (a.x + 0.5 + o) * S, ay = oy + (a.y + 0.17) * S, bx = ox + (b.x + 0.5 + o) * S, by = oy + (b.y + 0.17) * S;
       ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 + S * 0.6, bx, by); ctx.stroke();
     }
+  }
+  };
+  const under = wireList.length ? vis.filter(e => !WIRE_OVER.has(e.k)) : [];
+  if (!under.length) strokeWires();
+  else {
+    const rects = () => { for (const e of under) ctx.rect(ox + e.x * S, oy + e.y * S, e.w * S, e.h * S); };
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, CW, CH); rects(); ctx.clip('evenodd'); strokeWires(); ctx.restore();
+    ctx.save(); ctx.beginPath(); rects(); ctx.clip(); ctx.globalAlpha = 0.28; strokeWires(); ctx.restore();
   }
   drawSmog(ctx, P, ox, oy, S, x0, y0, x1, y1);
   drawWeather(ctx, P, ox, oy, S, time, CW, CH);
@@ -1317,13 +1352,19 @@ function draw(time, ui) {
     else if (st === 'nopower' && e.k !== 'inserter') sym = ['#e8c22e', 'power'];
     else if (st === 'nowater' || st === 'flooded') sym = ['#3d9be0', 'water'];
     else if ((st === 'blocked' || st === 'notarget' || st === 'depleted') && e.k === 'drill') sym = ['#e8573c', 'x'];
-    else if (st === 'norecipe' || st === 'noresearch') sym = ['#bbb', '?'];
+    else if (st === 'norecipe' || st === 'noresearch') {
+      // nothing chosen yet: an empty slot where the recipe would show, not a badge over the art
+      const q = Math.max(9, S * 0.62), sx = ox + (e.x + e.w) * S - q - S * 0.14, sy = oy + (e.y + e.h) * S - q - S * 0.14;
+      ctx.fillStyle = 'rgba(20,14,10,.72)'; rr(ctx, sx, sy, q, q, q * 0.18); ctx.fill();
+      ctx.strokeStyle = 'rgba(236,228,210,.75)'; ctx.lineWidth = Math.max(1, S * 0.04); ctx.setLineDash([q * 0.18, q * 0.14]); ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
     if (!sym || !blink) continue;
     const cx = ox + (e.x + e.w / 2) * S, cy = oy + (e.y + e.h / 2) * S, r = Math.max(7, S * 0.26);
     ctx.fillStyle = 'rgba(20,14,10,.8)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill();
     ctx.strokeStyle = sym[0]; ctx.lineWidth = 2; ctx.stroke();
     ctx.fillStyle = sym[0]; ctx.font = `700 ${r * 1.1}px Barlow Condensed, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(sym[1] === 'fuel' ? '!' : sym[1] === 'power' ? 'ϟ' : sym[1] === 'water' ? '≈' : sym[1] === 'x' ? '×' : '?', cx, cy + 1);
+    ctx.fillText(sym[1] === 'fuel' ? '!' : sym[1] === 'power' ? 'ϟ' : sym[1] === 'water' ? '≈' : sym[1] === 'x' ? '×' : '', cx, cy + 1);
   }
   // particles
   if (GFX.hd) for (const p of parts) { // soft puffs that swell as they rise; sparks glow

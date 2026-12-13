@@ -67,6 +67,7 @@ function sections(mode, pad) {
       [['Drag'], 'Belts, pipes, rails, roads and walls: lay a line as the finger moves'],
       [['Rotate'], 'Turn the building in hand, or the one you last touched'],
       [['Hand'], 'Empty your hand. With an empty hand: copy the building you last touched, with its recipe'],
+      [['Undo'], 'Shows for 5 seconds after you place or pick up a building: takes it back'],
       [['Tap a planned building'], 'Build it from your pockets'],
     ]],
     ['Machines and mining', [
@@ -101,7 +102,7 @@ function sections(mode, pad) {
         [[p.RT], 'Rotate'],
         [[p.B], 'Put the item in hand away'],
         [[p.LT], 'Empty your hand. With an empty hand: copy the building under the cursor, with its recipe'],
-        [[p.L3], 'Take back the building you just placed'],
+        [[p.L3], 'Take back the building you just placed, or put back the one you just picked up'],
         [['D-pad ←'], 'Blueprints'],
       ]],
       ['Machines and mining', [
@@ -138,7 +139,7 @@ function sections(mode, pad) {
       [['R'], 'Rotate. Shift+R turns the other way'],
       [['Right click', 'Q'], 'Put the item in hand away'],
       [['Q'], 'With an empty hand: copy the building under the cursor, with its recipe'],
-      [['Ctrl+Z'], 'Take back the building you just placed'],
+      [['Ctrl+Z'], 'Take back the building you just placed, or put back the one you just picked up'],
       [['Left click a planned building'], 'Build it from your pockets'],
       [['B'], 'Blueprints'],
       [['Ctrl+C'], 'Copy an area: drag a box over the buildings'],

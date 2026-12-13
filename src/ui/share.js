@@ -56,8 +56,13 @@ function scan() {
   for (const L of w.layers) if (L.z < 0) for (const c of L.comps || []) {
     if (!c.active || c.strain < STRAIN_MAX * 0.3) continue;
     const i = (c.unsup[0] ?? c.tiles[0]); const s = Math.round(c.strain / STRAIN_MAX * 100);
-    out.push({ key: 'roof:' + L.z, cls: s < 60 ? 'warn' : '', x: i % L.W + 0.5, y: ((i / L.W) | 0) + 0.5, z: L.z,
-      text: `<b>Cave roof ${s}%</b> at depth ${-L.z}`, tip: 'Wide halls without timber props cave in and open a sinkhole above. Place props within 2 tiles of open floor.' });
+      // say what drives the strain: unpropped floor, or water (past half full, props no longer hold it: only pumping does)
+      const wet = Math.round(c.level * 100), un = c.unsup.length;
+      const why = [wet >= 15 ? `flooded ${wet}%` : null, un ? `${un} unpropped tile${un === 1 ? '' : 's'}` : null].filter(Boolean).join(', ');
+      const tip = [wet >= 15 ? `Water softens the roof${wet > 50 ? ' and, past half full, strains even a propped hall' : ''}: drain it with a fuelled Newcomen pump in the hall.` : null,
+        un ? 'Unpropped floor strains it: place timber props within 2 tiles of open floor.' : null].filter(Boolean).join(' ') || 'Wide halls without timber props cave in and open a sinkhole above. Place props within 2 tiles of open floor.';
+      out.push({ key: 'roof:' + L.z, cls: s < 60 ? 'warn' : '', x: i % L.W + 0.5, y: ((i / L.W) | 0) + 0.5, z: L.z,
+      text: `<b>Cave roof ${s}%</b> at depth ${-L.z}${why ? ` (${why})` : ''}`, tip });
   }
   return out.slice(0, 4);
 }

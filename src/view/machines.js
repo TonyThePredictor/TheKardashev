@@ -465,6 +465,77 @@ function drawTall(c, e, px, py, S, time) {
       c.fillStyle = `rgba(255,255,255,${0.06 + 0.16 * sun})`; c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + gw * 0.55, gy); c.lineTo(gx, gy + gh * 0.55); c.closePath(); c.fill();
       break;
     }
+    // ---- Space Age: white ceramic, hazard stripes, lattice gantries ----
+    case 'landing-pad': {
+      gshadow(c, x, y + S * 0.2, W, Hh - S * 0.2, S);
+      const b = box(c, x, y + S * 0.22, W, Hh - S * 0.22, S * 0.26, S, '#8d9398', '#6a7075', '#5c6166', '#33373a', 0.08);
+      for (let i = 0; i < 9; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.fillRect(x + lw(S) + (W - lw(S) * 2) * i / 9, b.fy + b.H * 0.35, (W - lw(S) * 2) / 9, b.H * 0.4); }
+      const py2 = b.ty + b.th * 0.5;
+      c.fillStyle = '#4a4f54'; c.beginPath(); c.arc(cx, py2, W * 0.4, 0, 7); c.fill(); ink(c, S);
+      c.strokeStyle = '#e0b43a'; c.lineWidth = S * 0.12; c.beginPath(); c.arc(cx, py2, W * 0.31, 0, 7); c.stroke();
+      c.fillStyle = '#f3e6c8'; c.font = `bold ${S * 0.9}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('H', cx, py2 + S * 0.04);
+      for (const [ox2, oy2] of [[0.08, 0.1], [0.92, 0.1], [0.08, 0.9], [0.92, 0.9]]) { const bl = e.icon || Math.sin(time * 3 + ox2 * 4 + oy2 * 2) > 0, lx = x + W * ox2, ly = b.ty + b.th * oy2; c.fillStyle = bl ? '#ff8a6a' : '#4a2a22'; c.beginPath(); c.arc(lx, ly, S * 0.08, 0, 7); c.fill(); ink(c, S); if (bl && !e.icon) glow(c, lx, ly, S * 0.25, 0.4, '255,138,106'); }
+      break;
+    }
+    case 'rocket-silo': {
+      // a concrete apron around the shaft; the rocket stands in it and grows as its parts are built, a gantry beside it
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = box(c, x, y + S * 0.35, W, Hh - S * 0.35, S * 0.45, S, '#c9c6bd', '#9a978e', '#8d8a82', '#55534d', 0.08);
+      for (let i = 0; i < 15; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.fillRect(x + lw(S) + (W - lw(S) * 2) * i / 15, b.fy + b.H * 0.55, (W - lw(S) * 2) / 15, b.H * 0.3); }
+      const cy2 = b.ty + b.th * 0.52, R = S * 1.7, F = G.flight; e.launching = !e.icon && !!F && F.kind === 'colony' && F.t < FLIGHT.up && G.planet.id === F.from && F.x === e.x + e.w / 2 && F.y === e.y + e.h / 2;
+      for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.beginPath(); c.moveTo(cx, cy2); c.arc(cx, cy2, R, i / 16 * 6.283, (i + 1) / 16 * 6.283); c.closePath(); c.fill(); }
+      c.beginPath(); c.arc(cx, cy2, R, 0, 7); ink(c, S);
+      c.fillStyle = '#141210'; c.beginPath(); c.arc(cx, cy2, R * 0.82, 0, 7); c.fill(); ink(c, S);
+      const ready = e.parts >= ROCKET_PARTS, open = ready || e.launching ? 1 : 0, gap = R * 0.82 * (open ? 0.75 : e.parts > 0 ? 0.36 : 0);
+      c.fillStyle = '#6f6c66'; c.save(); c.beginPath(); c.arc(cx, cy2, R * 0.82, 0, 7); c.clip(); c.fillRect(cx - R - gap, cy2 - R, R, R * 2); c.fillRect(cx + gap, cy2 - R, R, R * 2);
+      c.strokeStyle = INK; c.lineWidth = lw(S); c.beginPath(); c.moveTo(cx - gap, cy2 - R); c.lineTo(cx - gap, cy2 + R); c.moveTo(cx + gap, cy2 - R); c.lineTo(cx + gap, cy2 + R); c.stroke(); c.restore();
+      // gantry at the back right
+      const gx = x + W - S * 0.75, gy = b.ty + b.th * 0.3, gt = gy - S * 3.3;
+      const lat = () => { c.beginPath(); c.moveTo(gx - S * 0.22, gy); c.lineTo(gx - S * 0.22, gt); c.moveTo(gx + S * 0.22, gy); c.lineTo(gx + S * 0.22, gt); for (let i = 0; i < 6; i++) { const y0 = gy + (gt - gy) * i / 6, y1 = gy + (gt - gy) * (i + 1) / 6; c.moveTo(gx - S * 0.22, y0); c.lineTo(gx + S * 0.22, y1); c.moveTo(gx - S * 0.22, y1); c.lineTo(gx + S * 0.22, y1); } c.stroke(); };
+      c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = S * 0.15; lat(); c.strokeStyle = '#c0463a'; c.lineWidth = S * 0.07; lat();
+      const bl = e.icon || Math.sin(time * 4) > 0; c.fillStyle = bl ? '#ff5a4a' : '#4a2a22'; c.beginPath(); c.arc(gx, gt - S * 0.08, S * 0.09, 0, 7); c.fill(); ink(c, S); if (bl && !e.icon) glow(c, gx, gt - S * 0.08, S * 0.35, 0.5, '255,90,74');
+      // the rocket
+      if (e.parts > 0 && !e.launching) { const k = e.icon ? 1 : Math.min(1, e.parts / ROCKET_PARTS), rw = S * 0.5, Hr = S * (0.8 + 2.4 * k), by = cy2 + S * 0.25, top = by - Hr;
+        c.strokeStyle = INK; c.lineWidth = S * 0.12; c.beginPath(); c.moveTo(gx - S * 0.22, top + S * 0.5); c.lineTo(cx + rw, top + S * 0.5); c.stroke(); c.strokeStyle = '#c0463a'; c.lineWidth = S * 0.06; c.stroke();
+        for (const sgn of [-1, 1]) { c.fillStyle = '#c0463a'; c.beginPath(); c.moveTo(cx + sgn * rw, by - S * 0.6); c.lineTo(cx + sgn * (rw + S * 0.4), by + S * 0.1); c.lineTo(cx + sgn * rw, by - S * 0.05); c.closePath(); c.fill(); ink(c, S); }
+        cyl(c, cx, by, rw, Hr, S, '#f4f1ea', '#aaa69c', '#f4f1ea');
+        if (k > 0.6) { c.fillStyle = lg(c, cx - rw, 0, cx + rw, 0, '#e0563f', '#8a2f20'); c.beginPath(); c.moveTo(cx - rw, top + S * 0.02); c.quadraticCurveTo(cx - rw * 0.9, top - S * 0.75, cx, top - S * 1.0); c.quadraticCurveTo(cx + rw * 0.9, top - S * 0.75, cx + rw, top + S * 0.02); c.closePath(); c.fill(); ink(c, S); }
+        c.fillStyle = '#2a2724'; c.fillRect(cx - rw + lw(S) / 2, by - Hr * 0.45, rw * 2 - lw(S), S * 0.12);
+        if (Hr > S * 1.6) { c.fillStyle = '#7fb5c9'; c.beginPath(); c.arc(cx, top + S * 0.45, S * 0.15, 0, 7); c.fill(); ink(c, S); } }
+      if (live) { c.fillStyle = `rgba(255,190,80,${0.5 + 0.4 * Math.sin(t * 8)})`; c.beginPath(); c.arc(x + S * 0.35, b.ty + S * 0.35, S * 0.12, 0, 7); c.fill(); ink(c, S); }
+      break;
+    }
+    case 'colony-hub': {
+      // a lander that stays: legs, a white hull with lit windows, the reactor glowing under the dome
+      const cy = py + h / 2, by = cy + S * 0.75, r = S * 1.12, H = S * 0.6;
+      c.fillStyle = 'rgba(10,14,8,.32)'; c.beginPath(); c.ellipse(cx + S * 0.2, by + S * 0.2, r * 1.05, r * 0.5, 0, 0, 7); c.fill();
+      c.lineCap = 'round'; for (const sgn of [-1, 1]) { const fx2 = cx + sgn * S * 1.3, fy2 = by + S * 0.38; c.strokeStyle = INK; c.lineWidth = S * 0.16; c.beginPath(); c.moveTo(cx + sgn * r * 0.7, by - H * 0.3); c.lineTo(fx2, fy2); c.stroke(); c.strokeStyle = '#8b96a0'; c.lineWidth = S * 0.08; c.stroke(); c.fillStyle = '#2d3036'; c.beginPath(); c.ellipse(fx2, fy2, S * 0.17, S * 0.08, 0, 0, 7); c.fill(); ink(c, S); }
+      cyl(c, cx, by, r, H, S, '#f4f1ea', '#a8a498', '#f4f1ea');
+      c.fillStyle = lg(c, cx - r, by - H - r, cx + r, by - H, '#ffffff', '#b9b5a8'); c.beginPath(); c.moveTo(cx - r, by - H); c.bezierCurveTo(cx - r, by - H - r * 1.15, cx + r, by - H - r * 1.15, cx + r, by - H); c.ellipse(cx, by - H, r, r * 0.42, 0, 0, Math.PI); c.closePath(); c.fill(); ink(c, S);
+      c.fillStyle = '#c0463a'; c.beginPath(); c.ellipse(cx, by - H * 0.9, r, r * 0.42, 0, 0.12, Math.PI - 0.12); c.lineTo(cx - r * 0.99, by - H * 0.9 - S * 0.09); c.ellipse(cx, by - H * 0.9 - S * 0.09, r, r * 0.42, 0, Math.PI - 0.12, 0.12, true); c.closePath(); c.fill();
+      const pu = e.icon ? 0.8 : 0.5 + 0.5 * Math.sin(t * 4);
+      for (const o of [-0.55, 0, 0.55]) { const wx2 = cx + o * r, wy2 = by - H * 0.32 + (1 - o * o) * r * 0.3; c.fillStyle = `rgb(${Math.round(120 + 80 * pu)},${Math.round(210 + 30 * pu)},255)`; rr(c, wx2 - S * 0.13, wy2 - S * 0.12, S * 0.26, S * 0.22, S * 0.07); c.fill(); ink(c, S); }
+      if (!e.icon) glow(c, cx, by - H * 0.2, S * 1.0, 0.25 + pu * 0.2, '160,225,255');
+      c.fillStyle = '#ffe08a'; const mx = cx - S * 0.05, my = by - H - r * 0.42; c.beginPath(); c.moveTo(mx + S * 0.08, my - S * 0.3); c.lineTo(mx - S * 0.16, my + S * 0.04); c.lineTo(mx, my + S * 0.04); c.lineTo(mx - S * 0.08, my + S * 0.3); c.lineTo(mx + S * 0.16, my - S * 0.04); c.lineTo(mx, my - S * 0.04); c.closePath(); c.fill(); ink(c, S);
+      const ax = cx + r * 0.55, ay = by - H - r * 0.62; c.strokeStyle = INK; c.lineWidth = S * 0.08; c.beginPath(); c.moveTo(ax, ay); c.lineTo(ax + S * 0.1, ay - S * 0.6); c.stroke(); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.035; c.stroke();
+      const bl = e.icon ? 1 : (Math.sin(t * 3) > 0 ? 1 : 0.25); c.fillStyle = `rgba(120,255,160,${bl})`; c.beginPath(); c.arc(ax + S * 0.1, ay - S * 0.62, S * 0.08, 0, 7); c.fill(); ink(c, S);
+      break;
+    }
+    case 'beam-receiver': case 'hole-tap': {
+      // a dish on a pedestal; the feed glows and a beam stands on it while power arrives
+      const tap = e.type === 'hole-tap', cy = py + h / 2;
+      gshadow(c, x + S * 0.2, y + S * 1.2, W - S * 0.4, Hh - S * 1.2, S);
+      const b = box(c, x + S * 0.3, y + S * 1.5, W - S * 0.6, Hh - S * 1.5, S * 0.4, S, '#5f6a73', '#434c54', '#4a535b', '#262c31', 0.1);
+      const dcx = cx, dcy = cy - S * 0.35, rx2 = w * 0.44, ry2 = h * 0.3;
+      c.strokeStyle = INK; c.lineWidth = S * 0.3; c.lineCap = 'butt'; c.beginPath(); c.moveTo(cx, b.ty + b.th * 0.5); c.lineTo(cx, dcy + ry2 * 0.6); c.stroke(); c.strokeStyle = '#8b96a0'; c.lineWidth = S * 0.2; c.stroke();
+      c.fillStyle = tap ? '#4a2f7a' : '#8a6226'; c.beginPath(); c.ellipse(dcx, dcy + S * 0.14, rx2, ry2, 0, 0, 7); c.fill(); ink(c, S);
+      c.fillStyle = tap ? lg(c, px, py, px + w, py + h, '#d9c0ff', '#7a50c0') : lg(c, px, py, px + w, py + h, '#f8e09a', '#c9973f'); c.beginPath(); c.ellipse(dcx, dcy, rx2, ry2, 0, 0, 7); c.fill(); ink(c, S);
+      c.strokeStyle = 'rgba(42,32,25,.35)'; c.lineWidth = lw(S); for (const f of [0.66, 0.33]) { c.beginPath(); c.ellipse(dcx, dcy + ry2 * 0.08 * (1 - f), rx2 * f, ry2 * f, 0, 0, 7); c.stroke(); }
+      const fx2 = dcx, fy2 = dcy - S * 0.75; c.strokeStyle = INK; c.lineWidth = S * 0.09; c.lineCap = 'round'; c.beginPath(); for (const a of [-0.7, 0, 0.7]) { c.moveTo(dcx + Math.sin(a) * rx2 * 0.8, dcy + Math.cos(a) * ry2 * 0.3); c.lineTo(fx2, fy2); } c.stroke(); c.strokeStyle = '#c9cfd4'; c.lineWidth = S * 0.04; c.stroke();
+      const on = e.beam > 0 && !e.icon; c.fillStyle = tap ? (on ? '#e6d4ff' : '#120a1a') : (on ? '#fff3c0' : '#6a5020'); c.beginPath(); c.arc(fx2, fy2, S * 0.15, 0, 7); c.fill(); ink(c, S);
+      if (on) { c.strokeStyle = tap ? `rgba(190,150,255,${0.35 + Math.sin(t * 6) * 0.15})` : `rgba(255,230,140,${0.35 + Math.sin(t * 6) * 0.15})`; c.lineWidth = S * 0.3; c.beginPath(); c.moveTo(fx2, fy2); c.lineTo(fx2 + S * 2, fy2 - S * 12); c.stroke(); glow(c, fx2, fy2, S * 0.7, 0.5, tap ? '190,150,255' : '255,230,140'); }
+      break;
+    }
     case 'battery-bank': {
       // a rack of four cells: the bar on each cell's face is the charge, yellow while it drains
       gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);

@@ -1,7 +1,7 @@
 // ============================================================
 // Benchmark mode for people: open the game with #bench in the address.
 // Same world and time limit as the agent benchmark (bench/ in the repo):
-// seed 20261205, four hours of game time (rules v8: buildings, items and research disclosed as met; v7: v6's disclosure plus the research queue, research by doing, sorting and long-arm inserters, splitter filters, fuel top-up to 5, wide electric drills and the smoke cloud; v5 added the workshop; v3 had no reminders; one hour before v3), scored the same way. At the end the
+// seed 20261205, four hours of game time (rules v9: the Hands off milestone (machines fed by no hand) and hand moves cost game time; v8: buildings, items and research disclosed as met; v7: v6's disclosure plus the research queue, research by doing, sorting and long-arm inserters, splitter filters, fuel top-up to 5, wide electric drills and the smoke cloud; v5 added the workshop; v3 had no reminders; one hour before v3), scored the same way. At the end the
 // player may submit the run to the Tiny Games Lab leaderboard under a display name.
 // The player's own save is left alone: the bench run saves under its own key.
 // ============================================================
@@ -40,7 +40,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   const rec = { lines: [], bytes: 0, prev: null, next: 0, every: 60, path: [], last: null, goal: 0, tech: 0 };
   const put = o => { const l = JSON.stringify(o); rec.lines.push(l); rec.bytes += l.length + 1; };
   const runId = new Date().toISOString().replace(/[:.]/g, '-') + '_' + SCENARIO.id + '_human';
-  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 8, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
+  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 9, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
   function snapNow() {
     if (!window.KSNAP) return;
     try {

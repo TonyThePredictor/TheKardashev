@@ -453,7 +453,7 @@ export const TESTS = [
       await a.do('place_line', { item: 'belt', x0: x + 5, y0: y, x1: x + 8, y1: y, dir: 'east' });
       await a.do('place', { item: 'belt-tunnel', x: x + 5, y: y + 1, dir: 'east' }); await a.do('place', { item: 'belt-tunnel', x: x + 8, y: y + 1, dir: 'east' });
       await a.do('place', { item: 'chest', x: x + 9, y }); await a.do('place', { item: 'chest', x: x + 9, y: y + 1 });
-      for (let k = 0; k < 4; k++) await a.do('insert', { x: x + k, y, item: 'iron-plate', count: 4 });
+      for (let k = 3; k >= 0; k--) await a.do('insert', { x: x + k, y, item: 'iron-plate', count: 4 }); // downstream first: each hand insert takes game time, so plates move on meanwhile
       await a.wait(30);
       const c1 = (await a.do('inspect', { x: x + 8, y })).building, c2 = (await a.do('inspect', { x: x + 8, y: y + 1 })).building;
       need(JSON.stringify(c1).includes('iron-plate') && JSON.stringify(c2).includes('iron-plate'), 'both outputs should carry plates: ' + JSON.stringify([c1, c2]).slice(0, 400));
@@ -736,10 +736,9 @@ export const TESTS = [
   { name: 'err-walk', system: 'error: walking onto a tile that cannot be stood on', give: { items: {} },
     async play(a) {
       const lk = await a.look(25), t = a.tiles(lk, c => c === '^')[0]; need(t, 'no tree in view');
-      const r = await a.call('walk', { x: t[0], y: t[1] }); need(r.ok === false, 'walked into a tree?');
-      need(/a tree/.test(r.error), 'walk error: what is there: ' + r.error);
-      const m = /stand on: (\d+),(\d+)/.exec(r.error); need(m, 'walk error: where to stand: ' + r.error);
-      await a.do('walk', { x: +m[1], y: +m[2] });
+      // the engineer stops on the open tile next to it and is told so
+      const r = await a.call('walk', { x: t[0], y: t[1] }); need(r.ok !== false, 'walk at a tree failed: ' + r.error);
+      need(/is a tree: stopped at \d+,\d+/.test(r.stoppedShort || ''), 'walk says what is there and where it stopped: ' + JSON.stringify(r));
     },
     judge: () => [true, 'walked'] },
   { name: 'err-building', system: 'error: aiming beside a building, unknown ids, research order', give: { items: { 'stone-furnace': 1, coal: 10, 'iron-plate': 20, 'copper-plate': 20 } },

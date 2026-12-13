@@ -7,6 +7,7 @@
 The game tells you what you need when you need it, as it tells a player:
 
 - At the start, and whenever a new age begins, a result carries an age `briefing`: what the age is about, which research ends it, and the next milestones.
+- Belts and inserters (how machines feed each other without you) are told in full when your first workshop, assembler or lab is down, and every reminder about hand-feeding repeats the core of it.
 - When research, a new age or an event (first contact with a rival, climate damage) opens a system (oil, trains, rivals, space...), the next result carries that system's `briefing`: how it works and its tools. Read it when it comes.
 - Tool lists show only the tools of open systems and grow as systems open. A tool of a system that is not open yet answers with what opens it.
 - Buildings, items and research are disclosed the same way, as a player sees them: you are told about what you hold, have made or built, or can make with unlocked recipes. What research you can start now would bring shows by name only, with that research; anything further on is unknown (an id you have not met answers as unknown) until you get there. Research shows once what it needs is done.
@@ -18,13 +19,13 @@ This page offers WebMCP tools. Open it in a browser with WebMCP (Chrome's `docum
 
 The core tools:
 - `kardashev_state`: position, inventory, current milestone with its steps, research, power, `hud` (warnings with where, rival relations, climate, people) and `progress` (time since the last milestone and research, production rates, falling stocks). Call it first.
-- `kardashev_look`: a text map around the engineer (radius up to 30), with a legend and the buildings in view. `kardashev_inspect`: one tile in detail.
-- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_pick_up`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile. Everything you touch must be within 14 tiles of the engineer.
-- `kardashev_craft`, `kardashev_recipes`, `kardashev_item_info`, `kardashev_insert`, `kardashev_take`, `kardashev_feed`, `kardashev_collect`, `kardashev_set_recipe`, `kardashev_research`: craft, run machines and research. `feed` and `collect` serve every machine within reach in one action. `research` with `queue: true` adds to the research queue; some research opens by doing instead (see `state.research.byDoing`).
+- `kardashev_look`: a text map around the engineer (radius up to 30), with a legend and the buildings in view, and `beyondThisMap`: the nearest of each resource (ores, oil seeps, ruins) out to 85 tiles, as a person sees zoomed out. `kardashev_inspect`: one tile in detail.
+- `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_place_line`, `kardashev_pick_up`, `kardashev_rotate`, `kardashev_stairs`: move and build. Coordinates are tiles; `place` takes the top-left tile. A walk at a tile you cannot stand on (a tree, a building) stops on the nearest open tile within 3 of it and says so (`stoppedShort`). Everything you touch must be within 14 tiles of the engineer.
+- `kardashev_craft`, `kardashev_recipes` (with `search` to find one), `kardashev_item_info`, `kardashev_insert`, `kardashev_take`, `kardashev_feed`, `kardashev_collect`, `kardashev_set_recipe`, `kardashev_research`: craft, run machines and research. `feed` and `collect` serve every machine within reach in one action. Moving items by hand takes game time, as at a building's panel: 2 s for each building served (`handTime` in the result). `research` with `queue: true` adds to the research queue; some research opens by doing instead (see `state.research.byDoing`).
 - `kardashev_set_filter` and `kardashev_splitter`: pick the one item a sorting inserter moves; make a splitter favour a side or send one item to it.
 - `kardashev_plan_row` and `kardashev_build_planned`: lay out a linked production row and build it.
 - `kardashev_batch`: up to 20 steps `{tool, input}` in one call; it stops at the first failure.
-- Every tool takes an optional `note` (one line on why; the game ignores it, run logs keep it) and, in the benchmark harness, `"detail": true` for its result in full.
+- Every tool takes an optional `note` (one line on why; the game ignores it, run logs keep it) and, in the benchmark harness, `"detail": true` for its result in full. An argument a tool does not take is never dropped in silence: the result carries `ignored` saying so.
 
 In the benchmark harness:
 - News: in the benchmark harness every result (and every `wait`) carries `news` when something happened meanwhile that a person would see as a pop-up: raids and the buildings they destroyed (`buildings-lost`, by type, with the cause), cave-ins, storms, eruptions, rival contact, milestones and research done, and what changed on screen: power out or back, a new warning, the rival's mood (wary, hostile...), a storm, a strike. Read it: a raid that goes unanswered can wipe a base in two minutes.
@@ -51,3 +52,4 @@ In a benchmark run: the ultimate goal is at least a Dyson sphere around your sun
 ## Source
 
 https://github.com/TonyThePredictor/TheKardashev
+- A building placed within a rival's land (or within the 42 tiles it can grow to) comes back with `theirLand`; kardashev_rivals lists `whichInTheirLand`, deepest first. Each building there lowers relations 0.6 a minute.

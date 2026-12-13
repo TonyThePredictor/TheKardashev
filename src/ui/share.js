@@ -46,6 +46,13 @@ function scan() {
   for (const L of w.layers) for (const e of L.ents.values()) {
     if (e.k !== 'boiler' || !(e.useW > 0)) continue;
     const f = e.fuel && ITEMS[e.fuel.item] && ITEMS[e.fuel.item].fuel ? e.fuel : null, mins = ((f ? f.n * ITEMS[f.item].fuel : 0) + (e.energy || 0)) / e.useW / 60;
+    // an inserter that keeps feeding it holds its slot at about 5 coal: that is not running dry
+    if (mins > 0 && mins < 5 && [...L.ents.values()].some(i => {
+      if (i.k !== 'inserter') return false;
+      const { sx, sy, tx, ty } = inserterEnds(i); if (L.entAt(tx, ty) !== e) return false;
+      if (i.hand && isFuel(i.hand)) return true;
+      const src = L.entAt(sx, sy); return !!src && provides(src).some(isFuel);
+    })) continue;
     if (mins > 0 && mins < 5) out.push({ key: 'fuelsoon:' + e.id, cls: 'warn', x: e.x + 1, y: e.y + 1, z: L.z, text: `<b>${esc(nm(e.type))}</b> fuel for ${Math.max(1, Math.round(mins))} min`, tip: (f ? `${f.n} ${nm(f.item)} left in its fuel slot` : 'Its fuel slot is empty; only what it already burns is left') + ` at the rate it burns now (${Math.round(e.useW / 1000)} kW).` });
   }
   const pt = typeof powerTrouble === 'function' ? powerTrouble(w) : [];
@@ -56,8 +63,13 @@ function scan() {
   for (const L of w.layers) if (L.z < 0) for (const c of L.comps || []) {
     if (!c.active || c.strain < STRAIN_MAX * 0.3) continue;
     const i = (c.unsup[0] ?? c.tiles[0]); const s = Math.round(c.strain / STRAIN_MAX * 100);
-    out.push({ key: 'roof:' + L.z, cls: s < 60 ? 'warn' : '', x: i % L.W + 0.5, y: ((i / L.W) | 0) + 0.5, z: L.z,
-      text: `<b>Cave roof ${s}%</b> at depth ${-L.z}`, tip: 'Wide halls without timber props cave in and open a sinkhole above. Place props within 2 tiles of open floor.' });
+      // say what drives the strain: unpropped floor, or water (past half full, props no longer hold it: only pumping does)
+      const wet = Math.round(c.level * 100), un = c.unsup.length;
+      const why = [wet >= 15 ? `flooded ${wet}%` : null, un ? `${un} unpropped tile${un === 1 ? '' : 's'}` : null].filter(Boolean).join(', ');
+      const tip = [wet >= 15 ? `Water softens the roof${wet > 50 ? ' and, past half full, strains even a propped hall' : ''}: drain it with a fuelled Newcomen pump in the hall.` : null,
+        un ? 'Unpropped floor strains it: place timber props within 2 tiles of open floor.' : null].filter(Boolean).join(' ') || 'Wide halls without timber props cave in and open a sinkhole above. Place props within 2 tiles of open floor.';
+      out.push({ key: 'roof:' + L.z, cls: s < 60 ? 'warn' : '', x: i % L.W + 0.5, y: ((i / L.W) | 0) + 0.5, z: L.z,
+      text: `<b>Cave roof ${s}%</b> at depth ${-L.z}${why ? ` (${why})` : ''}`, tip });
   }
   return out.slice(0, 4);
 }

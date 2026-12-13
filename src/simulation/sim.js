@@ -9,7 +9,7 @@ const GAP = 0.25; // belt item spacing (4 items per tile)
 
 const G = {
   planet: null, player: null, inv: {}, queue: [], tech: { done: {}, cur: null, prog: {} },
-  stats: { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} },
+  stats: { hand: {}, mined: {}, smelted: {}, assembled: {}, auto: {}, built: {}, crafted: {} },
   power: { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 }, goal: 0, time: 0, age: 0, events: [],
 };
 
@@ -21,7 +21,7 @@ function newGame(seed) {
   G.player = { x: W / 2 + 0.5, y: H / 2 + 0.5, z: 0, w: 'home', face: 2, walk: 0, mining: null };
   G.inv = { ...STARTING_KIT };
   G.queue = []; G.tech = { done: {}, cur: null, prog: {} };
-  G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, built: {}, crafted: {} };
+  G.stats = { hand: {}, mined: {}, smelted: {}, assembled: {}, auto: {}, built: {}, crafted: {} };
   G.power = { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 };
   G.goal = 0; G.time = 0; G.age = 0; G.seed = seed;
   G.changedFeat = new Set(); G._fresh = null; G.events = [];
@@ -87,9 +87,12 @@ function accepts(e, item) {
 // same rules for people and agents. Assemblers take any amount of an ingredient
 // of their recipe and labs any amount of science packs (inserters keep the small
 // buffer in accepts()); burner inserters hold 10 fuel. Returns how many went in.
+// made with no hand feeding the machine for 2 minutes (inserters, belts, drills, pipes brought it all)
+function handsOff(e, item, n) { if (!(G.time - (e.handAt ?? -1e9) < 120)) bump(G.stats.auto || (G.stats.auto = {}), item, n); }
 function handInsert(e, item, n) {
   const moved = handInsert0(e, item, n);
   // the reminders count hand-feeding by building and item (api.js)
+  if (moved > 0) e.handAt = G.time; // Hands off counts only what machines make without a hand feeding them
   if (moved > 0 && window.KARDASHEV && window.KARDASHEV.onHandFed) window.KARDASHEV.onHandFed(e, item, moved);
   return moved;
 }
@@ -415,7 +418,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = b.burner ? 'nofuel' : 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + ba.speed) * OC() / r.t;
-        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
+        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
         break;
       }
       case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;
@@ -465,7 +468,7 @@ function tickLayer(P, sat, want) {
         e.prog += TICK * f * b.speed * (1 + bc.speed) * OC() / r.t;
         if (e.prog >= 1) {
           e.prog = 0;
-          if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); flowMade(outItem, n); }
+          if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); }
           for (const fl in r.fout || {}) {
             const fit = vent ? Math.min(r.fout[fl], fluidRoom(e, fl)) : r.fout[fl];
             if (fit > 0) { fluidPut(e, fl, fit); flowMade('fl-' + fl, fit); } bump(G.stats.fluids || (G.stats.fluids = {}), fl, fit);
@@ -778,7 +781,17 @@ function knownItemIds() { knownSets(); return [..._known].filter(k => ITEMS[k]);
 function nextItemIds() { knownSets(); return [..._next.keys()]; }
 // research is shown once all it needs is done (or it is done); a recipe once its research is shown
 // (or is being researched, or queued: then what follows it can be queued too)
-function techShown(t) { return !!t && (!!G.tech.done[t.id] || t.needs.every(n => G.tech.done[n] || G.tech.cur === n || (G.tech.queue || []).includes(n))); }
+function techShown(t) { return !!t && (!!G.tech.done[t.id] || t.needs.every(n => G.tech.done[n] || G.tech.cur === n || (G.tech.queue || []).includes(n)) || goalTechs().has(t.id)); }
+// research the current milestone names ("Research Railways"), and what it needs on the way, is met already
+let goalTechMemo = { goal: -1, set: new Set() };
+function goalTechs() {
+  if (goalTechMemo.goal === G.goal) return goalTechMemo.set;
+  const g = GOALS[G.goal], set = new Set(), hint = g && g.hint ? g.hint.toLowerCase() : '';
+  const add = id => { if (set.has(id) || !TECH[id]) return; set.add(id); TECH[id].needs.forEach(add); };
+  if (hint) for (const t of TECHS) if (new RegExp('\\b' + t.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b').test(hint)) add(t.id);
+  goalTechMemo = { goal: G.goal, set };
+  return set;
+}
 function techAvailable(t) { return !G.tech.done[t.id] && !(t.excl && G.tech.done[t.excl]) && t.needs.every(n => G.tech.done[n]) && launches() >= (t.launches || 0) && (!t.minAge || G.age >= AGES.findIndex(a => a.id === t.minAge)) && (!t.req || t.req()); }
 
 // ---------- hand crafting, with automatic intermediates ----------

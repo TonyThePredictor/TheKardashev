@@ -139,7 +139,7 @@ export function headline(r) {
   const news = [...(r.news || []), ...(Array.isArray(r.results) ? r.results.flatMap(s => s.news || []) : [])];
   const items = [];
   for (const n of news) {
-    if (n.type === 'buildings-lost') items.push([0, `LOST ${n.n} building${n.n === 1 ? '' : 's'} (${Object.entries(n.byType || {}).map(([t, k]) => `${k} ${t}`).join(', ')}) near ${(n.near || []).slice(0, 3).join(' ')}: ${n.cause}`]);
+    if (n.type === 'buildings-lost') items.push([0, `LOST ${n.n} building${n.n === 1 ? '' : 's'} (${Object.entries(n.byType || {}).map(([t, k]) => `${k} ${t}`).join(', ')})${n.which ? ': ' + n.which : ' near ' + (n.near || []).slice(0, 3).join(' ')} (${n.cause})`]);
     else if (n.type === 'raid') items.push([1, 'RAID: ' + (n.note || 'raiders are coming')]);
     else if (n.type === 'power-out') items.push([2, 'POWER OUT: ' + n.why]);
     else if (n.type === 'rival-state' && n.to === 'war') items.push([1, 'WAR: the rival is now at war with you (kardashev_rivals)']);
@@ -156,6 +156,9 @@ export function headline(r) {
   // a building placed inside a rival's land (it costs relations for as long as it stands)
   const land = [r.theirLand, ...(Array.isArray(r.results) ? r.results.map(s => s && s.theirLand) : [])].filter(t => t && / inside /.test(t));
   if (land.length) items.push([3.7, 'IN THEIR LAND: ' + land[0] + (land.length > 1 ? ` (and ${land.length - 1} more placed there in this batch)` : '')]);
+  // a line that left tiles empty still counts as placed: the gaps break belts and pipes quietly
+  const gaps = [r, ...(Array.isArray(r.results) ? r.results : [])].filter(s => s && s.ok !== false && Array.isArray(s.skipped) && s.skipped.length);
+  if (gaps.length) { const sk = gaps.flatMap(s => s.skipped); items.push([3.8, `GAPS: the line left ${sk.length}${sk.length >= 8 ? '+' : ''} tile${sk.length === 1 ? '' : 's'} empty: ` + sk.slice(0, 4).map(k => `${k.x},${k.y} (${cut(k.why, 70)})`).join('; ')]); }
   if (Array.isArray(r.results) && r.ok === false && r.stoppedAt) {
     const s = r.results[r.results.length - 1] || {};
     items.push([4, `BATCH STOPPED at step ${r.stoppedAt} of ${r.of} (${String(s.tool || '').replace('kardashev_', '')}): ${s.error || 'failed'}`]);

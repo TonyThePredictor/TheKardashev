@@ -61,4 +61,14 @@ ok('the headline also rides on the _bench line, for scripts that keep only _benc
 ok('their land reaching your buildings makes a headline', () => {
   assert.match(headline({ ok: true, news: [{ type: 'their-land', n: 3, note: '3 of your buildings now stand in the Vey\'s land' }] }), /^IN THEIR LAND: 3 of your buildings/);
 });
+ok('a lost-buildings headline names each building and where', () => {
+  const h = headline({ ok: true, news: [{ type: 'buildings-lost', n: 2, byType: { pole: 1, pipe: 1 }, near: ['1,2', '3,4'], which: 'pole 1,2, pipe 3,4', cause: 'storms' }] });
+  assert.equal(h, 'LOST 2 buildings (1 pole, 1 pipe): pole 1,2, pipe 3,4 (storms)');
+});
+ok('a line that left gaps says where, alone or in a batch', () => {
+  const line = { ok: true, placed: 8, skipped: [{ x: 5, y: 7, why: 'blocked: (5, 7) has a tree' }] };
+  assert.match(headline(line), /^GAPS: the line left 1 tile empty: 5,7 \(blocked: \(5, 7\) has a tree\)/);
+  assert.match(headline({ ok: true, ran: 1, of: 1, results: [{ step: 1, tool: 'kardashev_place_line', ...line }] }), /^GAPS/);
+  assert.equal(headline({ ok: true, placed: 8 }), null);
+});
 console.log(`${n} checks passed`);

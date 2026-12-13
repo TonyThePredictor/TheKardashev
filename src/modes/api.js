@@ -1050,10 +1050,10 @@ async function registerWebMCP() {
 const NEWS_SKIP = new Set(['gain', 'crafted', 'dig', 'dust', 'creak', 'closewin', 'pickup', 'layer', 'wet', 'sapling', 'dronebuilt', 'rockhit', 'stormhit', 'strike', 'warhit', 'full', 'collector', 'miner']);
 const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 K.news = evs => {
-  const out = [], lost = {}, where = new Set(); let raidHits = 0;
+  const out = [], lost = {}, where = new Set(), which = []; let raidHits = 0;
   for (const ev of evs) {
     if (ev.type === 'warhit' && !ev.rival) raidHits++;
-    if (ev.type === 'fall' && ev.e) { lost[ev.e.type] = (lost[ev.e.type] || 0) + 1; where.add(`${ev.e.x},${ev.e.y}`); continue; }
+    if (ev.type === 'fall' && ev.e) { lost[ev.e.type] = (lost[ev.e.type] || 0) + 1; where.add(`${ev.e.x},${ev.e.y}`); which.push(`${ev.e.type} ${ev.e.x},${ev.e.y}`); continue; }
     if (ev.type === 'full' && !out.some(o => o.type === 'full')) { out.push({ type: 'full', note: `pockets full: ${PLAYER_SLOTS} stacks is all the engineer can carry; what did not fit was not taken` }); continue; }
     if (NEWS_SKIP.has(ev.type)) continue;
     const o = { type: ev.type };
@@ -1064,7 +1064,7 @@ K.news = evs => {
     out.push(o);
   }
   const n = Object.values(lost).reduce((a, b) => a + b, 0);
-  if (n) out.unshift({ type: 'buildings-lost', n, byType: lost, cause: raidHits ? 'raiders destroyed them (see kardashev_rivals)' : 'cave-ins, storms, eruptions or sagging decks (see the other news)', near: [...where].slice(0, 6) });
+  if (n) out.unshift({ type: 'buildings-lost', n, byType: lost, cause: raidHits ? 'raiders destroyed them (see kardashev_rivals)' : 'cave-ins, storms, eruptions or sagging decks (see the other news)', near: [...where].slice(0, 6), which: which.slice(0, 16).join(', ') + (which.length > 16 ? ` and ${which.length - 16} more` : '') });
   return out.slice(0, 20);
 };
 // The things a person notices change on screen between two moments: power going out or back,

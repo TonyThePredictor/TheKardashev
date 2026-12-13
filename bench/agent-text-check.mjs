@@ -132,6 +132,9 @@ await g.page.evaluate(() => { G.rivals.home.ind = 400; });
 const grew = await call('kardashev_wait', { seconds: 2 });
 const ln = (grew.news || []).find(x => x.type === 'their-land');
 ok('their land growing over a building is news', !(before.news || []).some(x => x.type === 'their-land') && ln && /now stand in the Vey's land/.test(ln.note) && /Wooden chest/.test(ln.note), JSON.stringify(grew.news));
+// round 7: loss news named only rough spots; now each lost building and where
+const lostN = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'); return KARDASHEV.news([{ type: 'fall', e: { type: e.type, x: e.x, y: e.y } }]).find(x => x.type === 'buildings-lost'); });
+ok('loss news names each lost building and where', lostN && /^stone-furnace \d+,\d+$/.test(lostN.which), JSON.stringify(lostN));
 const sto = await call('kardashev_state', { only: ['inventory', 'goal', 'nope'] });
 ok('state returns only the parts asked for', sto.ok && sto.inventory && sto.goal && !sto.research && !sto.power && /nope: not a part of state/.test(sto.unknownParts || ''), JSON.stringify(sto).slice(0, 300));
 

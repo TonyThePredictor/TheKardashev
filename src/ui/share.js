@@ -46,6 +46,8 @@ function scan() {
   for (const L of w.layers) for (const e of L.ents.values()) {
     if (e.k !== 'boiler' || !(e.useW > 0)) continue;
     const f = e.fuel && ITEMS[e.fuel.item] && ITEMS[e.fuel.item].fuel ? e.fuel : null, mins = ((f ? f.n * ITEMS[f.item].fuel : 0) + (e.energy || 0)) / e.useW / 60;
+    // an inserter that keeps feeding it holds its slot at about 5 coal: that is not running dry
+    if (mins > 0 && mins < 5 && typeof outTarget === 'function' && [...L.ents.values()].some(i => i.k === 'inserter' && (i.hold || i.status === 'working') && outTarget(L, i) === e)) continue;
     if (mins > 0 && mins < 5) out.push({ key: 'fuelsoon:' + e.id, cls: 'warn', x: e.x + 1, y: e.y + 1, z: L.z, text: `<b>${esc(nm(e.type))}</b> fuel for ${Math.max(1, Math.round(mins))} min`, tip: (f ? `${f.n} ${nm(f.item)} left in its fuel slot` : 'Its fuel slot is empty; only what it already burns is left') + ` at the rate it burns now (${Math.round(e.useW / 1000)} kW).` });
   }
   const pt = typeof powerTrouble === 'function' ? powerTrouble(w) : [];

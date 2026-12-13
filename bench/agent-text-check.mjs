@@ -78,5 +78,21 @@ await call('kardashev_set_recipe', { x: placed[0], y: placed[1], recipe: 'iron-g
 const tk = await call('kardashev_take', { x: placed[0], y: placed[1], what: 'iron-gear' });
 ok('taking what a machine has not made yet says what it lacks', !tk.ok && /makes iron-gear but lacks iron-plate/.test(tk.error), tk.error);
 
+// it5: a freight train on a 7-tile line goes on wherever along it it is placed
+const line = await g.page.evaluate(() => {
+  G.tech.done.railways = true; G.inv.rail = 20; G.inv['freight-train'] = 2;
+  const P = G.planet, px = Math.floor(G.player.x), py = Math.floor(G.player.y);
+  for (let r = 2; r < 12; r++) for (const [ox, oy] of [[0, r], [0, -r], [r, 0], [-r, 0]]) {
+    const x0 = px - 3 + ox, y0 = py + oy; let ok = true;
+    for (let k = 0; k < 7; k++) { const x = x0 + k; if (!P.inb(x, y0) || P.solidAt(x, y0) || P.isWater(x, y0) || P.feat[P.idx(x, y0)] || P.entAt(x, y0)) { ok = false; break; } }
+    if (ok) return [x0, y0];
+  }
+  return null;
+});
+const pl = await call('kardashev_place_line', { item: 'rail', x0: line[0], y0: line[1], x1: line[0] + 6, y1: line[1] });
+ok('a 7-tile rail line is laid', pl.ok, JSON.stringify(pl).slice(0, 200));
+const tr = await call('kardashev_place', { item: 'freight-train', x: line[0] + 2, y: line[1], dir: 'east' });
+ok('a train placed near the west end facing east still goes on the line', tr.ok && tr.train, JSON.stringify(tr));
+
 await g.close();
 console.log(n + ' checks passed');

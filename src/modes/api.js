@@ -490,7 +490,13 @@ const API = {
     need(); const why = API.canPlace(item, x, y, dir); if (why) return fail(why);
     const P = G.planet, d = dirOf(dir);
     if (ITEMS[item].tile) { tileItemApply(P, item, x, y); invTake(G.inv, item); K.sfx('place'); return { ok: true }; }
-    if (ITEMS[item].train) { const t = placeTrain(P, x, y, d); if (!t) { let n = 0; const seen = new Set(), st = [[x, y]]; while (st.length && n < 50) { const [cx, cy] = st.pop(), k = cx + ',' + cy; if (seen.has(k) || !railAt(P, cx, cy)) continue; seen.add(k); n++; for (const nb of railNbrs(P, cx, cy)) st.push(nb); } return fail(`a train needs a run of at least 4 connected rails: the rail at ${x},${y} joins ${n} rail tile${n === 1 ? '' : 's'}`); } invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id }; }
+    if (ITEMS[item].train) {
+      // the train sits on the tile given and the rails behind it (it faces dir); when they run out behind it, it slides
+      // forward along the line, then is tried the other way round, so any straight run of 5 rail tiles takes it
+      let t = placeTrain(P, x, y, d);
+      for (const dd of [d, (d + 2) & 3]) for (let k = 1; !t && k <= 6; k++) { const tx = x + DIRS[dd][0] * k, ty = y + DIRS[dd][1] * k; if (!railAt(P, tx, ty)) break; t = placeTrain(P, tx, ty, dd === d ? d : (d + 2) & 3); }
+      if (!t) t = placeTrain(P, x, y, (d + 2) & 3);
+      if (!t) { let n = 0; const seen = new Set(), st = [[x, y]]; while (st.length && n < 50) { const [cx, cy] = st.pop(), k = cx + ',' + cy; if (seen.has(k) || !railAt(P, cx, cy)) continue; seen.add(k); n++; for (const nb of railNbrs(P, cx, cy)) st.push(nb); } return fail(`a train needs 5 rail tiles in a row (a locomotive at each end and 2 wagons): the rail at ${x},${y} joins ${n} rail tile${n === 1 ? '' : 's'}`); } invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id, on: `${t.trail[0].join(',')} to ${t.trail[t.trail.length - 1].join(',')}` }; }
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
     const j = beltAutoJoin(P, e, end);

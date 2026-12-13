@@ -122,4 +122,5 @@ PLUG.draw.push(() => {
   ctx.restore();
 });
 K.trace = trace;
+K.traceOpen = item => { cur = trace(item); K.openWin('trace'); };
 }

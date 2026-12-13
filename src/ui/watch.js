@@ -75,7 +75,7 @@ PLUG.ev.push(ev => {
 const res = $('res'), pace = document.createElement('div');
 pace.id = 'rpace'; pace.style.cssText = 'font-size:13px;color:#d4c6aa;margin-top:4px;line-height:1.35';
 if (res) res.appendChild(pace);
-pace.addEventListener('click', ev => { const b = ev.target.closest('[data-trace]'); if (!b || !K.trace) return; ev.stopPropagation(); K.trace(b.dataset.trace); K.openWin('trace'); });
+pace.addEventListener('click', ev => { const b = ev.target.closest('[data-trace]'); if (!b || !K.traceOpen) return; ev.stopPropagation(); K.traceOpen(b.dataset.trace); });
 const hist = []; let pT = 0, lastP = '';
 const fmtMin = s => s >= 5400 ? `${(s / 3600).toFixed(1)} h` : s >= 90 ? `${Math.round(s / 60)} min` : `${Math.max(1, Math.round(s))} s`;
 function paceLine() {
@@ -93,7 +93,7 @@ function paceLine() {
   parts.push(`${work} of ${all} lab${all > 1 ? 's' : ''} working`);
   const short = Object.keys(lack).sort((a, b) => lack[b] - lack[a])[0];
   let tail = '';
-  if (short) tail = ` · <button type="button" class="btn sm" data-trace="${esc(short)}" style="padding:1px 6px;font-size:12px">short of ${esc(K.name(short).toLowerCase())}: why?</button>`;
+  if (short) tail = ` · <span role="button" tabindex="0" data-trace="${esc(short)}" style="color:var(--amber2, #f0c060);text-decoration:underline;cursor:pointer">short of ${esc(K.name(short).toLowerCase())}: why?</span>`;
   else if (dark) tail = ` · ${dark} without power`;
   else if (rate > 0 && work === all && left / rate > 120) tail = ` · one more lab saves ${fmtMin(left / rate / (all + 1))}`;
   return parts.join(' · ') + tail;

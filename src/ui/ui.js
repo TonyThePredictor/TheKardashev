@@ -821,7 +821,7 @@ function entityHTML(e) {
   if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps 1,200 water a second into the pipes it touches, or straight into a boiler that touches it.</p>`;
   // insertable items from the player
   const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' || e.k === 'hub' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || ((e.k === 'assembler' || e.k === 'chem') && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && isPack(it))));
-  if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4><div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
+  if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4>${e.k === 'chest' || e.k === 'hub' ? '' : `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">Each click puts in ${HAND_PUT}. Shift-click puts in a whole stack.</p>`}<div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
 // a row of items to pick a filter from: what it handles now, what you carry, and None
@@ -842,8 +842,10 @@ function warAskHTML(r) {
   const weak = towers < 2 && squads < 1;
   return `<span style="color:#f1e6cf;display:block;margin-bottom:6px"><b style="color:var(--bad)">Declare war on ${nm}?</b> Their first raid comes in about 90 seconds. Raids that get through push the war score down; at −100 they absorb your whole civilization and the game ends. You have ${towers} gun tower${towers === 1 ? '' : 's'}, ${walls} wall${walls === 1 ? '' : 's'} and ${squads} squad${squads === 1 ? '' : 's'}; they have ${theirs} tower${theirs === 1 ? '' : 's'}.${weak ? ' <b>You have almost nothing to defend with.</b>' : ''}</span><span class="confirm"><button class="btn${weak ? '' : ' primary'}" data-act="riv:${r.w}:war2">Yes, declare war</button><button class="btn${weak ? ' primary' : ''}" data-act="warno">Not now</button></span>`;
 }
-function putInto(e, it) {
-  const n = Math.min(G.inv[it], e.k === 'chest' || e.k === 'hub' ? G.inv[it] : ITEMS[it].stack), moved = handInsert(e, it, n);
+// a click puts in at most HAND_PUT, so coal is not all gone into one furnace; shift puts in a whole stack, chests and hubs take everything
+const HAND_PUT = 5;
+function putInto(e, it, ev) {
+  const all = e.k === 'chest' || e.k === 'hub', n = Math.min(G.inv[it], all ? G.inv[it] : ev && ev.shiftKey ? ITEMS[it].stack : HAND_PUT), moved = handInsert(e, it, n);
   invTake(G.inv, it, moved);
   if (moved) sfx('pick'); else sfx('deny');
 }
@@ -868,7 +870,7 @@ function winAction(t0, ev) {
   else if (d.act && e && /^(flt|spx|spf):/.test(d.act)) { const [k, v] = [d.act.slice(0, 3), d.act.slice(4)];
     if (k === 'flt') e.filter = v || null; else if (k === 'spf') { e.prio = v === 'none' ? null : v; if (!e.prio) e.filter = null; } else e.filter = v || null; sfx('pick'); }
   else if (d.take && e) takeOut(e, d.take);
-  else if (d.put && e) putInto(e, d.put);
+  else if (d.put && e) putInto(e, d.put, ev);
   else if (d.recipe && e) {
     if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }

@@ -1193,7 +1193,7 @@ for (const t of TOOLS) {
   };
 }
 // moving items by hand takes game time, as at a building's panel: HAND_S seconds for each building served
-const HAND_S = 0.5, HAND_TOOLS = { kardashev_insert: () => 1, kardashev_take: () => 1, kardashev_feed: r => r.buildings || 0, kardashev_collect: r => r.buildings || 0 };
+const HAND_S = 2, HAND_TOOLS = { kardashev_insert: () => 1, kardashev_take: () => 1, kardashev_feed: r => r.buildings || 0, kardashev_collect: r => r.buildings || 0 };
 for (const t of TOOLS) {
   const per = HAND_TOOLS[t.name]; if (!per) continue;
   const run = t.run;

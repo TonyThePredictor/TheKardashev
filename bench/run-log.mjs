@@ -24,7 +24,7 @@ export const SCENARIOS = {
   // plates (no packs); inserters top up fuel only to 5; long-arm and sorting inserters; splitter favour and
   // filter; Bigger grips; Deep cutting (repeatable, extra ore); electric drills mine 5x5; a drifting smoke cloud
   // that trees soak up and that scales rival anger at smoke by how much of it reaches their land
-  // rules v9: insert/take/feed/collect take 0.5 s of game time per building served; milestone Hands off (42 now);
+  // rules v9: insert/take/feed/collect take 2 s of game time per building served; milestone Hands off (42 now);
   //   walk stops beside a tree it cannot reach, collect with nothing ready is ok, a blanket feed never switches a furnace's recipe
   // rules v8: buildings, items and research are disclosed as met (item/recipe ids lost their enums in tool schemas;
   //   the manual lists only met buildings, shown research and the next milestones; unmet ids answer as unknown)

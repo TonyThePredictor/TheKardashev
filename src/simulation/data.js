@@ -618,7 +618,7 @@ const GOALS = [
     check: g => [g.stats.smelted['steel-plate'] || 0, 50], reward: { 'stone-furnace': 6 } },
   { id: 'indus',   name: 'Industrial Revolution', hint: 'Research Industrial Revolution, the last steam age technology.',
     check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: { 'steel-plate': 20 } },
-  { id: 'pistons', name: 'Pistons',            hint: 'Research Engines. Engine units are made of steel, gears and pipes: make 10 in assemblers.',
+  { id: 'pistons', name: 'Pistons',            hint: 'Research Engines. Engine units take a steel plate, a gear and 2 iron plates: make 10 in assemblers.',
     check: g => [g.stats.assembled['engine-unit'] || 0, 10], reward: { 'pipe': 20 } },
   { id: 'oil',     name: 'Black gold',         hint: 'Research Oil processing. Put an oil well on a black seep and pipe the crude to a distiller.',
     check: g => [Math.min(100, ((g.stats.fluids || {}).naphtha || 0) / 10), 100], reward: { 'storage-tank': 2 } },

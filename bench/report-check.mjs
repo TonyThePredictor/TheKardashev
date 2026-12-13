@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Game } from './game.mjs';
 import { RunLog, SCENARIOS, act } from './run-log.mjs';
+import { readBundle, runBundle } from './kbug.mjs';
 const g = await Game.open();
 let fails = 0;
 const ok = (what, pass, more) => { console.log((pass ? 'ok   ' : 'FAIL ') + what + (pass || !more ? '' : ': ' + more)); if (!pass) fails++; };
@@ -87,6 +88,16 @@ ok('Save to file writes a .kbug file and says nothing was sent', /\.kbug$/.test(
   await wait(800);
   ok('the viewer runs without page errors', !verr.length, verr.join(' | '));
   await v.close();
+}
+// the saved file loads into the headless game and runs on (bench/kbug.mjs), and an error the report recorded is recognised
+{
+  const kb = readBundle(file), h = await Game.open();
+  const r1 = await runBundle(h, kb, { seconds: 30 });
+  ok('kbug.mjs loads the report at its last snapshot and runs it on', !r1.error && r1.snaps >= 1 && r1.to - r1.from > 29 && r1.buildingsBefore > 0 && !r1.errors.length && r1.sameError === null, JSON.stringify(r1).slice(0, 400));
+  await h.page.evaluate(() => { const real = tick; let n = 0; window.tick = () => { if (++n > 300) throw new Error('test error 42'); real(); }; });
+  const r2 = await runBundle(h, kb, { seconds: 30 });
+  ok('an error in the run is caught with its time and matched to the recorded one', r2.errors.length === 1 && r2.errors[0].t > r2.from && /test error 42/.test(r2.sameError || ''), JSON.stringify(r2).slice(0, 400));
+  await h.close();
 }
 await g.page.uncheck('#kbInRec'); await g.page.uncheck('#kbInPic');
 const b2 = await g.page.evaluate(() => window.KARDASHEV.bugReport.bundle());

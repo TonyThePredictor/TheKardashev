@@ -4,3 +4,6 @@ Thumbs.db
 *.log
 .env
 .env.*
+# bug reports are players' data: never committed (docs/bug-reports.md)
+*.kbug
+bug-reports/

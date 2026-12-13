@@ -47,10 +47,11 @@ The order in `index.html` is part of the program. A file may only use, at load t
 39. `src/ui/watch.js`
 40. `src/ui/perf.js`
 41. `src/modes/replay-snap.js`
-42. `src/modes/gym.js`
-43. `src/modes/bench-mode.js`
-44. `src/modes/replay.js`
-45. `src/ui/update.js`
+42. `src/modes/report.js`
+43. `src/modes/gym.js`
+44. `src/modes/bench-mode.js`
+45. `src/modes/replay.js`
+46. `src/ui/update.js`
 
 ## Layers
 
@@ -62,7 +63,7 @@ Each layer is a folder, `src/<layer>/`, and a file's folder is its layer.
 | Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
 | View | `render.js`, `machines.js`, `diorama.js` | everything above |
 | UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `sound.js`, `flowtrace.js`, `returns.js`, `controls.js`, `splits-ai.js`, `splits.js`, `watch.js`, `perf.js`, `update.js` | everything above |
-| Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
+| Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `report.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 
 `npm run lint` checks this (`tools/layers.mjs`). Some system files still draw themselves with helpers from `render.js` (platform, planets, people, ruins, weather, megaprojects) and some update the terrain cache with `setTileCol`; those uses are listed as known in the check, and the list may only shrink. Moving that drawing code into the view layer is planned.
 

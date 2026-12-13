@@ -52,10 +52,10 @@ const SYSTEMS = [
   { id: 'galaxy', name: 'The galaxy: star forges, seed ships, far worlds', files: ['galaxy.js', 'farworlds.js'], tools: ['galaxy', 'seed'], builds: ['star-forge'] },
   { id: 'mega', name: 'Megaprojects and the long fade', files: ['megaprojects.js'], tools: ['megaprojects', 'launch'], builds: ['hole-tap'] },
   { id: 'ruins', name: 'Thren ruins and the Call', files: ['ruins.js'], tools: ['ruins', 'ruin_act'], builds: ['still-engine', 'thren-ward', 'listening-dish'] },
-  { id: 'help', name: 'Help for the player: manual, warnings, reminders, guide', files: ['manual.js', 'guide.js', 'share.js', 'api.js'], tools: ['manual', 'state'], builds: [] },
+  { id: 'help', name: 'Help for the player: manual, warnings, reminders, guide', files: ['manual.js', 'guide.js', 'share.js', 'api.js'], tools: ['manual', 'state', 'report_bug'], builds: [] },
 ];
 // files that draw, record or explain, and simulate nothing: not systems
-const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'machines.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js',
+const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'machines.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'report.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js',
   // people-only views and comforts: they read the game and change no rules (sound, bottleneck trace, coming back, splits and feats, warnings)
   'sound.js', 'flowtrace.js', 'returns.js', 'controls.js', 'splits-ai.js', 'splits.js', 'watch.js', 'perf.js'];
 

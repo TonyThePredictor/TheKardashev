@@ -25,6 +25,7 @@ The core tools:
 - `kardashev_set_filter` and `kardashev_splitter`: pick the one item a sorting inserter moves; make a splitter favour a side or send one item to it.
 - `kardashev_plan_row` and `kardashev_build_planned`: lay out a linked production row and build it.
 - `kardashev_batch`: up to 20 steps `{tool, input}` in one call; it stops at the first failure.
+- `kardashev_report_bug`: report something in the game or its tools that looks broken (`title`, `expected`, `actual`). Free: no action, no game time, at most 10 a run, not a batch step.
 - Every tool takes an optional `note` (one line on why; the game ignores it, run logs keep it) and, in the benchmark harness, `"detail": true` for its result in full. An argument a tool does not take is never dropped in silence: the result carries `ignored` saying so.
 
 In the benchmark harness:

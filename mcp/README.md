@@ -47,6 +47,7 @@ The server serves the game as it is in your working tree, so `git pull` brings t
 - The game's own tools (`kardashev_state`, `kardashev_look`, `kardashev_walk`, `kardashev_mine`, `kardashev_place`, `kardashev_craft`, `kardashev_research`, `kardashev_batch` and about 40 more), exactly as the web page offers them over WebMCP.
 - `kardashev_wait`: let the factory run for 1 to 300 game seconds.
 - Free run tools (no action, no game time): `kardashev_guide` (the full rules), `kardashev_run_status` (score and budget left), `kardashev_screenshot` (a picture of the screen), `kardashev_finish_run`, `kardashev_new_run`.
+- `kardashev_report_bug` (a short title, what you expected, what happened) keeps a bug you meet in the run log, at no cost in actions or game time; at most 10 a run. Nothing is uploaded: the line stays in the log on your machine.
 
 Every game action counts against the budget, reads included; a whole batch (up to 20 steps) counts as one. A failed action comes back flagged as an error with the reason.
 

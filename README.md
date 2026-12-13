@@ -14,7 +14,7 @@ No build step. Serve the folder and open `index.html`:
 npm run serve        # http://localhost:8123
 ```
 
-Useful addresses: `#bench` (scored run), `#replay` (watch a run log), `#gym` (one scenario per game system), `#thren` (ruins sandbox).
+Useful addresses: `#bench` (scored run), `#replay` (watch a run log or a saved bug report), `#gym` (one scenario per game system), `#thren` (ruins sandbox).
 
 ## Controls
 

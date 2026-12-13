@@ -376,6 +376,43 @@ function drawTall(c, e, px, py, S, time) {
       c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.3)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(e.icon ? 'S' : String(stopNum(e)), cx, top + S * 0.24);
       break;
     }
+    case 'battery-bank': {
+      // a rack of four cells: the bar on each cell's face is the charge, yellow while it drains
+      gshadow(c, x, y + S * 0.3, W, Hh - S * 0.3, S);
+      const b = box(c, x, y + S * 0.35, W, Hh - S * 0.35, S * 0.7, S, '#8f9aa3', '#69747d', '#5f6a73', '#343b42', 0.08);
+      const lv = e.charge ? Math.min(1, e.charge / BUILD['battery-bank'].store) : e.icon ? 0.7 : 0, cw = (W - S * 0.3) / 4;
+      for (let k = 0; k < 4; k++) { const bx = x + S * 0.15 + k * cw;
+        c.fillStyle = '#16222b'; rr(c, bx + cw * 0.14, b.fy + S * 0.1, cw * 0.72, b.H - S * 0.2, S * 0.04); c.fill(); ink(c, S);
+        const hh = (b.H - S * 0.28) * lv; if (hh > 0.5) { c.fillStyle = e.flow < 0 ? '#e8c22e' : '#6fcf6a'; c.fillRect(bx + cw * 0.22, b.fy + b.H - S * 0.14 - hh, cw * 0.56, hh); }
+        cyl(c, bx + cw / 2, b.ty + b.th * 0.62, cw * 0.36, S * 0.18, S, '#c9cfd4', '#7d8791', '#a9b4bd');
+        c.fillStyle = '#c9973f'; c.beginPath(); c.ellipse(bx + cw / 2, b.ty + b.th * 0.62 - S * 0.2, cw * 0.14, cw * 0.07, 0, 0, 7); c.fill(); ink(c, S); }
+      break;
+    }
+    case 'dial-box': {
+      // a small brown cabinet: three dials on its face, a lamp that is green while it sends
+      gshadow(c, x + S * 0.08, y + S * 0.2, W - S * 0.16, Hh - S * 0.2, S);
+      const b = box(c, x + S * 0.08, y + S * 0.22, W - S * 0.16, Hh - S * 0.24, S * 0.36, S, '#9a8468', '#75624a', '#6e5c45', '#3e3326', 0.1);
+      for (let i = 0; i < 3; i++) { const dx = cx + (i - 1) * S * 0.2, dy = b.fy + b.H * 0.5, ang = -2.4 + ((e.dial && e.dial[i] && e.dial[i].n) ? Math.min(1, Math.abs(e.dial[i].n) / 100) * 1.6 + 0.4 : 0.2);
+        c.fillStyle = '#f1ead8'; c.beginPath(); c.arc(dx, dy, S * 0.075, 0, 7); c.fill(); ink(c, S);
+        c.strokeStyle = '#b8382c'; c.lineWidth = Math.max(1, S * 0.03); c.beginPath(); c.moveTo(dx, dy); c.lineTo(dx + Math.cos(ang) * S * 0.06, dy + Math.sin(ang) * S * 0.06); c.stroke(); }
+      const on = e.icon || e.dialOn !== false, lx = cx, ly = b.ty + b.th * 0.5; c.fillStyle = on ? '#7dff96' : '#3a2a22'; c.beginPath(); c.arc(lx, ly, S * 0.08, 0, 7); c.fill(); ink(c, S);
+      if (on && !e.icon) glow(c, lx, ly, S * 0.28, 0.4, '125,255,150');
+      break;
+    }
+    case 'comparator': case 'reckoner': {
+      // a two-tile cabinet: the dull terminal reads, the brass one sends and is lit while sending
+      const calc = BUILD[e.type].mode === 'calc';
+      gshadow(c, x + S * 0.04, y + S * 0.2, W - S * 0.08, Hh - S * 0.2, S);
+      const b = calc ? box(c, x + S * 0.04, y + S * 0.22, W - S * 0.08, Hh - S * 0.24, S * 0.36, S, '#86a48c', '#5d7a64', '#57735e', '#2c3f33', 0.1) : box(c, x + S * 0.04, y + S * 0.22, W - S * 0.08, Hh - S * 0.24, S * 0.36, S, '#9488ac', '#6a5f82', '#655a7c', '#342d42', 0.1);
+      const { back, front } = e.icon ? { back: { x: 0, y: e.h - 1 }, front: { x: 0, y: 0 } } : combiEnds(e), up = S * 0.2;
+      const bx = px + (back.x - e.x + 0.5) * S, by = py + (back.y - e.y + 0.5) * S - up, fx = px + (front.x - e.x + 0.5) * S, fy = py + (front.y - e.y + 0.5) * S - up;
+      const sending = !e.icon && e.cout && Object.keys(e.cout).length;
+      c.fillStyle = '#2b2724'; c.beginPath(); c.arc(bx, by, S * 0.16, 0, 7); c.fill(); ink(c, S); c.fillStyle = '#8b8f92'; c.beginPath(); c.arc(bx, by, S * 0.09, 0, 7); c.fill();
+      c.fillStyle = '#2b2724'; c.beginPath(); c.arc(fx, fy, S * 0.16, 0, 7); c.fill(); ink(c, S); c.fillStyle = sending ? '#ffe08a' : '#c9973f'; c.beginPath(); c.arc(fx, fy, S * 0.09, 0, 7); c.fill();
+      if (sending) glow(c, fx, fy, S * 0.45, 0.5, '255,214,120');
+      c.fillStyle = '#f3e6c8'; c.font = `bold ${Math.max(6, S * 0.34)}px Barlow, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(calc ? '±' : '≷', (bx + fx) / 2, (by + fy) / 2);
+      break;
+    }
     default: return false;
   }
   return true;

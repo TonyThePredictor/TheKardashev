@@ -362,26 +362,29 @@ function drawRail(c, e, px, py, S) {
   const arms = []; for (let d = 0; d < 4; d++) { if (e.icon ? d % 2 === 1 : P && railAt(P, e.x + DIRS[d][0], e.y + DIRS[d][1])) arms.push(d); }
   if (!arms.length) arms.push(1, 3);
   if (arms.length === 1) arms.push((arms[0] + 2) & 3);
+  const seg = (wd, st, o) => { c.strokeStyle = st; c.lineWidth = S * wd; c.beginPath(); for (const d of arms) { const [dx, dy] = DIRS[d]; c.moveTo(cx + dy * S * o, cy + dx * S * o); c.lineTo(cx + dx * S / 2 + dy * S * o, cy + dy * S / 2 + dx * S * o); } c.stroke(); };
+  c.lineCap = 'butt'; if (GFX.hd) { seg(0.9, 'rgba(10,14,8,.22)', 0); seg(0.8, '#7a7268', 0); seg(0.66, '#8d857a', 0); c.fillStyle = '#7a7268'; c.beginPath(); c.arc(cx, cy, S * 0.4, 0, 7); c.fill(); } // ballast
   for (const d of arms) { // sleepers
     const [dx, dy] = DIRS[d];
-    for (const f of [0.15, 0.4]) { const x = cx + dx * S * f, y = cy + dy * S * f; c.fillStyle = '#5a4128'; c.fillRect(x - (dy ? S * 0.38 : S * 0.06), y - (dx ? S * 0.38 : S * 0.06), dy ? S * 0.76 : S * 0.12, dx ? S * 0.76 : S * 0.12); }
+    for (const f of [0.14, 0.38]) { const x = cx + dx * S * f, y = cy + dy * S * f, sw = dy ? S * 0.78 : S * 0.13, sh = dx ? S * 0.78 : S * 0.13; c.fillStyle = INK; c.fillRect(x - sw / 2 - 1, y - sh / 2 - 1, sw + 2, sh + 2); c.fillStyle = '#7a5632'; c.fillRect(x - sw / 2, y - sh / 2, sw, sh); }
   }
-  c.strokeStyle = '#9aa4ad'; c.lineWidth = Math.max(1, S * 0.07); c.lineCap = 'round';
-  for (const d of arms) { const [dx, dy] = DIRS[d]; for (const o of [-0.22, 0.22]) { c.beginPath(); c.moveTo(cx + dy * S * o, cy + dx * S * o); c.lineTo(cx + dx * S / 2 + dy * S * o, cy + dy * S / 2 + dx * S * o); c.stroke(); } }
+  c.lineCap = 'round';
+  for (const o of [-0.22, 0.22]) { seg(0.13, INK, o); seg(0.065, '#c3ccd3', o); }
 }
 function drawLoco(c, x, y, S, ang, icon) {
   c.save(); c.translate(x, y); c.rotate(ang);
   c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -S * 0.5, -S * 0.32, S * 1.0, S * 0.7, S * 0.1); c.fill();
-  c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#c04a36', '#5e1c14') : '#8a2f24'; rr(c, -S * 0.48, -S * 0.34, S * 0.96, S * 0.68, S * 0.12); c.fill();
+  c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#d2584a', '#7a2318') : '#8a2f24'; rr(c, -S * 0.48, -S * 0.34, S * 0.96, S * 0.68, S * 0.12); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.045); c.stroke();
   c.fillStyle = '#2a2724'; rr(c, -S * 0.42, -S * 0.22, S * 0.5, S * 0.44, S * 0.06); c.fill();
   if (GFX.hd) { // cab glass, a boiler barrel with bands, and a lamp that throws light ahead
     c.fillStyle = lg(c, 0, -S * 0.2, 0, S * 0.2, '#9fc6d8', '#35505e'); rr(c, -S * 0.38, -S * 0.18, S * 0.18, S * 0.36, S * 0.04); c.fill();
-    c.fillStyle = lg(c, 0, -S * 0.2, 0, S * 0.2, '#4a4642', '#1c1a18'); rr(c, -S * 0.16, -S * 0.2, S * 0.3, S * 0.4, S * 0.15); c.fill();
+    c.fillStyle = lg(c, 0, -S * 0.2, 0, S * 0.2, '#5a5550', '#1c1a18'); rr(c, -S * 0.16, -S * 0.2, S * 0.3, S * 0.4, S * 0.15); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.035); c.stroke();
     c.strokeStyle = '#c9973f'; c.lineWidth = S * 0.04; for (const bx of [-0.08, 0.04]) { c.beginPath(); c.moveTo(S * bx, -S * 0.19); c.lineTo(S * bx, S * 0.19); c.stroke(); }
     const lt = c.createLinearGradient(S * 0.4, 0, S * 1.6, 0); lt.addColorStop(0, 'rgba(255,240,190,.35)'); lt.addColorStop(1, 'rgba(255,240,190,0)'); c.fillStyle = lt; c.beginPath(); c.moveTo(S * 0.45, -S * 0.05); c.lineTo(S * 1.6, -S * 0.35); c.lineTo(S * 1.6, S * 0.35); c.lineTo(S * 0.45, S * 0.05); c.fill();
   }
   c.fillStyle = '#c9973f'; c.fillRect(S * 0.18, -S * 0.3, S * 0.08, S * 0.6);
-  c.fillStyle = '#f3e6c8'; c.beginPath(); c.arc(S * 0.4, 0, S * 0.07, 0, 7); c.fill();
+  c.fillStyle = '#17130f'; c.beginPath(); c.arc(S * 0.04, 0, S * 0.1, 0, 7); c.fill(); c.strokeStyle = '#c9973f'; c.lineWidth = Math.max(1, S * 0.04); c.stroke(); // chimney
+  c.fillStyle = '#f3e6c8'; c.beginPath(); c.arc(S * 0.4, 0, S * 0.07, 0, 7); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.03); c.stroke();
   c.restore();
 }
 function drawTrain(c, t, ox, oy, S) {
@@ -390,7 +393,7 @@ function drawTrain(c, t, ox, oy, S) {
     if (i === 0 || i === t.cars - 1) { drawLoco(c, x, y, S, p.ang + (i ? Math.PI : 0)); continue; }
     c.save(); c.translate(x, y); c.rotate(p.ang);
     c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, -S * 0.44, -S * 0.3, S * 0.96, S * 0.7, S * 0.08); c.fill();
-    c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#76818b', '#363d44') : '#4e565e'; rr(c, -S * 0.46, -S * 0.34, S * 0.92, S * 0.68, S * 0.08); c.fill();
+    c.fillStyle = GFX.hd ? lg(c, 0, -S * 0.34, 0, S * 0.34, '#8b96a0', '#434b53') : '#4e565e'; rr(c, -S * 0.46, -S * 0.34, S * 0.92, S * 0.68, S * 0.08); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.045); c.stroke();
     c.fillStyle = '#2f353b'; c.fillRect(-S * 0.38, -S * 0.24, S * 0.76, S * 0.48);
     if (GFX.hd) { c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = Math.max(1, S * 0.03); for (let k = -2; k <= 2; k++) { c.beginPath(); c.moveTo(S * k * 0.15, -S * 0.24); c.lineTo(S * k * 0.15, S * 0.24); c.stroke(); } }
     const inv = t.invs[i - 1], n = inv ? Object.keys(inv) : [];
@@ -517,18 +520,19 @@ function drawSema(c, e, px, py, S, time) {
   const st = e.icon ? 'clear' : (semaLook(G.layers[-e.z]).get(e.id) || 'norail'), clear = st === 'clear';
   const [dx, dy] = DIRS[e.dir || 0];
   c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(cx + S * 0.12, cy + S * 0.2, S * 0.26, S * 0.14, 0, 0, 7); c.fill();
-  c.fillStyle = '#6d665c'; rr(c, cx - S * 0.2, cy + S * 0.08, S * 0.4, S * 0.22, S * 0.05); c.fill(); // concrete foot
-  c.fillStyle = lg(c, cx - S * 0.06, 0, cx + S * 0.06, 0, '#4a443e', '#25211d'); c.fillRect(cx - S * 0.05, cy - S * 0.36, S * 0.1, S * 0.5); // post
+  c.fillStyle = '#6d665c'; rr(c, cx - S * 0.2, cy + S * 0.08, S * 0.4, S * 0.22, S * 0.05); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.04); c.stroke(); // concrete foot
+  c.fillStyle = lg(c, cx - S * 0.06, 0, cx + S * 0.06, 0, '#4a443e', '#25211d'); c.fillRect(cx - S * 0.05, cy - S * 0.36, S * 0.1, S * 0.5); c.strokeRect(cx - S * 0.05, cy - S * 0.36, S * 0.1, S * 0.5); // post
   // the head, turned toward the guarded rail
   c.save(); c.translate(cx, cy - S * 0.22); c.rotate(Math.atan2(dy, dx));
   c.fillStyle = chain ? lg(c, 0, -S * 0.16, 0, S * 0.16, '#5c7a96', '#2c3c4c') : lg(c, 0, -S * 0.16, 0, S * 0.16, '#c9973f', '#6a4a1c');
-  rr(c, -S * 0.1, -S * 0.15, S * 0.24, S * 0.3, S * 0.06); c.fill();
+  rr(c, -S * 0.1, -S * 0.15, S * 0.24, S * 0.3, S * 0.06); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.04); c.stroke();
   const lamps = chain ? [-0.07, 0.07] : [0], col = clear ? '125,255,150' : st === 'norail' ? '150,150,150' : '255,80,60';
   for (const o of lamps) { c.fillStyle = '#141110'; c.beginPath(); c.arc(S * 0.06, S * o, S * 0.065, 0, 7); c.fill(); c.fillStyle = `rgb(${col})`; c.beginPath(); c.arc(S * 0.06, S * o, S * 0.045, 0, 7); c.fill(); }
   c.restore();
   // the arm: a striped blade, raised when clear
   const ang = clear ? -0.8 : 0, side = dx !== 0 ? -1 : 1;
   c.save(); c.translate(cx, cy - S * 0.34); c.rotate(ang * side);
+  c.fillStyle = INK; c.fillRect((side > 0 ? 0 : -S * 0.36) - S * 0.025, -S * 0.065, S * 0.41, S * 0.13);
   c.fillStyle = '#e9dcc2'; c.fillRect(side > 0 ? 0 : -S * 0.36, -S * 0.04, S * 0.36, S * 0.08);
   c.fillStyle = '#b8382c'; for (const f of [0.08, 0.22]) c.fillRect((side > 0 ? 1 : -1) * S * f - (side > 0 ? 0 : S * 0.06), -S * 0.04, S * 0.06, S * 0.08);
   c.restore();
@@ -1231,7 +1235,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'belt') drawBeltJoin(ctx, e, ox + e.x * S, oy + e.y * S, S);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);
   vis.sort((a, b) => (a.y + a.h) - (b.y + b.h));
-  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx, night = P.plat ? 0 : 1 - skyLight();
+  const layered = GFX.hd && !GFX.lite && !deep, L = layered ? layerBegin() : ctx; ENT.fresh = layered; const night = P.plat ? 0 : 1 - skyLight();
   if (P.z === 0 || deep) drawPeopleWalkers(ctx, P, vis, ox, oy, S, time);
   for (const e of vis) if (e.k !== 'belt') { drawEntity(L, e, ox + e.x * S, oy + e.y * S, S, time); if (GFX.hd && S > 14) machineLamp(L, e, ox + e.x * S, oy + e.y * S, S, time); }
   for (const t of trainsOn(P)) drawTrain(L, t, ox, oy, S);
@@ -1537,11 +1541,19 @@ function nightLights(P, vis, x0, y0, x1, y1, ox, oy, S, time) {
   ctx.globalAlpha = 1;
   // moonlight: every building keeps a pale face and a brighter top-left edge, so a dark or unpowered machine is still a shape
   const lv = nightLevel(P), moon = Math.min(1, lv / 0.5);
-  if (moon > 0.05) { ctx.lineWidth = Math.max(1, S * 0.05);
+  if (moon > 0.05) {
+    if (ENT.fresh) { // the building layer's own outline: tall parts are lit too, and no square shows around a machine
+      const d = Math.max(1, Math.round(Math.min(4, S * 0.07) * DPR)), W = ENT.width, H = ENT.height;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      RIMX.globalCompositeOperation = 'copy'; RIMX.drawImage(SIL, 0, 0); RIMX.globalCompositeOperation = 'source-in'; RIMX.fillStyle = `rgba(110,140,215,${0.13 * moon})`; RIMX.fillRect(0, 0, W, H); ctx.drawImage(RIM, 0, 0);
+      RIMX.globalCompositeOperation = 'copy'; RIMX.drawImage(SIL, 0, 0); RIMX.globalCompositeOperation = 'destination-out'; RIMX.drawImage(SIL, d, d); RIMX.globalCompositeOperation = 'source-in'; RIMX.fillStyle = `rgba(175,200,255,${0.4 * moon})`; RIMX.fillRect(0, 0, W, H); ctx.drawImage(RIM, 0, 0);
+      RIMX.globalCompositeOperation = 'source-over'; ctx.restore();
+    }
+    ctx.lineWidth = Math.max(1, S * 0.05);
     for (const e of vis) { if (e.k === 'belt' || e.k === 'rail' || e.k === 'road' || e.k === 'pipe' || e.k === 'pole' || e.k === 'inserter' || e.k === 'rival' || !e.w) continue;
       const px = ox + e.x * S, py = oy + e.y * S, w = e.w * S, h = e.h * S, m = S * 0.07;
-      ctx.fillStyle = `rgba(110,140,215,${0.11 * moon})`; ctx.fillRect(px + m, py + m, w - 2 * m, h - 2 * m);
-      ctx.strokeStyle = `rgba(175,200,255,${0.34 * moon})`; ctx.beginPath(); ctx.moveTo(px + m, py + h - m); ctx.lineTo(px + m, py + m); ctx.lineTo(px + w - m, py + m); ctx.stroke();
+      if (!ENT.fresh) { ctx.fillStyle = `rgba(110,140,215,${0.11 * moon})`; ctx.fillRect(px + m, py + m, w - 2 * m, h - 2 * m);
+        ctx.strokeStyle = `rgba(175,200,255,${0.34 * moon})`; ctx.beginPath(); ctx.moveTo(px + m, py + h - m); ctx.lineTo(px + m, py + m); ctx.lineTo(px + w - m, py + m); ctx.stroke(); }
       if (e.k === 'house' && (e.pop || 0) >= 0.5) tglow(ctx, px + w / 2, py + h * 0.62, S * (1.1 + e.w * 0.45), 0.3 * moon, '255,205,130'); } }
   for (const e of vis) {
     if (e.k === 'belt' && e.items && e.items.length) { ctx.fillStyle = 'rgba(255,150,60,.09)'; ctx.fillRect(ox + e.x * S, oy + e.y * S, S, S); }

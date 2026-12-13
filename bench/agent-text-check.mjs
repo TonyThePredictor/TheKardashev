@@ -98,5 +98,10 @@ ok('a train placed near the west end facing east still goes on the line', tr.ok 
 const lk = await call('kardashev_look', { radius: 5 });
 ok('look names the nearest oil seep beyond its map', /oil seep \d+,\d+ \(\d+ tiles\)/.test(lk.beyondThisMap || ''), lk.beyondThisMap);
 
+// it7: a gift says what it did and what the next one would (gifts every 90 s fell to +1 and agents kept at it)
+await g.page.evaluate(() => { for (const r of Object.values(G.rivals || {})) r.contact = true; G.inv['iron-plate'] = 200; });
+const gf = await call('kardashev_diplomacy', { planet: 'home', action: 'gift' });
+ok('a gift says what it raised relations by and what the next would add', gf.ok && gf.gift && gf.gift.relationsGained > 0 && /would add about [\d.]+/.test(gf.gift.next), JSON.stringify(gf.gift));
+
 await g.close();
 console.log(n + ' checks passed');

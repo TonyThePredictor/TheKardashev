@@ -32,7 +32,8 @@ export const SCENARIOS = {
   //   (pump 500 crude) before Black gold and First rails (lay 40 rail) before All aboard; 46 milestones
   // rules v10: the first milestone asks 5 stone and 5 coal (no trees), so the first machine runs sooner; new milestones
   //   Steel works (50 steel, after One megawatt) and Pistons (10 engine units, after Industrial Revolution) fill the longest gaps (44 now)
-  'steam-sprint': { seed: 20261205, rules: 11, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v12: kardashev_report_bug in the tool list (free: no action, no game time, at most 10 a run; written to the log as a `report` line)
+  'steam-sprint': { seed: 20261205, rules: 12, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
@@ -46,7 +47,7 @@ export class RunLog {
   constructor({ dir, scenario, player, kind, model, effort = null }) {
     const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${scenario}_${String(player).replace(/[^\w.-]+/g, '-')}`;
     fs.mkdirSync(dir, { recursive: true });
-    Object.assign(this, { id, scenario, player, kind, model, effort, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, curve: [], started: Date.now() });
+    Object.assign(this, { id, scenario, player, kind, model, effort, file: path.join(dir, id + '.jsonl'), actions: 0, calls: 0, errors: 0, reports: 0, curve: [], started: Date.now() });
     // rng 2: the game's dice no longer move with sounds (ui.js sfx), so a replay needs no help to match (replay.js)
     this.write({ type: 'start', id, scenario, player, kind, model, effort, gameVersion, rng: 2, config: SCENARIOS[scenario], at: new Date().toISOString() });
   }
@@ -58,7 +59,7 @@ export class RunLog {
     const st = lines[0]; if (st.type !== 'start') throw new Error('not a run log: ' + file);
     if (lines.some(l => l.type === 'summary')) throw new Error('that run is already finished');
     const log = Object.create(RunLog.prototype);
-    Object.assign(log, { id: st.id, scenario: st.scenario, player: st.player, kind: st.kind, model: st.model, effort: st.effort ?? null, file, actions: 0, calls: 0, errors: 0, curve: [] });
+    Object.assign(log, { id: st.id, scenario: st.scenario, player: st.player, kind: st.kind, model: st.model, effort: st.effort ?? null, file, actions: 0, calls: 0, errors: 0, curve: [], reports: lines.filter(l => l.type === 'report').length });
     await game.start(SCENARIOS[st.scenario].seed);
     let lastTs = Date.parse(st.at), parted = null;
     for (const l of lines.filter(l => l.type === 'action')) {
@@ -90,6 +91,17 @@ export class RunLog {
     this.write({ type: 'action', n: this.actions, call, ...(step ? { step } : {}), tool, input, ok: out.result ? out.result.ok !== false : true, error: out.result && out.result.error, gameSeconds: out.gameSeconds, t: metrics.gameSeconds, milestones: metrics.milestones, ts: Date.now(), ...(out.result && out.result.reminder ? { reminder: out.result.reminder } : {}), ...(why ? { why: String(why).slice(0, 2000) } : {}) });
   }
   note(text) { this.write({ type: 'note', n: this.actions, text }); }
+  // a bug the player reports (kardashev_report_bug): a line of its own, after the action it follows, so the log
+  // up to here replays to the exact state the player saw. It is no action: nothing is counted and no time passes.
+  report(input, metrics) {
+    const cut = (v, n) => String(v ?? '').trim().slice(0, n);
+    const title = cut(input && input.title, 120);
+    if (!title) return { ok: false, error: 'title: say in a few words what looks broken' };
+    if ((this.reports || 0) >= REPORT_MAX) return { ok: false, error: `at most ${REPORT_MAX} bug reports a run: this one was not kept` };
+    this.reports = (this.reports || 0) + 1;
+    this.write({ type: 'report', n: this.actions, call: this.calls, t: metrics.gameSeconds, milestones: metrics.milestones, title, expected: cut(input.expected, 300), actual: cut(input.actual, 600), ts: Date.now() });
+    return { ok: true, reported: this.reports, left: REPORT_MAX - this.reports, note: 'kept in the run log with the state of the game at this call' };
+  }
   finish(metrics, extra = {}) {
     const summary = { type: 'summary', id: this.id, gameVersion, scenario: this.scenario, player: this.player, kind: this.kind, model: this.model, effort: this.effort,
       score: score(metrics), actions: this.actions, calls: this.calls, failedActions: this.errors, wallSeconds: Math.round((Date.now() - this.started) / 1000), metrics, curve: this.curve, ...extra };
@@ -108,7 +120,7 @@ export class RunLog {
 // is still checked before every step, so a batch stops when the clock runs out.
 // Each step is still logged as its own line (with step: i), so a run replays
 // exactly. log.calls counts the calls themselves.
-const BATCH_MAX = 20;
+const BATCH_MAX = 20, REPORT_MAX = 10, REPORT_TOOL = 'kardashev_report_bug';
 const compact = (r, full) => {
   if (!r || typeof r !== 'object' || full) return r;
   const j = JSON.stringify(r);
@@ -117,6 +129,8 @@ const compact = (r, full) => {
 const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
 // why: the player's own words on what this call is for, kept in the log for replays (optional)
 export async function act(game, log, tool, input = {}, why) {
+  // free, and never part of the game: the page is not called, so a replay of the action lines is untouched
+  if (tool === REPORT_TOOL) { const m = await game.metrics(); return { result: log.report(input, m), gameSeconds: 0, metrics: m }; }
   log.calls++;
   // needAction: this step takes an action from the budget (false for later steps of a batch)
   const one = async (name, inp, needAction, step) => {
@@ -141,7 +155,7 @@ export async function act(game, log, tool, input = {}, why) {
   const results = []; let secs = 0, m = null, ok = true;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i] || {}, raw = String(st.tool || ''), name = raw.startsWith('kardashev_') ? raw : 'kardashev_' + raw;
-    const out = name === 'kardashev_batch' ? { result: { ok: false, error: 'a batch cannot hold another batch' }, gameSeconds: 0, m: await game.metrics() } : await one(name, st.input || {}, i === 0, i + 1);
+    const out = name === 'kardashev_batch' || name === REPORT_TOOL ? { result: { ok: false, error: name === REPORT_TOOL ? 'kardashev_report_bug is its own call, not a batch step' : 'a batch cannot hold another batch' }, gameSeconds: 0, m: await game.metrics() } : await one(name, st.input || {}, i === 0, i + 1);
     secs += out.gameSeconds || 0; m = out.m;
     const failed = !out.result || out.result.ok === false;
     results.push({ step: i + 1, tool: name, ...compact(out.result, failed || i === steps.length - 1) });

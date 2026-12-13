@@ -94,25 +94,41 @@ if (/^#replay/.test(location.hash)) {
   const STORE = 'kardashev-replay-log';
   const keepParams = o => { for (const [k, v] of Object.entries(o)) v === null || v === undefined ? params.delete(k) : params.set(k, v); return '#replay&' + params.toString(); };
 
+  // a file is a run log, or a bug report bundle (report.js: a .kbug file, gzipped JSON whose recording is such a log)
+  async function readFile(f) {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    let text = buf[0] === 0x1f && buf[1] === 0x8b ? await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text() : new TextDecoder().decode(buf);
+    if (/^\{"manifest"/.test(text)) {
+      const b = JSON.parse(text);
+      if (b && b.manifest && b.manifest.kind === 'kbug') {
+        if (!b.recording) throw new Error('this bug report was saved without its recording, so there is nothing to replay');
+        try { if (b.screenshot && b.screenshot.length < 1.5e6) sessionStorage.setItem(STORE + '-shot', b.screenshot); else sessionStorage.removeItem(STORE + '-shot'); } catch (e) { /* too big to keep: the replay still opens */ }
+        return b.recording;
+      }
+    }
+    try { sessionStorage.removeItem(STORE + '-shot'); } catch (e) { /* nothing kept */ }
+    return text;
+  }
   function loader(msg) {
     panel.innerHTML = `<div class="sec"><h2>Replay a run</h2>
-      <p class="dim" style="margin:6px 0 0">Watch a benchmark run played again, call by call, on the same world: what the player did, what the game answered, and where it led. Run logs are the <code>.jsonl</code> files the benchmark writes (<code>bench/runs/</code>), or the log of a run on the leaderboard.</p>
+      <p class="dim" style="margin:6px 0 0">Watch a benchmark run played again, call by call, on the same world: what the player did, what the game answered, and where it led. Run logs are the <code>.jsonl</code> files the benchmark writes (<code>bench/runs/</code>), or the log of a run on the leaderboard. A bug report saved from the game (a <code>.kbug</code> file) opens here too.</p>
       ${msg ? `<div class="warn">${msg}</div>` : ''}
-      <div class="drop" id="rpDrop">Drop a run log here<br><span class="dim">or</span><br><label><button id="rpPick">Choose a file</button><input type="file" id="rpFile" accept=".jsonl,.json,.txt,application/json" hidden></label></div>
+      <div class="drop" id="rpDrop">Drop a run log here<br><span class="dim">or</span><br><label><button id="rpPick">Choose a file</button><input type="file" id="rpFile" accept=".jsonl,.json,.txt,.kbug,application/json" hidden></label></div>
       <p class="dim" style="margin:12px 0 4px">Or a link to a log:</p>
       <div class="row" style="flex-wrap:nowrap"><input type="text" id="rpUrl" placeholder="https://…/run.jsonl"><button id="rpGo">Open</button></div>
       <p class="dim" style="margin:14px 0 0"><a href="./">Back to the game</a></p></div>`;
     const take = text => { try { sessionStorage.setItem(STORE, text); } catch (e) {} params.delete('log'); params.set('src', 'file'); location.hash = keepParams({ at: null }); location.reload(); };
     $('rpPick').onclick = () => $('rpFile').click();
-    $('rpFile').onchange = e => { const f = e.target.files[0]; if (f) f.text().then(take); };
+    const bad = e => loader(esc(e.message || e));
+    $('rpFile').onchange = e => { const f = e.target.files[0]; if (f) readFile(f).then(take, bad); };
     const d = $('rpDrop');
     d.ondragover = e => { e.preventDefault(); d.classList.add('on'); };
     d.ondragleave = () => d.classList.remove('on');
-    d.ondrop = e => { e.preventDefault(); d.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) f.text().then(take); };
+    d.ondrop = e => { e.preventDefault(); d.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) readFile(f).then(take, bad); };
     $('rpGo').onclick = () => { const u = $('rpUrl').value.trim(); if (!u) return; params.delete('src'); location.hash = keepParams({ log: u, at: null }); location.reload(); };
   }
   document.addEventListener('dragover', e => e.preventDefault());
-  document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && !inPanel(e.target)) f.text().then(t => { try { sessionStorage.setItem(STORE, t); } catch (x) {} params.delete('log'); params.set('src', 'file'); location.hash = keepParams({ at: null }); location.reload(); }); });
+  document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files[0]; if (f && !inPanel(e.target)) readFile(f).then(t => { try { sessionStorage.setItem(STORE, t); } catch (x) {} params.delete('log'); params.set('src', 'file'); location.hash = keepParams({ at: null }); location.reload(); }, x => loader(esc(x.message || x))); });
 
   // a log sent to the leaderboard from a person's #bench run is gzipped and base64 encoded (bench-mode.js)
   async function unpack(text) {
@@ -143,6 +159,7 @@ if (/^#replay/.test(location.hash)) {
     const calls = []; let notes = [];
     for (const l of lines) {
       if (l.type === 'note') { notes.push(l.text); continue; }
+      if (l.type === 'report') { const c = calls[calls.length - 1], t = 'BUG REPORT: ' + l.title + (l.actual ? ' | happened: ' + l.actual : '') + (l.expected ? ' | expected: ' + l.expected : ''); if (c) c.notes.push(t); else notes.push(t); continue; }
       if (l.type !== 'action') continue;
       const key = l.call !== undefined ? 'c' + l.call : 'n' + l.n + (l.step ? '' : ':' + calls.length);
       let c = calls[calls.length - 1];
@@ -408,9 +425,11 @@ if (/^#replay/.test(location.hash)) {
       const who = esc(st.player || 'unknown player'), kind = st.kind === 'human' ? 'person' : 'AI';
       const logged = sm ? `Logged score <b>${sm.score.toLocaleString('en-US')}</b> · ${sm.metrics.milestones} milestones · ${sm.metrics.research} research${sm.actions ? ` · ${sm.actions} actions` : ''} · ${fmtT(sm.metrics.gameSeconds)} game time` : 'No summary line: the run did not finish.';
       const rulesNote = st.config && !sameRules(st.config.rules) && st.scenario === 'steam-sprint' ? `<div class="warn">This run was played under older rules (v${st.config.rules || 1}); this game plays v${RULES}, so the replay may part from the run.</div>` : '';
+      const rp = st.report, shotUrl = (() => { try { return rp ? sessionStorage.getItem(STORE + '-shot') : null; } catch (e) { return null; } })();
+      const reportBox = rp ? `<div class="warn" style="margin-top:8px"><b>Bug report</b> · ${esc(rp.type || 'bug')} · at ${fmtT(rp.gameTime || 0)} of game time${rp.mark && rp.mark.x !== undefined ? ` · marked tile ${rp.mark.x},${rp.mark.y}` : ''}<div style="margin-top:4px;white-space:pre-wrap">${esc(rp.note || '')}</div>${rp.expected ? `<div class="dim" style="margin-top:4px">Expected: ${esc(rp.expected)}</div>` : ''}${shotUrl && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(shotUrl) ? `<img src="${shotUrl}" alt="The game as the player saw it" style="width:100%;margin-top:6px;border-radius:4px">` : ''}<div class="dim" style="margin-top:4px">The recording ends where the report was made: the last minute is the one to look at.</div></div>` : '';
       $('rpHead').innerHTML = `<div class="row" style="justify-content:space-between"><h2>Replay</h2><a class="dim" href="#replay" id="rpOther">Open another log</a></div>
         <div class="who">${who}</div><div class="dim">${esc(st.scenario)} · ${kind}${st.model ? ' · ' + esc(st.model) : ''}${st.effort ? ' · effort ' + esc(st.effort) : ''} · ${esc((st.at || '').slice(0, 10))}${st.gameVersion ? ' · game ' + esc(st.gameVersion.slice(0, 7)) : ''}</div>
-        <div class="dim" style="margin-top:4px">${logged}</div>${rulesNote}${gymId() ? `<div style="margin-top:6px"><b style="color:#e8c272">Gym</b> · ${esc(st.config.about || '')}<div id="rpGym" class="dim" style="margin-top:3px"></div></div>` : ''}${liveMode && !sm ? '<div class="dim" style="margin-top:4px">● live: new calls appear as the player makes them</div>' : ''}
+        <div class="dim" style="margin-top:4px">${rp ? '' : logged}</div>${reportBox}${rulesNote}${gymId() ? `<div style="margin-top:6px"><b style="color:#e8c272">Gym</b> · ${esc(st.config.about || '')}<div id="rpGym" class="dim" style="margin-top:3px"></div></div>` : ''}${liveMode && !sm ? '<div class="dim" style="margin-top:4px">● live: new calls appear as the player makes them</div>' : ''}
         <div class="stats"><div><b id="rpMs">0</b><span>milestones</span></div><div><b id="rpRes">0</b><span>research</span></div><div><b id="rpAge">Steam</b><span>age</span></div><div><b id="rpScore">0</b><span>score</span></div></div>`;
       $('rpOther').onclick = e => { e.preventDefault(); sessionStorage.removeItem(STORE); location.hash = '#replay'; location.reload(); };
       $('rpMarks').innerHTML = run.calls.filter(c => c.gain).map(c => `<i data-c="${c.i}" style="left:${(c.i + 1) / n * 100}%" title="${esc(GOALS[c.ms - 1] ? GOALS[c.ms - 1].name : 'milestone ' + c.ms)} (call ${c.i + 1}, ${fmtT(c.t)})"></i>`).join('');
@@ -490,7 +509,7 @@ if (/^#replay/.test(location.hash)) {
       K.startGame(false); hLoad(0);
       speed = pickSpeed(10);
       render(); renderLive();
-      const at = +params.get('at') || 0; if (at > 0) target = Math.min(at, run.calls.length);
+      const at = +params.get('at') || (run.start.report ? run.calls.length : 0); if (at > 0) target = Math.min(at, run.calls.length);
       playing = params.get('play') === '1';
       render(); requestAnimationFrame(loop); return;
     }

@@ -170,6 +170,8 @@ body.touch #joy{display:block;position:fixed;left:18px;bottom:96px;width:128px;h
 #joy i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:var(--brass);box-shadow:0 2px 8px rgba(0,0,0,.5);display:block}
 body.touch #tbtns{display:grid;grid-template-columns:repeat(2,64px);gap:8px;position:fixed;right:14px;bottom:96px}
 body.touch #tbtns .btn{min-height:52px;padding:6px;font-size:15px;background:rgba(30,24,19,.8)}
+body.touch #tbtns #tUndo{grid-column:1/-1;grid-row:1;border-color:#c9973f;color:#f2d27a}
+#tUndo[hidden]{display:none}
 body.touch #queue{bottom:236px}
 body.touch #stairs{bottom:240px}
 canvas#world{touch-action:none}
@@ -440,7 +442,7 @@ canvas#world{will-change:transform}
 <div id="queue"></div>
 <button id="stairs" class="btn primary" hidden></button>
 <div id="joy" aria-label="Move"><i></i></div>
-<div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
+<div id="tbtns"><button class="btn" id="tRot">Rotate</button><button class="btn" id="tHand">Hand</button><button class="btn" id="tUndo" hidden>Undo</button><button class="btn" id="tZin" aria-label="Zoom in">+</button><button class="btn" id="tZout" aria-label="Zoom out">−</button></div>
 <div id="toasts"></div>
 <div id="moment" class="card" hidden></div>
 <div id="cap" class="card" aria-live="polite"></div>

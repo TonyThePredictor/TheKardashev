@@ -139,7 +139,7 @@ function tryPlace(dragDir) {
   if (!r.ok) return false;
   const e = r.entity || { k: 'tile' };
   if (r.entity) {
-    ui.undo = { id: r.entity.id };
+    ui.undo = { id: r.entity.id, at: performance.now() };
     // a building taken with Q (pipette) carries its recipe to the copies
     if (ui.pipe && ui.pipe.type === g.type && r.entity.recipe !== ui.pipe.recipe) window.KARDASHEV.api.setRecipe(r.entity.x, r.entity.y, ui.pipe.recipe);
   }
@@ -268,12 +268,29 @@ function secondaryDown(x, y) {
   else { const P = G.planet, h = ui.hover, k = P.inb(h.x, h.y) ? P.idx(h.x, h.y) : -1, en = P.entAt(h.x, h.y); if (en) tooFar('pick it up'); else if (k >= 0 && (P.feat[k] || P.ore[k] || P.tile[k] === T_ROCK)) tooFar('mine'); }
 }
 function secondaryUp() { ui.mouse.r = false; if (G.player) G.player.mining = null; }
-// Ctrl+Z (left stick click): take back the building just placed, with whatever is in it. Not in a scored run,
-// where picking a building up costs the time it takes.
+// Ctrl+Z (left stick click, the Undo button on touch): take back the building just placed, with whatever is in
+// it, or put back the building just picked up, with its recipe. Not in a scored run, where both cost time.
 function undoPlace() {
-  const en = ui.undo && !/^#bench/.test(location.hash) && G.planet.ents.get(ui.undo.id); ui.undo = null;
+  const u = ui.undo, bench = /^#bench/.test(location.hash); ui.undo = null;
+  if (u && u.back && !bench) {
+    const b = u.back, r = window.KARDASHEV.api.place(b.type, b.x, b.y, b.dir);
+    if (!r.ok || !r.entity) { toast(`Can't put the ${esc(name(b.type).toLowerCase())} back there.`, 1800); sfx('deny'); return; }
+    if (b.recipe && r.entity.recipe !== b.recipe) window.KARDASHEV.api.setRecipe(r.entity.x, r.entity.y, b.recipe);
+    sfx('place'); toast(`Put the ${esc(name(b.type).toLowerCase())} back.`, 1600); updateHover(); return;
+  }
+  const en = u && u.id !== undefined && !bench && G.planet.ents.get(u.id);
   if (!en) { toast('Nothing to take back.', 1400); sfx('deny'); return; }
   const what = name(en.type); pickUp(en); sfx('pick'); toast(`Took back the ${esc(what.toLowerCase())}.`, 1600); updateHover();
+}
+// a building picked up by hand can be put back: remember what is being lifted while the ring fills,
+// and offer the undo once it is gone from the map
+function watchPickUp() {
+  const m = G.player.mining, P = G.planet, w = ui.lifting;
+  if (w && !P.ents.has(w.id)) { ui.lifting = null; if (!m && !/^#bench/.test(location.hash)) ui.undo = { back: w, at: performance.now() }; }
+  else if (w && !m) ui.lifting = null;
+  const en = m && !m.noEnt && P.inb(m.x, m.y) && P.entAt(m.x, m.y);
+  if (en && BUILD[en.type] && !BUILD[en.type].rival) ui.lifting = { id: en.id, type: en.type, x: en.x, y: en.y, dir: en.dir || 0, recipe: en.recipe || null };
+  const tb = $('tUndo'), show = !!ui.undo && performance.now() - ui.undo.at < 5000; if (tb && tb.hidden === show) tb.hidden = !show;
 }
 function rotateAction(back) {
   if (ui.bp && ui.bp.mode === 'place') { ui.bp.rot = ((ui.bp.rot || 0) + (back ? 3 : 1)) & 3; return; }
@@ -351,6 +368,7 @@ cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', to
   joy.addEventListener('pointerup', end); joy.addEventListener('pointercancel', end);
   $('tRot').addEventListener('pointerdown', e => { e.preventDefault(); rotateAction(); });
   $('tHand').addEventListener('pointerdown', e => { e.preventDefault(); handAction(); });
+  $('tUndo').addEventListener('pointerdown', e => { e.preventDefault(); undoPlace(); });
   $('tZin').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1.2); });
   $('tZout').addEventListener('pointerdown', e => { e.preventDefault(); zoomBy(1 / 1.2); });
 }
@@ -1057,11 +1075,25 @@ function foldCard(card, btn, key, what, tapOpens) {
   const set = min => { c.classList.toggle('min', min); b.textContent = min ? '+' : '−'; b.setAttribute('aria-expanded', !min); b.setAttribute('aria-label', (min ? 'Expand ' : 'Minimize ') + what); try { localStorage.setItem(key, min ? '1' : ''); } catch (e) { /* private mode */ } };
   let saved = false; try { saved = localStorage.getItem(key) === '1'; } catch (e) { /* private mode */ }
   set(saved);
-  b.onclick = e => { e.stopPropagation(); set(!c.classList.contains('min')); };
+  b.onclick = e => { e.stopPropagation(); if (c.dataset.auto) { delete c.dataset.auto; c.dataset.keep = '1'; } set(!c.classList.contains('min')); };
   if (tapOpens) c.addEventListener('click', () => { if (c.classList.contains('min')) set(false); });
 }
 foldCard('tr', 'trMin', 'kardashev-card-min', 'the milestone card', true);
 foldCard('tl', 'tlMin', 'kardashev-age-min', 'the age card', false);
+// On a phone the two cards cover much of the map, so they fold by themselves while you hold a building or
+// walk, and open again a moment after you stop. A card you fold or open yourself stays as you left it.
+const NARROW = window.matchMedia('(max-width:700px)');
+let foldBusyT = 0, foldPos = null;
+function autoFold(dt) {
+  const p = G.player, moved = foldPos && (Math.abs(p.x - foldPos.x) + Math.abs(p.y - foldPos.y) > 0.002 || p.z !== foldPos.z); foldPos = { x: p.x, y: p.y, z: p.z };
+  const busy = NARROW.matches && document.body.classList.contains('touch') && !ui.demo && (!!ui.cursor || !!ui.bp || moved);
+  foldBusyT = busy ? 1.2 : Math.max(0, foldBusyT - dt);
+  for (const [card, btn] of [['tr', 'trMin'], ['tl', 'tlMin']]) {
+    const c = $(card), b = $(btn), min = c.classList.contains('min');
+    if (foldBusyT > 0) { if (!min && !c.dataset.keep) { c.classList.add('min'); c.dataset.auto = '1'; b.textContent = '+'; b.setAttribute('aria-expanded', 'false'); } }
+    else { delete c.dataset.keep; if (c.dataset.auto) { delete c.dataset.auto; c.classList.remove('min'); b.textContent = '−'; b.setAttribute('aria-expanded', 'true'); } }
+  }
+}
 function renderGuide(g) {
   const gd = g && guideFor(g), tr = $('tr');
   tr.classList.toggle('guided', !!gd);
@@ -1334,6 +1366,7 @@ function frame(now) {
     for (let i = 0; i < (ui.warp || 0); i++) tick();
     if (ui.mouse.r && G.player.mining && !inReach(G.player.mining.x, G.player.mining.y, HAND.mine)) G.player.mining = null; // walked away while holding
     if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.mineReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
+    watchPickUp(); autoFold(dt);
     powerWatch(dt);
     for (const f of PLUG.frame) try { f(dt); } catch (x) { console.error(x); }
     if (ui.win && ui.pad) markFocus();

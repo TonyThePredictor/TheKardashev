@@ -52,4 +52,13 @@ ok('a briefing leads the headline, is never cut, and is lifted out of a batch', 
   const p = present({ ok: true, ran: 1, of: 1, results: [{ step: 1, tool: 'kardashev_wait', ok: true, briefing: br }] }, { tool: 'kardashev_batch' });
   assert.match(p.headline, /^NEW: Oil\./); assert.equal(p.body.briefing[0].text.length, 5000); assert.equal(p.body.results[0].briefing, undefined);
 });
+ok('the headline also rides on the _bench line, for scripts that keep only _bench', () => {
+  const rem = 'Relations with the Vey are -5 and fall 3.0 a minute. Why are they falling?';
+  const p = present({ ok: true, reminder: rem, news: [{ type: 'raid', note: 'raiders near 10, 12' }] }, { tool: 'kardashev_wait', bench: '+60 s · clock 100 of 14400 s' });
+  assert.match(p.body._bench, /^\+60 s · clock 100 of 14400 s · ALERT: RAID: raiders near 10, 12 \/ REMINDER/); assert.ok(p.body._bench.endsWith(rem));
+  assert.equal(present({ ok: true }, { tool: 'kardashev_wait', bench: 'b' }).body._bench, 'b');
+});
+ok('their land reaching your buildings makes a headline', () => {
+  assert.match(headline({ ok: true, news: [{ type: 'their-land', n: 3, note: '3 of your buildings now stand in the Vey\'s land' }] }), /^IN THEIR LAND: 3 of your buildings/);
+});
 console.log(`${n} checks passed`);

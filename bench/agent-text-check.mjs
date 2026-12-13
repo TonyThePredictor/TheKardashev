@@ -125,6 +125,16 @@ const rv = await call('kardashev_rivals');
 const vr = rv.rivals.find(r => r.planet === 'home');
 ok('the rivals tool names your buildings in their land', vr.yourBuildingsInTheirLand > 0 && (vr.whichInTheirLand || []).some(t => /Wooden chest \d+,\d+ \(\d+ tiles? in\)/.test(t)), JSON.stringify(vr.whichInTheirLand));
 
+// round 6: their land grew over buildings that stood outside it and every raid followed; that is news now
+await g.page.evaluate(([x, y]) => { const r = G.rivals.home; r.ind = 0; r.hx = x + 11; r.hy = y; }, [ch.x ?? lpos[0], ch.y ?? lpos[1]]);
+const before = await call('kardashev_wait', { seconds: 2 });
+await g.page.evaluate(() => { G.rivals.home.ind = 400; });
+const grew = await call('kardashev_wait', { seconds: 2 });
+const ln = (grew.news || []).find(x => x.type === 'their-land');
+ok('their land growing over a building is news', !(before.news || []).some(x => x.type === 'their-land') && ln && /now stand in the Vey's land/.test(ln.note) && /Wooden chest/.test(ln.note), JSON.stringify(grew.news));
+const sto = await call('kardashev_state', { only: ['inventory', 'goal', 'nope'] });
+ok('state returns only the parts asked for', sto.ok && sto.inventory && sto.goal && !sto.research && !sto.power && /nope: not a part of state/.test(sto.unknownParts || ''), JSON.stringify(sto).slice(0, 300));
+
 // it10 (Nuno's pick): hand moves take game time, and a milestone counts what machines make with no hand feeding them
 await g.page.evaluate(() => { G.inv.coal = 20; });
 const hx = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'); return [e.x, e.y]; });

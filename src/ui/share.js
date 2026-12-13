@@ -38,9 +38,9 @@ function scan() {
     if (!(ran.has(e) && now - dryAt.get(e) > 2) && now - dryAt.get(e) < 60) continue;
     const cx = e.x + (e.w || 1) / 2, cy = e.y + (e.h || 1) / 2, d = Math.hypot(cx - p.x, cy - p.y) + (L.z !== p.z ? 1e4 : 0);
     const f = fuel[e.type] || (fuel[e.type] = { n: 0, d: Infinity });
-    f.n++; if (d < f.d) { f.d = d; f.x = cx; f.y = cy; f.z = L.z; }
+    f.n++; (f.all || (f.all = [])).push(`${e.x},${e.y}${L.z ? ' depth ' + -L.z : ''}`); if (d < f.d) { f.d = d; f.x = cx; f.y = cy; f.z = L.z; }
   }
-  for (const [t, f] of Object.entries(fuel)) out.push({ key: 'fuel:' + t, cls: '', n: f.n, x: f.x, y: f.y, z: f.z,
+  for (const [t, f] of Object.entries(fuel)) out.push({ key: 'fuel:' + t, cls: '', n: f.n, x: f.x, y: f.y, z: f.z, ...(f.n > 1 ? { all: f.all.slice(0, 12).join('; ') + (f.n > 12 ? ` and ${f.n - 12} more` : '') } : {}),
     text: `<b>${f.n > 1 ? f.n + ' ' : ''}${esc(nm(t))}${f.n > 1 ? 's' : ''}</b> out of fuel`, tip: 'Put coal or wood in, or feed it with an inserter from a fuel chest or belt.' });
   // boilers that will run dry soon at what they burn now
   for (const L of w.layers) for (const e of L.ents.values()) {
@@ -88,7 +88,7 @@ function tick() {
 setInterval(() => { if (!K.replay) tick(); }, 1000);
 K.warnTick = tick;
 // the same warnings for agents (kardashev_state's hud): a fresh scan, as plain text with where they are
-K.warnings = () => scan().map(a => ({ warning: a.text.replace(/<[^>]+>/g, ''), ...(a.x !== undefined && a.x !== null ? { x: Math.floor(a.x), y: Math.floor(a.y), depth: -(a.z || 0), where: where(a.x, a.y, a.z) } : {}), fix: a.tip }));
+K.warnings = () => scan().map(a => ({ warning: a.text.replace(/<[^>]+>/g, ''), ...(a.x !== undefined && a.x !== null ? { x: Math.floor(a.x), y: Math.floor(a.y), depth: -(a.z || 0), where: where(a.x, a.y, a.z) } : {}), ...(a.all ? { each: a.all } : {}), fix: a.tip }));
 $('alerts').addEventListener('click', ev => {
   const b = ev.target.closest('[data-al]'); if (!b) return; ev.stopPropagation();
   const a = list[+b.dataset.al]; if (!a || a.x === undefined || a.x === null) return;

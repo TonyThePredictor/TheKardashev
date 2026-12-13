@@ -438,7 +438,7 @@ const API = {
     let path = !direct && route(P, x, y), short = null;
     if (!path && !direct && P.inb(x, y) && Math.max(Math.abs(x - Math.floor(G.player.x)), Math.abs(y - Math.floor(G.player.y))) <= 90) {
       const [bx, by, bd] = closestReach(P, x, y);
-      if (bd <= 3 && (bx !== Math.floor(G.player.x) || by !== Math.floor(G.player.y) || bd > 0)) { const p2 = route(P, bx, by); if (p2 || (bx === Math.floor(G.player.x) && by === Math.floor(G.player.y))) { path = p2 || [[bx, by]]; short = { x: bx, y: by, why: !walkable(P, x + 0.5, y + 0.5) ? `${x},${y} is ${tileSays(P, x, y)}` : `no open way reaches ${x},${y}`, d: bd }; } }
+      if (bd <= 3 && (bx !== Math.floor(G.player.x) || by !== Math.floor(G.player.y) || bd > 0)) { const p2 = route(P, bx, by); if (p2 || (bx === Math.floor(G.player.x) && by === Math.floor(G.player.y))) { path = p2 || [[bx, by]]; short = { x: bx, y: by, why: !walkable(P, x + 0.5, y + 0.5) ? `${x},${y} is ${tileSays(P, Math.floor(x), Math.floor(y))}` : `no open way reaches ${x},${y}`, d: bd }; } }
     }
     path = path || [[x, y]];
     if (short) { x = short.x; y = short.y; }
@@ -568,7 +568,7 @@ const API = {
     if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');
     if (!recipeUnlocked(r)) return fail(`needs research: ${TECH[r.tech] ? TECH[r.tech].name + ' (' + r.tech + ')' : r.tech}`);
     const n = Math.max(1, Math.min(100, count | 0)); if (!craft(recipe, n)) return fail('not enough materials' + craftShort(recipe, n) + ' (missing parts are made automatically if the raw plates are there)');
-    return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })) };
+    return { ok: true, queued: n, queue: G.queue.map(q => ({ recipe: q.id, left: q.left })), readyIn: Math.ceil(K.craftSeconds()), note: 'hand crafting runs only as game time passes: kardashev_wait {"seconds":300,"until":"crafted"} stops as soon as the queue is empty' };
   },
   recipes(search) {
     const row = r => ({ id: r.id, makes: r.out, needs: r.in, fluidsIn: r.fin, fluidsOut: r.fout, seconds: r.t, in: r.by || recipeWhere(r), canCraftNow: r.by === 'furnace' ? 0 : maxCraftable(r.id) });
@@ -928,7 +928,7 @@ const API = {
       how: `Research Housing. Homes (cottage 6, row houses 24, tower block 120, arcology 1000) fill with people while they are fed and morale is 40 or more. Each person eats 1 food point a minute: grain 1, bread 4 (2 grain in a furnace), meal pack 6. Feed homes by inserter, or put food in a market hall: it supplies every home within 12 tiles (a colony hub feeds homes within 10). Farms grow grain (slower on harsh worlds and with climate damage); greenhouses grow anywhere with power. Morale starts at 50: fed +10, varied food +5 a kind, taverns (+12, 9 tiles) and broadcast towers (+15, 20 tiles), trees nearby; hunger -35, smoke from burner drills, stone furnaces and boilers within ${PEOPLE.smokeR} tiles -4 each, no power, climate damage, storms, war and mourning hurt. Workers speed up assemblers, furnaces, drills, labs and silos within a home's reach, up to +${PEOPLE.maxBoost * 100}% a machine; below morale 25 they strike and slow them down. A colony pod takes ${PEOPLE.colonists} people from the planet it launches from. Assimilated rivals keep their town and join your workforce.` };
   },
   stairs() { need(); return useStairs() ? { ok: true, depth: -G.player.z, x: Math.floor(G.player.x), y: Math.floor(G.player.y) } : (() => { let b = null, bd = 1e9; for (const e of G.planet.ents.values()) if (e.k === 'stairs') { const d = Math.hypot(e.x + 0.5 - G.player.x, e.y + 0.5 - G.player.y); if (d < bd) { bd = d; b = e; } }
-    return fail('stand within one tile of mine stairs first: ' + (b ? `the nearest stairs on this layer are at ${b.x},${b.y}, ${bd.toFixed(1)} tiles away${b.pair ? '' : ' (not linked yet)'}` : 'there are none on this layer (craft and place mine-stairs)')); })(); },
+    return fail('stand on mine stairs or on a tile next to them first: ' + (b ? `the nearest stairs on this layer are at ${b.x},${b.y} and you stand on ${Math.floor(G.player.x)},${Math.floor(G.player.y)}${b.pair ? ` (kardashev_walk to ${b.x},${b.y})` : ' (not linked yet)'}` : 'there are none on this layer (craft and place mine-stairs)')); })(); },
 };
 K.api = API;
 
@@ -1034,6 +1034,13 @@ TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' 
   inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
   run: (a, s) => runBatch(a.steps, s, runOne) });
 K.runBatch = runBatch;
+// seconds of hand crafting still queued (updateCrafting in sim.js)
+K.craftSeconds = () => G.queue.reduce((a, q) => a + (q.left - q.p) * Math.max(0.15, RECIPE[q.id].t * 0.75), 0);
+// kardashev_wait {until}: a wait that ends early, as a person stops watching when the thing they wait for happens.
+// start() is read before the wait; done(s0) is checked after every tick (bench/game.mjs and replay.js)
+K.WAIT_UNTIL = ['crafted', 'research', 'milestone'];
+K.waitStart = () => ({ goal: G.goal, done: Object.keys(G.tech.done).length });
+K.waitDone = (until, s0) => until === 'crafted' ? !G.queue.length : until === 'research' ? Object.keys(G.tech.done).length > s0.done : until === 'milestone' ? G.goal > s0.goal : false;
 // WebMCP: the page offers the tools that are open (disclosure.js), and more as systems open
 const registered = new Set();
 async function registerWebMCP() {

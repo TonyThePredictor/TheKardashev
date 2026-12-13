@@ -35,8 +35,8 @@ const INIT = `(() => {
 
 export const WAIT_TOOL = {
   name: 'kardashev_wait',
-  description: 'Let the factory run for a number of game seconds without acting (1 to 300). Game time only passes while you act or wait, so waiting is how machines, research and smelting get work done. It can also be a step of kardashev_batch.',
-  inputSchema: { type: 'object', properties: { seconds: { type: 'integer', minimum: 1, maximum: 300 } }, required: ['seconds'] },
+  description: 'Let the factory run for a number of game seconds without acting (1 to 300). Game time only passes while you act or wait, so waiting is how machines, research, smelting and hand crafting get work done. until ends the wait early: "crafted" when the hand-crafting queue is empty, "research" when a research finishes, "milestone" when a milestone is reached. It can also be a step of kardashev_batch.',
+  inputSchema: { type: 'object', properties: { seconds: { type: 'integer', minimum: 1, maximum: 300 }, until: { type: 'string', enum: ['crafted', 'research', 'milestone'], description: 'optional: stop early when this happens' } }, required: ['seconds'] },
 };
 
 // Finds a browser to run the game in: CHROMIUM_PATH, then Playwright's own
@@ -94,7 +94,7 @@ export class Game {
 
   // one tool call; returns the parsed result and the game seconds it took
   async call(name, input = {}) {
-    if (name === 'kardashev_wait') return this.wait(input.seconds);
+    if (name === 'kardashev_wait') return this.wait(input.seconds, input.until);
     return this.page.evaluate(async ({ name, input }) => {
       const K = window.KARDASHEV, t = K.tools.find(t => t.name === name), t0 = G.time, i0 = G.events.length, st0 = K.status ? K.status() : null;
       if (!t) return { result: { ok: false, error: 'unknown tool ' + name }, gameSeconds: 0 };
@@ -120,16 +120,20 @@ export class Game {
   }
 
   // fast-forward the simulation by whole ticks, as fast as the CPU allows
-  async wait(seconds) {
+  async wait(seconds, until) {
     const s = Math.max(1, Math.min(300, seconds | 0));
-    return this.page.evaluate(s => {
+    return this.page.evaluate(([s, until]) => {
       const K = window.KARDASHEV, t0 = G.time, n = Math.round(s * 60), g0 = G.goal, news = [], st0 = K.status ? K.status() : null;
       // news is read in slices before old events are trimmed, so nothing that happened is missed
       let i0 = G.events.length;
       const read = () => { if (window.KARDASHEV.news) news.push(G.events.slice(i0)); };
       // what changed on screen is sampled every 10 s, so power that went out and came back is still told
       let st = st0; const seen = [];
-      for (let i = 0; i < n && !G.lost; i++) { tick(); if (G.events.length > 500) { read(); G.events.splice(0, G.events.length - 100); i0 = G.events.length; }
+      // until: stop early (api.js K.waitDone); otherwise say when the hand-crafting queue ran dry, so a long wait is seen as one
+      const u = until && K.waitDone && K.WAIT_UNTIL.includes(until) ? until : null, u0 = u ? K.waitStart() : null, q0 = G.queue.length; let stopped = null, dry = null;
+      for (let i = 0; i < n && !G.lost; i++) { tick();
+        if (u && K.waitDone(u, u0)) { stopped = u; break; }
+        if (q0 && dry === null && !G.queue.length) dry = +(G.time - t0).toFixed(1); if (G.events.length > 500) { read(); G.events.splice(0, G.events.length - 100); i0 = G.events.length; }
         if (K.remindSample && i % 600 === 599) K.remindSample();
         if (st && i % 600 === 599) { const s2 = K.status(); seen.push(...K.changes(st, s2).map(c => ({ ...c, at: +G.time.toFixed(0) }))); st = s2; } }
       read(); if (G.events.length > 500) G.events.splice(0, G.events.length - 100);
@@ -139,8 +143,8 @@ export class Game {
       const g = GOALS[G.goal];
       const rem = K.reminder ? K.reminder({ tool: 'kardashev_wait', ok: true }) : null;
       const brief = K.disclose ? K.disclose() : [];
-      return { result: { ...(rem ? { reminder: rem.text } : {}), ok: true, waited: +(G.time - t0).toFixed(1), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}), ...(brief.length ? { briefing: brief } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
-    }, s);
+      return { result: { ...(rem ? { reminder: rem.text } : {}), ok: true, waited: +(G.time - t0).toFixed(1), ...(stopped ? { stopped: `${stopped}: ended early` } : until && !u ? { ignored: `until must be one of ${K.WAIT_UNTIL.join(', ')}` } : {}), ...(!stopped && dry !== null && dry < +(G.time - t0) - 1 ? { handCrafting: `the queue was empty after ${dry} s of this wait (until: "crafted" stops there)` } : {}), ...(G.queue.length ? { craftingLeft: Math.ceil(K.craftSeconds()) } : {}), milestonesReached: GOALS.slice(g0, G.goal).map(x => x.name), nextMilestone: g ? { name: g.name, progress: g.check(G) } : null, ...(told.length ? { news: told } : {}), ...(brief.length ? { briefing: brief } : {}) }, gameSeconds: +(G.time - t0).toFixed(2) };
+    }, [s, until]);
   }
 
   // everything the scoreboard needs, read straight from the game state

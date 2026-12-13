@@ -135,6 +135,30 @@ ok('their land growing over a building is news', !(before.news || []).some(x => 
 // round 7: loss news named only rough spots; now each lost building and where
 const lostN = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].find(e => e.type === 'stone-furnace'); return KARDASHEV.news([{ type: 'fall', e: { type: e.type, x: e.x, y: e.y } }]).find(x => x.type === 'buildings-lost'); });
 ok('loss news names each lost building and where', lostN && /^stone-furnace \d+,\d+$/.test(lostN.which), JSON.stringify(lostN));
+// round 7: Haiku waited 3,863 s with a hand-craft queue, 1,818 s of it after the queue was empty
+await g.page.evaluate(() => { G.queue.length = 0; G.inv['iron-plate'] = 200; });
+const cr = await call('kardashev_craft', { recipe: 'iron-gear', count: 10 });
+ok('craft says when the queue is ready', cr.ok && cr.readyIn > 0 && cr.readyIn < 30, JSON.stringify(cr));
+const wu = await call('kardashev_wait', { seconds: 300, until: 'crafted' });
+const qn = await g.page.evaluate(() => G.queue.length);
+ok('wait until crafted stops when the queue is empty', wu.ok && wu.waited < 30 && /crafted/.test(wu.stopped || '') && qn === 0 && !wu.ignored, JSON.stringify(wu));
+await call('kardashev_craft', { recipe: 'iron-gear', count: 4 });
+const wl = await call('kardashev_wait', { seconds: 60 });
+ok('a long wait says when hand crafting ran dry', /queue was empty after [\d.]+ s/.test(wl.handCrafting || ''), JSON.stringify(wl));
+// round 7: Sonnet stood on a tile next to its stairs and was refused 7 times (the rule was 1.3 tiles from their middle)
+const sp = await g.page.evaluate(() => { const p = G.player, P = G.planet, x = Math.floor(p.x) + 1, y = Math.floor(p.y) + 1, id = 'test-stairs';
+  P.ents.set(id, { id, k: 'stairs', type: 'mine-stairs', x, y, pair: { z: 0, x: x + 5, y } }); p.x = x - 1 + 0.02; p.y = y - 1 + 0.02;
+  const ok = useStairs(), far = +Math.hypot(x + 0.5 - (x - 1 + 0.02), y + 0.5 - (y - 1 + 0.02)).toFixed(2), moved = Math.floor(p.x) === x + 5; P.ents.delete(id); p.x = x - 1 + 0.5; p.y = y - 1 + 0.5; return { ok, far, moved }; });
+ok('stairs work from the far corner of a tile next to them', sp.ok && sp.moved && sp.far > 1.3, JSON.stringify(sp));
+// round 7: "2 Stone furnaces out of fuel" gave one spot; a person sees an icon over each
+await g.page.evaluate(() => { G.inv['stone-furnace'] = 2; });
+{ const pp = await g.page.evaluate(() => [Math.floor(G.player.x), Math.floor(G.player.y)]); let k = 0;
+  for (const [dx, dy] of [[-3, 3], [3, 3], [-3, -3], [3, -3], [0, 4], [4, 0], [-4, 0], [0, -4]]) { if (k >= 2) break; if ((await call('kardashev_place', { item: 'stone-furnace', x: pp[0] + dx, y: pp[1] + dy })).ok) k++; } }
+await g.page.evaluate(() => { for (const e of [...G.planet.ents.values()]) if (e.k === 'furnace') { e.fuel = null; e.energy = 0; e.inp = { item: 'iron-ore', n: 5 }; } });
+await call('kardashev_wait', { seconds: 70 });
+const fw = (await g.page.evaluate(() => KARDASHEV.warnings())).find(w => /furnaces? out of fuel/.test(w.warning));
+const nf = await g.page.evaluate(() => [...G.planet.ents.values()].filter(e => e.k === 'furnace').length);
+ok('a fuel warning lists each building out of fuel', nf >= 2 && fw && (fw.each || '').split(';').length === nf, JSON.stringify({ fw, nf }));
 const sto = await call('kardashev_state', { only: ['inventory', 'goal', 'nope'] });
 ok('state returns only the parts asked for', sto.ok && sto.inventory && sto.goal && !sto.research && !sto.power && /nope: not a part of state/.test(sto.unknownParts || ''), JSON.stringify(sto).slice(0, 300));
 

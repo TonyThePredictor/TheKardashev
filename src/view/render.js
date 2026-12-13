@@ -279,25 +279,36 @@ function beltPath(e, px, py, S) {
   return [cx + inD[0] * S / 2, cy + inD[1] * S / 2, cx, cy, cx + dx * S / 2, cy + dy * S / 2];
 }
 function bez(p, t) { const a = 1 - t; return [a * a * p[0] + 2 * a * t * p[2] + t * t * p[4], a * a * p[1] + 2 * a * t * p[3] + t * t * p[5]]; }
+// Belts are a low conveyor: two painted rails with an ink edge, a dark bed of slats that travel with the cargo, and
+// pale arrows that show the way. beltShadow() is its own pass so one tile's shadow never lands on its neighbour's bed.
+function beltShadow(c, e, px, py, S) {
+  const p = beltPath(e, px + S * 0.07, py + S * 0.1, S);
+  c.lineCap = 'butt'; c.strokeStyle = 'rgba(10,14,8,.3)'; c.lineWidth = S * 0.96; c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]); c.stroke();
+}
 function drawBelt(c, e, px, py, S, time) {
   if (e.halt) time = (e.haltT ??= time); else e.haltT = undefined; // a belt switched off by its wire stands still
-  const p = beltPath(e, px, py, S);
+  const p = beltPath(e, px, py, S), col = BELT_COL[e.type];
   c.lineCap = 'butt';
   c.beginPath(); c.moveTo(p[0], p[1]); c.quadraticCurveTo(p[2], p[3], p[4], p[5]);
-  if (GFX.hd) { c.strokeStyle = 'rgba(15,12,10,.75)'; c.lineWidth = S * 0.96; c.stroke(); }
-  c.strokeStyle = BELT_COL[e.type]; c.lineWidth = S * 0.86; c.stroke();
-  if (GFX.hd) { c.strokeStyle = 'rgba(255,236,190,.35)'; c.lineWidth = S * 0.74; c.stroke(); c.strokeStyle = shade2(BELT_COL[e.type], -0.35); c.lineWidth = S * 0.7; c.stroke(); }
-  c.strokeStyle = '#2a2724'; c.lineWidth = S * 0.66; c.stroke();
-  if (GFX.hd) { c.strokeStyle = '#36322d'; c.lineWidth = S * 0.5; c.stroke(); }
-  // lane divider
-  c.strokeStyle = 'rgba(0,0,0,.35)'; c.lineWidth = Math.max(1, S * 0.03); c.stroke();
+  const band = (w, st) => { c.strokeStyle = st; c.lineWidth = S * w; c.stroke(); };
+  band(0.98, INK); band(0.9, col);
+  if (GFX.hd) { band(0.84, shade2(col, 0.38)); band(0.79, col); band(0.74, shade2(col, -0.3)); }
+  band(0.7, INK); band(0.64, '#2b2824');
+  if (GFX.hd) band(0.5, '#34302b');
   if (BUILD[e.type].tunnel) { drawTunnelHood(c, e, px, py, S); return; }
-  // chevrons
+  // slats and arrows ride the bed at belt speed, one of each every half tile
   const off = (time * BUILD[e.type].speed) % 0.5;
-  c.strokeStyle = 'rgba(120,112,100,.9)'; c.lineWidth = Math.max(1, S * 0.07);
-  for (let t = off; t < 1; t += 0.5) {
-    const [x, y] = bez(p, t), [x2, y2] = bez(p, Math.min(1, t + 0.01)), a = Math.atan2(y2 - y, x2 - x);
-    c.beginPath(); c.moveTo(x - Math.cos(a - 0.9) * S * 0.2, y - Math.sin(a - 0.9) * S * 0.2); c.lineTo(x, y); c.lineTo(x - Math.cos(a + 0.9) * S * 0.2, y - Math.sin(a + 0.9) * S * 0.2); c.stroke();
+  for (let t = off - 0.25; t < 1; t += 0.25) {
+    if (t < 0.02 || t > 0.98) continue;
+    const [x, y] = bez(p, t), [x2, y2] = bez(p, Math.min(1, t + 0.01)), a = Math.atan2(y2 - y, x2 - x), arrow = Math.round((t - off) / 0.25) % 2 === 0;
+    if (arrow) {
+      c.strokeStyle = 'rgba(226,212,180,.9)'; c.lineWidth = Math.max(1, S * 0.065); c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(x - Math.cos(a - 0.95) * S * 0.17, y - Math.sin(a - 0.95) * S * 0.17); c.lineTo(x, y); c.lineTo(x - Math.cos(a + 0.95) * S * 0.17, y - Math.sin(a + 0.95) * S * 0.17); c.stroke();
+    } else if (S > 12) {
+      const nx = -Math.sin(a) * S * 0.3, ny = Math.cos(a) * S * 0.3;
+      c.strokeStyle = 'rgba(0,0,0,.5)'; c.lineWidth = Math.max(1, S * 0.05); c.beginPath(); c.moveTo(x - nx, y - ny); c.lineTo(x + nx, y + ny); c.stroke();
+      c.strokeStyle = 'rgba(255,244,220,.13)'; c.lineWidth = Math.max(1, S * 0.025); c.beginPath(); c.moveTo(x - nx + Math.cos(a) * S * 0.035, y - ny + Math.sin(a) * S * 0.035); c.lineTo(x + nx + Math.cos(a) * S * 0.035, y + ny + Math.sin(a) * S * 0.035); c.stroke();
+    }
   }
 }
 // where a belt ends: a lip reaching into the side of the belt it loads onto, or a stop bar where it
@@ -307,15 +318,17 @@ function drawBeltJoin(c, e, px, py, S) {
   const n = e.next, [dx, dy] = DIRS[e.dir], cx = px + S / 2 + dx * S / 2, cy = py + S / 2 + dy * S / 2;
   if (n && n.k === 'belt' && n.dir !== e.dir && n.inFrom < 0) { // side-loading onto n's near lane
     c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2); // facing up: the lip goes to y < 0
-    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.43, -S * 0.16, S * 0.86, S * 0.16);
-    c.fillStyle = '#2a2724'; c.fillRect(-S * 0.33, -S * 0.2, S * 0.66, S * 0.2);
+    c.fillStyle = INK; c.fillRect(-S * 0.49, -S * 0.16, S * 0.98, S * 0.16);
+    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.45, -S * 0.16, S * 0.9, S * 0.16);
+    c.fillStyle = INK; c.fillRect(-S * 0.35, -S * 0.2, S * 0.7, S * 0.2);
+    c.fillStyle = '#2b2824'; c.fillRect(-S * 0.32, -S * 0.2, S * 0.64, S * 0.2);
     c.strokeStyle = 'rgba(240,214,150,.95)'; c.lineWidth = Math.max(1.5, S * 0.08); c.lineJoin = 'round';
     c.beginPath(); c.moveTo(-S * 0.18, S * 0.02); c.lineTo(0, -S * 0.16); c.lineTo(S * 0.18, S * 0.02); c.stroke();
     c.restore();
   } else if (!n && S > 10) { // a dead end
     c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
-    c.fillStyle = '#17140f'; c.fillRect(-S * 0.45, -S * 0.01, S * 0.9, S * 0.1);
-    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.45, S * 0.01, S * 0.9, S * 0.04);
+    c.fillStyle = INK; c.fillRect(-S * 0.49, -S * 0.04, S * 0.98, S * 0.15);
+    c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.45, -S * 0.005, S * 0.9, S * 0.075);
     c.restore();
   }
 }
@@ -324,21 +337,23 @@ function drawTunnelHood(c, e, px, py, S) {
   const cx = px + S / 2, cy = py + S / 2;
   c.save(); c.translate(cx, cy); c.rotate(e.dir * Math.PI / 2);
   const out = e.role === 'out', y0 = out ? 0 : -S / 2;
-  c.fillStyle = '#3b3631'; rr(c, -S * 0.46, y0, S * 0.92, S / 2, S * 0.1); c.fill();
-  c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.46, out ? S * 0.38 : y0, S * 0.92, S * 0.12);
+  c.fillStyle = lg(c, -S * 0.46, 0, S * 0.46, 0, '#5d554c', '#38322c'); rr(c, -S * 0.47, y0, S * 0.94, S / 2, S * 0.1); c.fill(); c.strokeStyle = INK; c.lineWidth = Math.max(1, S * 0.045); c.stroke();
+  c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.44, out ? S * 0.36 : y0 + S * 0.03, S * 0.88, S * 0.11);
   c.fillStyle = '#141210'; c.fillRect(-S * 0.32, out ? 0 : -S * 0.07, S * 0.64, S * 0.07);
   if (!e.role && !e.icon) { c.fillStyle = 'rgba(255,90,60,.8)'; c.beginPath(); c.arc(0, -S * 0.25, S * 0.07, 0, 7); c.fill(); }
   c.restore();
 }
 function drawBeltItems(c, e, px, py, S) {
-  const p = beltPath(e, px, py, S), s = S * 0.3, len = e.len || 1, hood = BUILD[e.type].tunnel && e.role;
+  const p = beltPath(e, px, py, S), s = S * 0.38, len = e.len || 1, hood = BUILD[e.type].tunnel && e.role;
   for (const it of e.items) {
     if (hood === 'in' && it.pos > 0.45) continue; // under the ground
     if (hood === 'out' && it.pos < 0.5) continue;
     const t = Math.min(1, it.pos / (hood === 'in' ? 1 : len));
     const [x, y] = bez(p, t), [x2, y2] = bez(p, Math.min(1, t + 0.02)), [x0, y0] = bez(p, Math.max(0, t - 0.02));
     const tx = x2 - x0, ty = y2 - y0, l = Math.hypot(tx, ty) || 1, sg = it.lane ? 1 : -1, o = S * 0.17;
-    c.drawImage(icon(it.item), x - ty / l * o * sg - s / 2, y + tx / l * o * sg - s / 2, s, s);
+    const ix = x - ty / l * o * sg, iy = y + tx / l * o * sg;
+    if (S > 12) { c.fillStyle = 'rgba(0,0,0,.4)'; c.beginPath(); c.ellipse(ix + s * 0.06, iy + s * 0.3, s * 0.4, s * 0.17, 0, 0, 7); c.fill(); }
+    c.drawImage(icon(it.item), ix - s / 2, iy - s * 0.56, s, s);
   }
 }
 function stopNum(e) { const P = G.layers[-e.z]; return P ? stopsOf(P).indexOf(e) + 1 : 0; }
@@ -1211,6 +1226,7 @@ function draw(time, ui) {
     ctx.fillStyle = 'rgba(80,170,255,.13)';
     for (const e of vis) if (e.k === 'pole' || e.k === 'lift') ctx.fillRect(ox + (e.x - 2) * S, oy + (e.y - 2) * S, S * (e.w + 4), S * (e.h + 4));
   }
+  for (const e of vis) if (e.k === 'belt') beltShadow(ctx, e, ox + e.x * S, oy + e.y * S, S);
   for (const e of vis) if (e.k === 'belt') drawBelt(ctx, e, ox + e.x * S, oy + e.y * S, S, time);
   for (const e of vis) if (e.k === 'belt') drawBeltJoin(ctx, e, ox + e.x * S, oy + e.y * S, S);
   for (const e of vis) if (e.k === 'belt') drawBeltItems(ctx, e, ox + e.x * S, oy + e.y * S, S);

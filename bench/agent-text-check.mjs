@@ -7,6 +7,10 @@
 import assert from 'node:assert/strict';
 import { Game } from './game.mjs';
 import { present } from './present.mjs';
+import { RunLog, act } from './run-log.mjs';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const g = await Game.open();
 let n = 0; const ok = (name, c, detail = '') => { assert.ok(c, name + ' ' + detail); n++; console.log('ok  ' + name); };
@@ -187,6 +191,30 @@ const fc = await g.page.evaluate(() => {
 const cl = await call('kardashev_collect', { chests: true });
 const left = await g.page.evaluate(([x, y]) => G.planet.entAt(x, y).inv['iron-plate'] || 0, fc);
 ok('collect with chests leaves a chest an inserter loads a machine from', fc && left === 20 && /inserter loads a machine/.test(cl.leftAlone || ''), JSON.stringify({ fc, left, cl }).slice(0, 300));
+
+// round 8: Opus and Sonnet wrote their own runners because a batch stops at the first failure
+const bad = { tool: 'mine', input: { x: -5, y: -5 } }, good = { tool: 'state', input: { only: ['inventory'] } };
+const bs = await call('kardashev_batch', { steps: [bad, good] });
+ok('a batch still stops at the first failure', bs.ok === false && bs.stoppedAt === 1 && bs.ran === 1, JSON.stringify(bs).slice(0, 300));
+const bk = await call('kardashev_batch', { steps: [bad, good, bad], keepGoing: true });
+ok('keepGoing runs every step and lists the failed ones', bk.ok === false && bk.ran === 3 && !bk.stoppedAt && JSON.stringify(bk.failed) === '[1,3]' && bk.results[1].ok && !bk.ignored, JSON.stringify(bk).slice(0, 300));
+const bkh = present(bk, { tool: 'kardashev_batch', input: { keepGoing: true }, bench: '' }).headline;
+ok('the failed steps of a keepGoing batch lead what the agent reads', /^BATCH: 2 of 3 steps failed: step 1 \(mine\)/.test(bkh || ''), bkh);
+const rdir = fs.mkdtempSync(path.join(os.tmpdir(), 'kgo-'));
+const rlog = new RunLog({ dir: rdir, scenario: 'sandbox', player: 'agent-text-check', kind: 'ai', model: 'none' });
+const hk = (await act(g, rlog, 'kardashev_batch', { steps: [bad, good], keepGoing: true })).result;
+const hs = (await act(g, rlog, 'kardashev_batch', { steps: [bad, good] })).result;
+ok('the benchmark harness runs keepGoing batches the same way', hk.ran === 2 && JSON.stringify(hk.failed) === '[1]' && !hk.stoppedAt && hs.ran === 1 && hs.stoppedAt === 1, JSON.stringify({ hk, hs }).slice(0, 400));
+fs.rmSync(rdir, { recursive: true, force: true });
+
+// round 8: feeding wood to furnaces burning coal said only "nothing within reach takes wood"
+const fzc = await g.page.evaluate(() => { let k = 0; for (const e of G.planet.ents.values()) if (e.k === 'furnace' && Math.hypot(e.x + 0.5 - G.player.x, e.y + 0.5 - G.player.y) < 8) { e.fuel = { item: 'coal', n: 5 }; k++; } G.inv.wood = 10; return k; });
+const fdw = await call('kardashev_feed', { item: 'wood', types: ['stone-furnace'] });
+ok('feeding a fuel says which buildings hold another fuel', fzc > 0 && !fdw.ok && /hold coal in their fuel slot \(stone-furnace \d+,\d+/.test(fdw.error) && /feed coal instead/.test(fdw.error), JSON.stringify({ fzc, fdw }));
+
+// round 8: the mood said hostile from -20, but raids start below -40
+const moods = await g.page.evaluate(() => [-10, -30, -40, -41, -70].map(REL_TEXT));
+ok('hostile starts where raids do (below -40), cold before it', JSON.stringify(moods) === '["wary","cold","cold","hostile","furious"]', JSON.stringify(moods));
 
 await g.close();
 console.log(n + ' checks passed');

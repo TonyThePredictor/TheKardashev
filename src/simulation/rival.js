@@ -15,7 +15,8 @@ const RIVAL = {
   raidEvery: [100, 200],             // seconds between raids while hostile
   unitSpeed: 2.2,
 };
-const REL_TEXT = r => r >= 60 ? 'friendly' : r >= 20 ? 'warm' : r > -20 ? 'wary' : r > -60 ? 'hostile' : 'furious';
+// hostile means they raid: raids start below -40 (rivalTick), so -20 to -40 is cold, not hostile yet
+const REL_TEXT = r => r >= 60 ? 'friendly' : r >= 20 ? 'warm' : r > -20 ? 'wary' : r >= -40 ? 'cold' : r > -60 ? 'hostile' : 'furious';
 const rivalOf = wid => G.rivals && G.rivals[wid];
 const rivalAlive = r => r && !['gone', 'assimilated', 'ours'].includes(r.state);
 const isRivalEnt = e => e && BUILD[e.type] && !!BUILD[e.type].rival;

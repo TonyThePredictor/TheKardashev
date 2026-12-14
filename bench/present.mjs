@@ -163,6 +163,11 @@ export function headline(r) {
     const s = r.results[r.results.length - 1] || {};
     items.push([4, `BATCH STOPPED at step ${r.stoppedAt} of ${r.of} (${String(s.tool || '').replace('kardashev_', '')}): ${s.error || 'failed'}`]);
   }
+  // keepGoing: every step ran; name the ones that failed
+  if (Array.isArray(r.results) && r.ok === false && Array.isArray(r.failed) && r.failed.length) {
+    const f = r.failed.map(n => r.results.find(x => x && x.step === n) || { step: n });
+    items.push([4, `BATCH: ${f.length} of ${r.of} steps failed: ` + f.slice(0, 3).map(x => `step ${x.step} (${String(x.tool || '').replace('kardashev_', '')}): ${cut(x.error || 'failed', 90)}`).join('; ') + (f.length > 3 ? `; +${f.length - 3} more` : '')]);
+  }
   if (!items.length) return null;
   items.sort((a, b) => a[0] - b[0]);
   const [rank, line] = items[0], more = items.length - 1;

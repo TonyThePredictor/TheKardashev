@@ -152,16 +152,16 @@ export async function act(game, log, tool, input = {}, why) {
   const steps = input && input.steps;
   const bad = !Array.isArray(steps) || !steps.length ? 'steps: give a list of {tool, input}' : steps.length > BATCH_MAX ? `at most ${BATCH_MAX} steps in one batch` : null;
   if (bad) return { result: { ok: false, error: bad }, gameSeconds: 0, metrics: await game.metrics() };
-  const results = []; let secs = 0, m = null, ok = true;
+  const results = [], fails = [], keepGoing = !!(input && input.keepGoing); let secs = 0, m = null, ok = true, stopped = false;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i] || {}, raw = String(st.tool || ''), name = raw.startsWith('kardashev_') ? raw : 'kardashev_' + raw;
     const out = name === 'kardashev_batch' || name === REPORT_TOOL ? { result: { ok: false, error: name === REPORT_TOOL ? 'kardashev_report_bug is its own call, not a batch step' : 'a batch cannot hold another batch' }, gameSeconds: 0, m: await game.metrics() } : await one(name, st.input || {}, i === 0, i + 1);
     secs += out.gameSeconds || 0; m = out.m;
     const failed = !out.result || out.result.ok === false;
     results.push({ step: i + 1, tool: name, ...compact(out.result, failed || i === steps.length - 1) });
-    if (failed) { ok = false; break; }
+    if (failed) { ok = false; fails.push(i + 1); if (!keepGoing || (out.result && out.result.budgetSpent)) { stopped = true; break; } }
   }
   // reminders from any step go first in the batch's result, so they are read
   const rems = results.map(r => r.reminder).filter(Boolean);
-  return { result: { ...(rems.length ? { reminder: rems.join(' ') } : {}), ok, ran: results.length, of: steps.length, ...(ok ? {} : { stoppedAt: results.length }), results }, gameSeconds: +secs.toFixed(2), metrics: m };
+  return { result: { ...(rems.length ? { reminder: rems.join(' ') } : {}), ok, ran: results.length, of: steps.length, ...(stopped ? { stoppedAt: results.length } : ok ? {} : { failed: fails }), results }, gameSeconds: +secs.toFixed(2), metrics: m };
 }

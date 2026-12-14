@@ -603,7 +603,19 @@ const API = {
       if (reachTo(e) > REACH) { far++; continue; }
       seen.add(e.id); list.push(e);
     }
-    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${kept ? ` (${kept} furnace${kept === 1 ? '' : 's'} smelting something else left alone: name stone-furnace in types to switch them)` : ''}${want ? ' among ' + [...want].join(', ') : ''}${far ? ` (${far} beyond reach do: walk closer)` : ''}`);
+    // fuel slots hold one fuel at a time: say which buildings in reach burn another fuel, or are full of this one
+    const fuelWhy = () => {
+      if (!isFuel(item)) return '';
+      const other = {}, full = []; let no = 0;
+      for (const e of G.planet.ents.values()) {
+        if (!e.fuel || !(e.fuel.n > 0) || e.k === 'rival' || (want && !want.has(e.type) && !want.has(e.k)) || reachTo(e) > REACH) continue;
+        if (e.fuel.item !== item) { (other[e.fuel.item] = other[e.fuel.item] || []).push(e); no++; } else if (!accepts(e, item)) full.push(e);
+      }
+      const parts = Object.entries(other).map(([f, es]) => `${es.length} hold ${f} in their fuel slot (${es.slice(0, 4).map(e => `${e.type} ${e.x},${e.y}`).join(', ')}${es.length > 4 ? ', ...' : ''})`);
+      if (full.length) parts.push(`${full.length} already have a full fuel slot of ${item}`);
+      return parts.length ? `: ${parts.join('; ')}${no ? `. A fuel slot takes one fuel at a time: feed ${Object.keys(other).join(' or ')} instead, or wait until it burns out` : ''}` : '';
+    };
+    if (!list.length) return fail(`nothing within reach (${REACH} tiles) takes ${item}${fuelWhy()}${kept ? ` (${kept} furnace${kept === 1 ? '' : 's'} smelting something else left alone: name stone-furnace in types to switch them)` : ''}${want ? ' among ' + [...want].join(', ') : ''}${far ? ` (${far} beyond reach do: walk closer)` : ''}`);
     list.sort((a, b) => a.y - b.y || a.x - b.x);
     let total = Math.min(G.inv[item], count ? Math.max(1, count | 0) : G.inv[item]);
     const each = per ? Math.max(1, per | 0) : Math.max(1, Math.floor(total / list.length)), fed = [];
@@ -612,7 +624,7 @@ const API = {
       const n = handInsert(e, item, Math.min(each, total)); if (!n) continue;
       invTake(G.inv, item, n); total -= n; fed.push({ type: e.type, x: e.x, y: e.y, inserted: n });
     }
-    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed, ...(far ? { outOfReach: `${far} more building(s) of those types are beyond reach: walk closer to feed them` } : {}), ...(kept ? { leftAlone: `${kept} furnace(s) smelting something else were not switched to ${furnaceRecipeFor(item).id}: name the furnace type in types to switch them` } : {}) } : fail(`every building within reach that takes ${item} is full`);
+    return fed.length ? { ok: true, item, buildings: fed.length, inserted: fed.reduce((a, f) => a + f.inserted, 0), left: G.inv[item] || 0, fed, ...(far ? { outOfReach: `${far} more building(s) of those types are beyond reach: walk closer to feed them` } : {}), ...(kept ? { leftAlone: `${kept} furnace(s) smelting something else were not switched to ${furnaceRecipeFor(item).id}: name the furnace type in types to switch them` } : {}) } : fail(`every building within reach that takes ${item} is full${fuelWhy()}`);
   },
   // take the output of every furnace, assembler and other machine within reach (chests too if asked)
   collect({ chests = false, types } = {}) {
@@ -996,7 +1008,8 @@ const TOOLS = [
   { name: 'kardashev_stairs', description: 'Take the mine stairs next to the engineer, down or up a layer.', inputSchema: { type: 'object', properties: {} }, run: () => API.stairs() },
 ];
 // Several actions in one call: cheaper for an agent (one round trip, one reply to
-// read) and the same game. Steps run in order and stop at the first failure.
+// read) and the same game. Steps run in order and stop at the first failure,
+// unless keepGoing: then every step runs and the failed ones are listed.
 // Each step is still one action, for any budget a benchmark keeps.
 const BATCH_MAX = 20;
 const compact = (r, full) => {
@@ -1006,10 +1019,10 @@ const compact = (r, full) => {
   const j = JSON.stringify(o);
   return j.length <= 400 ? o : { ok: o.ok, ...(o.error ? { error: o.error } : {}), ...(o.ignored ? { ignored: o.ignored } : {}), ...(o.theirLand ? { theirLand: o.theirLand } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
-async function runBatch(steps, signal, one) {
+async function runBatch(steps, signal, one, keepGoing) {
   if (!Array.isArray(steps) || !steps.length) return fail('steps: give a list of {tool, input}');
   if (steps.length > BATCH_MAX) return fail('at most ' + BATCH_MAX + ' steps in one batch');
-  const results = [];
+  const results = [], failed = [];
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i] || {}, name = String(st.tool || ''), extra = Object.keys(st).filter(k => k !== 'tool' && k !== 'input');
     const tool = name.startsWith('kardashev_') ? name : 'kardashev_' + name;
@@ -1020,19 +1033,20 @@ async function runBatch(steps, signal, one) {
     else {
       try { r = await one(tool, st.input || {}, signal); } catch (e) { r = fail(String(e && e.message || e)); }
     }
-    const last = i === steps.length - 1 || !r || r.ok === false;
+    const bad = !r || r.ok === false, last = i === steps.length - 1 || bad;
     results.push({ step: i + 1, tool, ...compact(r, last) });
-    if (!r || r.ok === false) return { ok: false, ran: i + 1, of: steps.length, stoppedAt: i + 1, results };
+    if (bad) failed.push(i + 1);
+    if (bad && (!keepGoing || (signal && signal.aborted))) return { ok: false, ran: i + 1, of: steps.length, stoppedAt: i + 1, results };
   }
-  return { ok: true, ran: steps.length, of: steps.length, results };
+  return failed.length ? { ok: false, ran: steps.length, of: steps.length, failed, results } : { ok: true, ran: steps.length, of: steps.length, results };
 }
 const runOne = (tool, input, signal) => {
   const t = TOOLS.find(t => t.name === tool);
   return t ? t.run(input, signal) : fail('unknown tool ' + tool);
 };
-TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' actions in order in one call, e.g. walk, mine, place, insert. Each step is {tool, input} with any other tool name and its input. Stops at the first step that fails and returns a short result per step (the last step, or the failed one, in full). In the benchmark a whole batch counts as one action.',
-  inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } } }, required: ['steps'] },
-  run: (a, s) => runBatch(a.steps, s, runOne) });
+TOOLS.push({ name: 'kardashev_batch', description: 'Run up to ' + BATCH_MAX + ' actions in order in one call, e.g. walk, mine, place, insert. Each step is {tool, input} with any other tool name and its input. Stops at the first step that fails, unless keepGoing is true: then every step runs and failed lists the steps that failed. Returns a short result per step (the last step and any failed one in full). In the benchmark a whole batch counts as one action.',
+  inputSchema: { type: 'object', properties: { steps: { type: 'array', minItems: 1, maxItems: BATCH_MAX, items: { type: 'object', properties: { tool: { type: 'string', description: 'a tool name, e.g. kardashev_mine (the kardashev_ prefix may be left out)' }, input: { type: 'object' } }, required: ['tool'] } }, keepGoing: { type: 'boolean', description: 'optional: run the later steps even when one fails' } }, required: ['steps'] },
+  run: (a, s) => runBatch(a.steps, s, runOne, !!a.keepGoing) });
 K.runBatch = runBatch;
 // seconds of hand crafting still queued (updateCrafting in sim.js)
 K.craftSeconds = () => G.queue.reduce((a, q) => a + (q.left - q.p) * Math.max(0.15, RECIPE[q.id].t * 0.75), 0);
@@ -1087,7 +1101,7 @@ K.changes = (a, b) => {
   if (b.power && b.power !== a.power) out.push({ type: 'power-out', why: b.power });
   if (!b.power && a.power) out.push({ type: 'power-back' });
   for (const t of b.warnings) if (!a.warnings.includes(t)) out.push({ type: 'warning', text: t, note: 'kardashev_state hud.warnings says where' });
-  if (b.mood && a.mood && b.mood !== a.mood) out.push({ type: 'relations', from: a.mood, to: b.mood, note: b.mood === 'hostile' || b.mood === 'furious' ? 'below -40 they raid: see kardashev_rivals' : undefined });
+  if (b.mood && a.mood && b.mood !== a.mood) out.push({ type: 'relations', from: a.mood, to: b.mood, note: b.mood === 'hostile' || b.mood === 'furious' ? 'below -40 they raid: see kardashev_rivals' : b.mood === 'cold' ? 'cold (-20 to -40): below -40 they turn hostile and raid' : undefined });
   if (b.war !== a.war && a.war !== undefined && b.war) out.push({ type: 'rival-state', from: a.war, to: b.war });
   if (b.storm && b.storm !== a.storm) out.push({ type: 'storm', storm: b.storm });
   if (!b.storm && a.storm) out.push({ type: 'storm-over' });

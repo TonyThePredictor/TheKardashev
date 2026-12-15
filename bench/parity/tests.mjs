@@ -848,6 +848,31 @@ export const TESTS = [
       const rv = await a.do('rivals'); need(rv.rivals.some(x => x.relationsPerMinute && x.relationsPerMinute['Climate damage'] < 0), 'rivals: the same cause');
     },
     judge: () => [true, 'reminder'] },
+  // Turning hostile: a warning first, then a raid that razes a few buildings and goes home (rules v13).
+  { name: 'raid-budget', system: 'hostile rival: warning, a bounded raid, raid over', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = -38; r.wasHostile = false; r.raidAt = 0; r.treaty = 'pact'; curWorld().climate = 60; // the pact keeps war off (until -90), so this stays a raid short of war
+    const P = G.planet; let n = 0; for (let j = -8; j <= 8 && n < 30; j += 2) for (let i = -10; i <= 10 && n < 30; i += 2) { const x = Math.round(G.player.x) + i, y = Math.round(G.player.y) + j; if (!P.inb(x, y)) continue; const k = P.idx(x, y); if (P.grid[k] || P.tile[k] === T_WATER || P.tile[k] === T_DEEP) continue; clearArea(P, x, y, 1, 1); P.place('chest', x, y, 0); n++; } } },
+    async play(a) {
+      const seen = new Map(); const note = w => { for (const n of (w.news || [])) if (!seen.has(n.type)) seen.set(n.type, n); };
+      for (let k = 0; k < 40 && !seen.has('raidover'); k++) note(await a.wait(20));
+      const u = need(seen.get('ultimatum'), 'no ultimatum news when they turned hostile: ' + [...seen.keys()]);
+      need(/raid comes in \d+ seconds unless relations climb back above -40/.test(u.note), 'ultimatum note: ' + u.note);
+      const rd = need(seen.get('raid'), 'no raid news'); need(/raze about \d+ buildings/.test(rd.note), 'raid note names no budget: ' + rd.note);
+      const over = need(seen.get('raidover'), 'raid never ended: ' + [...seen.keys()]); need(/razed \d+ building/.test(over.note), 'raidover note: ' + over.note);
+    },
+    judge: () => { let n = 0; for (const e of G.planet.ents.values()) if (e.type === 'chest') n++; const r = rivalHere(); return [n >= 18 && n < 30 && !r.raid, `${n} of 30 chests stand after the raid (razed ${30 - n})`]; } },
+  // A gift that lifts relations above -40 while raiders march turns them back.
+  { name: 'raid-gift', system: 'hostile rival: a gift mid-raid turns the raiders back', give: { items: { 'copper-plate': 100, 'iron-plate': 100 }, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = -42; r.wasHostile = true; r.raidAt = G.time + 2;
+    const P = G.planet; let n = 0; for (let j = -8; j <= 8 && n < 30; j += 2) for (let i = -10; i <= 10 && n < 30; i += 2) { const x = Math.round(G.player.x) + i, y = Math.round(G.player.y) + j; if (!P.inb(x, y)) continue; const k = P.idx(x, y); if (P.grid[k] || P.tile[k] === T_WATER || P.tile[k] === T_DEEP) continue; clearArea(P, x, y, 1, 1); P.place('chest', x, y, 0); n++; } } },
+    async play(a) {
+      let w = await a.wait(5); need((w.news || []).some(n => n.type === 'raid'), 'no raid: ' + JSON.stringify(w.news));
+      const rv = await a.do('rivals'); const me = rv.rivals.find(q => q.met); need(me.raid && me.raid.fighters > 0, 'rivals: no raid shown ' + JSON.stringify(me.raid));
+      await a.do('diplomacy', { planet: me.planet, action: 'gift' });
+      let over = null; for (let k = 0; k < 30 && !over; k++) { w = await a.wait(10); over = (w.news || []).find(n => n.type === 'raidover'); }
+      need(over && /turned back/.test(over.note), 'raid did not turn back after the gift: ' + JSON.stringify(over));
+    },
+    judge: () => { let n = 0; for (const e of G.planet.ents.values()) if (e.type === 'chest') n++; return [n === 30 && !rivalHere().raid, `${n} of 30 chests stand`]; } },
   // A boiler about to run dry shows a warning with how long its fuel lasts.
   { name: 'warn-fuel', system: 'warning: boiler fuel running out', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 10 } },
     async play(a) {

@@ -1648,6 +1648,8 @@ function drawWar(ctx, P, ox, oy, S, time, vis) {
     const cx = ox + (r.hx + 2.5) * S, cy = oy + (r.hy + 2.5) * S, R = r.claim * S;
     ctx.save(); ctx.globalAlpha = r.contact ? 0.55 : 0.25; ctx.strokeStyle = r.state === 'war' ? '#ff5a4a' : r.color; ctx.lineWidth = Math.max(1.5, S * 0.08); ctx.setLineDash([S * 0.5, S * 0.35]);
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 0.06; ctx.fillStyle = r.color; ctx.fill(); ctx.restore();
+    // where their land will reach in 10 minutes: a fainter, finer ring, so growth over your buildings is seen coming
+    if (r.contact && r.state !== 'assimilated' && r.claim < 42) { const R2 = claimIn(r, RAID.soon) * S; if (R2 - R > S * 0.3) { ctx.save(); ctx.globalAlpha = 0.3; ctx.strokeStyle = r.color; ctx.lineWidth = Math.max(1, S * 0.04); ctx.setLineDash([S * 0.15, S * 0.45]); ctx.beginPath(); ctx.arc(cx, cy, R2, 0, 7); ctx.stroke(); ctx.restore(); } }
     if (r.contact && S > 10) { ctx.font = `700 ${Math.max(12, S * 0.5)}px Barlow Condensed, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(r.name.replace(/^the /, 'The ') + (r.state === 'war' ? ' · at war' : ''), cx + 1, cy - 3.2 * S + 1); ctx.fillStyle = r.state === 'war' ? '#ff8a7a' : '#efe2ff'; ctx.fillText(r.name.replace(/^the /, 'The ') + (r.state === 'war' ? ' · at war' : ''), cx, cy - 3.2 * S); }
   }
   for (const u of G.units || []) {

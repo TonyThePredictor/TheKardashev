@@ -888,6 +888,17 @@ export const TESTS = [
       need(over && /turned back/.test(over.note), 'raid did not turn back after the gift: ' + JSON.stringify(over));
     },
     judge: () => { let n = 0; for (const e of G.planet.ents.values()) if (e.type === 'chest') n++; return [n === 30 && !rivalHere().raid, `${n} of 30 chests stand`]; } },
+  // A union takes the rival's outposts, towers and walls down: the news must not call them your losses.
+  { name: 'union-news', system: 'peaceful union: their buildings coming down are not your losses', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = 95; r.treaty = 'alliance'; r.ind = 0;
+    const P = G.planet; for (let i = 0; i < 4; i++) { const x = r.hx - 3 + i * 2, y = r.hy - 3; if (!P.inb(x, y)) continue; clearArea(P, x, y, 1, 1); const e = P.place('rival-wall', x, y, 0); if (e) e.rid = r.w; } } },
+    async play(a) {
+      const rv = await a.do('rivals'); const me = rv.rivals.find(q => q.met);
+      const d = await a.do('diplomacy', { planet: me.planet, action: 'union' }); const news = d.news || [];
+      need(!news.some(n => n.type === 'buildings-lost'), 'union reported as your buildings lost: ' + JSON.stringify(news));
+      const j = news.find(n => n.type === 'assimilated'); need(j && j.theirBuildingsCleared > 0 && /none of your own/.test(j.note), 'union news does not say their buildings came down: ' + JSON.stringify(news));
+    },
+    judge: () => [rivalHere().state === 'assimilated', 'assimilated'] },
   // A boiler about to run dry shows a warning with how long its fuel lasts.
   { name: 'warn-fuel', system: 'warning: boiler fuel running out', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 10 } },
     async play(a) {

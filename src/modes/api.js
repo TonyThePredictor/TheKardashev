@@ -1078,9 +1078,11 @@ async function registerWebMCP() {
 const NEWS_SKIP = new Set(['gain', 'crafted', 'dig', 'dust', 'creak', 'closewin', 'pickup', 'layer', 'wet', 'sapling', 'dronebuilt', 'rockhit', 'stormhit', 'strike', 'warhit', 'full', 'collector', 'miner']);
 const plain = h => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
 K.news = evs => {
-  const out = [], lost = {}, where = new Set(), which = []; let raidHits = 0;
+  const out = [], lost = {}, where = new Set(), which = [], theirs = {}; let raidHits = 0;
   for (const ev of evs) {
     if (ev.type === 'warhit' && !ev.rival) raidHits++;
+    // a rival's own buildings coming down (a union, a war won, your squads) are not your losses
+    if (ev.type === 'fall' && ev.e && BUILD[ev.e.type] && BUILD[ev.e.type].rival) { theirs[ev.e.type] = (theirs[ev.e.type] || 0) + 1; continue; }
     if (ev.type === 'fall' && ev.e) { lost[ev.e.type] = (lost[ev.e.type] || 0) + 1; where.add(`${ev.e.x},${ev.e.y}`); which.push(`${ev.e.type} ${ev.e.x},${ev.e.y}`); continue; }
     if (ev.type === 'full' && !out.some(o => o.type === 'full')) { out.push({ type: 'full', note: `pockets full: ${PLAYER_SLOTS} stacks is all the engineer can carry; what did not fit was not taken` }); continue; }
     if (NEWS_SKIP.has(ev.type)) continue;
@@ -1094,6 +1096,8 @@ K.news = evs => {
     if (ev.type === 'raidover') o.note = `the raid is over: they razed ${ev.razed} building${ev.razed === 1 ? '' : 's'} and ` + (ev.why === 'relations' ? 'turned back because relations climbed above -40' : ev.why === 'budget' ? 'went home, their point made; the next comes while relations stay below -40' : 'the last of them fell');
     out.push(o);
   }
+  const nTheirs = Object.values(theirs).reduce((a, b) => a + b, 0);
+  if (nTheirs) { const joined = out.find(o => o.type === 'assimilated'); if (joined) { joined.theirBuildingsCleared = nTheirs; joined.note = `their outposts, works, towers and walls (${nTheirs}) came down; their capital stays and works for you now (none of your own buildings were lost)`; } else out.push({ type: 'rival-buildings-down', n: nTheirs, byType: theirs, note: 'buildings of a rival people came down; none of them were yours' }); }
   const n = Object.values(lost).reduce((a, b) => a + b, 0);
   if (n) out.unshift({ type: 'buildings-lost', n, byType: lost, cause: raidHits ? 'raiders destroyed them (see kardashev_rivals)' : 'cave-ins, storms, eruptions or sagging decks (see the other news)', near: [...where].slice(0, 6), which: which.slice(0, 16).join(', ') + (which.length > 16 ? ` and ${which.length - 16} more` : '') });
   return out.slice(0, 20);

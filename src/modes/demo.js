@@ -606,6 +606,7 @@ async function run2() {
   if (lab9) labs.push(lab9);
   await research('engines', 'Time-lapse: researching Engines.');
   a1.recipe = 'engine-unit'; stock(chestA, 'steel-plate', 50); stock(chestA, 'iron-gear', 50); stock(chestA, 'iron-plate', 100);
+  G.tech.done['oil-wells'] = true; // Oil prospecting, folded into the same time-lapse
   await research('oil-processing', 'Time-lapse: researching Oil processing.');
 
   // ---- the oil field ----
@@ -630,6 +631,7 @@ async function run2() {
   ui.look = [...R(38, 37)]; say('Chemistry packs run: relay boards, engine units and sulfur in, packs out, into the lab.'); await warp(5, 8);
   await research('advanced-smelting', 'Time-lapse: Advanced smelting, for steel furnaces and concrete.');
   await research('railways', 'Time-lapse: Railways. The next coal field is too far away for a belt.');
+  G.tech.done.locomotives = true; // Freight trains, folded into the same time-lapse
 
   // ---- site two: the coal outpost, by rail and road ----
   ui.zoomTo = 0.55;

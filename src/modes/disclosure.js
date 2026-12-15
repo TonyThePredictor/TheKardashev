@@ -32,7 +32,7 @@ const SYSTEMS = {
   rivals:     { title: 'Rivals: the people next door', open: anyContact, how: 'opens at first contact with a rival people' },
   climate:    { title: 'Climate damage, storms and shortcuts', open: climateFelt, how: 'opens when climate damage reaches 5% or a shortcut research (Forced draught, Gas venting...) is done' },
   people:     { title: 'People: homes, food, workers', tech: ['housing'] },
-  oil:        { title: 'Oil, the distiller and chemistry', tech: ['oil-processing'] },
+  oil:        { title: 'Oil, the distiller and chemistry', tech: ['oil-wells', 'oil-processing'] },
   trains:     { title: 'Trains', tech: ['railways'] },
   signals:    { title: 'Signal wiring', tech: ['signal-wiring'] },
   nuclear:    { title: 'Nuclear power', tech: ['nuclear-power', 'cold-fusion'] },

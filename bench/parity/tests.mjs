@@ -899,6 +899,15 @@ export const TESTS = [
       const j = news.find(n => n.type === 'assimilated'); need(j && j.theirBuildingsCleared > 0 && /none of your own/.test(j.note), 'union news does not say their buildings came down: ' + JSON.stringify(news));
     },
     judge: () => [rivalHere().state === 'assimilated', 'assimilated'] },
+  // A lost war ends the game and stops the clock: every call must say so and return, never wait for time that will not pass.
+  { name: 'game-over', system: 'lost war: calls end at once and say the game is over', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.state = 'war'; lose(r); } },
+    async play(a) {
+      const x = Math.round((await a.do('state')).player.x) + 6, y = Math.round((await a.do('state')).player.y);
+      const w = await a.call('walk', { x, y }); need(w.ok === false && /game is over/.test(w.error), 'walk after the loss: ' + JSON.stringify(w).slice(0, 300));
+      const t = await a.wait(30); need(t.ok === false && t.gameOver && /absorbed/.test(t.error), 'wait after the loss: ' + JSON.stringify(t).slice(0, 300));
+    },
+    judge: () => [!!G.lost, 'lost'] },
   // A boiler about to run dry shows a warning with how long its fuel lasts.
   { name: 'warn-fuel', system: 'warning: boiler fuel running out', give: { items: { ...STEAM_KIT, lab: 1, 'red-science': 10 } },
     async play(a) {

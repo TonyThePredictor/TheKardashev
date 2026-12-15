@@ -130,7 +130,7 @@ const compact = (r, full) => {
   const j = JSON.stringify(r);
   return j.length <= 400 ? r : { ...(r.reminder ? { reminder: r.reminder } : {}), ok: r.ok, ...(r.error ? { error: r.error } : {}), ...(r.news ? { news: r.news } : {}), ...(r.briefing ? { briefing: r.briefing } : {}), note: 'result shortened in a batch: read it with its own call' };
 };
-const spent = (left, needAction) => (needAction && left.actions <= 0) || left.gameSeconds <= 0;
+const spent = (left, needAction, m) => (needAction && left.actions <= 0) || left.gameSeconds <= 0 || !!(m && m.lost);
 // why: the player's own words on what this call is for, kept in the log for replays (optional)
 export async function act(game, log, tool, input = {}, why) {
   // free, and never part of the game: the page is not called, so a replay of the action lines is untouched
@@ -139,13 +139,13 @@ export async function act(game, log, tool, input = {}, why) {
   // needAction: this step takes an action from the budget (false for later steps of a batch)
   const one = async (name, inp, needAction, step) => {
     const m0 = await game.metrics(), left = log.budgetLeft(m0);
-    if (spent(left, needAction)) return { result: { ok: false, error: left.gameSeconds <= 0 ? 'game time spent: the run is over' : 'budget spent: the run is over', budgetSpent: true }, gameSeconds: 0, m: m0 };
+    if (spent(left, needAction, m0)) return { result: { ok: false, error: m0.lost ? 'the game is over (your civilization was absorbed in a lost war): the run is over, call finish' : left.gameSeconds <= 0 ? 'game time spent: the run is over' : 'budget spent: the run is over', budgetSpent: true }, gameSeconds: 0, m: m0 };
     // a wait never runs past the end of the game-time budget
     if (name === 'kardashev_wait' && inp && inp.seconds > left.gameSeconds) inp = { ...inp, seconds: Math.max(1, left.gameSeconds) };
     const out = await game.call(name, inp);
     const m = await game.metrics();
     // no question once the run is over: there is no next call to act on it
-    if (out.result && out.result.reminder && spent(log.budgetLeft(m), false)) { out.result = { ...out.result }; delete out.result.reminder; }
+    if (out.result && out.result.reminder && spent(log.budgetLeft(m), false, m)) { out.result = { ...out.result }; delete out.result.reminder; }
     log.action(name, inp, out, m, { count: needAction, step, why: needAction ? why : null });
     return { ...out, m };
   };

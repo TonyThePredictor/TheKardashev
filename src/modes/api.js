@@ -10,7 +10,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 // let the game run for ms: on real frames in the page, or as exact game ticks when a
 // benchmark harness holds the clock (K.manualClock), so a run replays tick for tick
 // (a replay's clock may hand back a promise, to play the step out on screen at its own pace)
-const advance = ms => K.manualClock ? Promise.resolve(K.manualClock(ms)) : sleep(ms);
+// once the game is lost the clock stops (sim.js), so a loop waiting on game time would never end: stop it with the reason
+const gameOverText = () => `the game is over: ${String(G.lost.name || 'the rival').replace(/^the /, 'The ')} won the war and absorbed your civilization at ${Math.round(G.lost.at)} s; no game time passes now`;
+const advance = ms => { if (G.lost) throw new Error(gameOverText()); return K.manualClock ? Promise.resolve(K.manualClock(ms)) : sleep(ms); };
 // distance from the engineer to the nearest tile of a building
 // what fills the engineer's pockets, biggest stacks first (pockets hold PLAYER_SLOTS stacks)
 function pocketsSay() {
@@ -1092,6 +1094,7 @@ K.news = evs => {
     if (ev.type === 'contact') o.note = 'a rival people has met you: see kardashev_rivals';
     if (ev.type === 'raid') o.note = `raiders are coming for your buildings near ${Math.round(ev.x)}, ${Math.round(ev.y)}` + (ev.budget ? `: they mean to raze about ${ev.budget} buildings, nearest their capital first, then go home; they turn back at once if relations climb above -40 (kardashev_diplomacy gift, trade posts). Turrets and walls stop them` : ': at war they keep coming until beaten: turrets, walls, squads, or offer peace') + ' (kardashev_rivals raid)';
     if (ev.type === 'ultimatum') { const r = rivalOf(ev.id); o.note = `${r ? rivalCap(r) : 'The rival'} turned hostile (relations ${Math.round(ev.rel)}): their first raid comes in ${ev.in} seconds unless relations climb back above -40 first (a gift, a trade post, fewer buildings in their land). kardashev_rivals lists what moves them.`; }
+    if (ev.type === 'lost') o.note = G.lost ? gameOverText() : 'the game is over: you lost the war';
     if (ev.type === 'ultimatum-off') o.note = 'relations climbed back above -40 in time: the raid they threatened is off';
     if (ev.type === 'raidover') o.note = `the raid is over: they razed ${ev.razed} building${ev.razed === 1 ? '' : 's'} and ` + (ev.why === 'relations' ? 'turned back because relations climbed above -40' : ev.why === 'budget' ? 'went home, their point made; the next comes while relations stay below -40' : 'the last of them fell');
     out.push(o);

@@ -297,13 +297,13 @@ const SCENARIOS = [
 
   { id: 'oil', system: 'oil', name: 'Plastic from oil', calls: 80, seconds: 2400,
     goal: 'Make 10 plastic bars in a reactor vat from oil: an oil well on a seep, a distiller, and a vat. A power plant runs west of you.',
-    give: { items: { pole: 40, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 40, coal: 50 }, techs: ['oil-processing'] },
+    give: { items: { pole: 40, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 40, coal: 50 }, techs: ['oil-wells', 'oil-processing'] },
     setup: () => { powerPlant(); },
     check: () => { const n = delta('assembled', 'plastic'); return [n >= 10, `plastic made: ${n} of 10`]; } },
 
   { id: 'trains', system: 'trains', name: 'A train between two stations', calls: 50, seconds: 1200,
     goal: 'Lay a railway with a station at each end and get a freight train running between them: it must stop at both stations.',
-    give: { items: { rail: 60, 'train-stop': 2, 'freight-train': 1, coal: 50 }, techs: ['railways'] },
+    give: { items: { rail: 60, 'train-stop': 2, 'freight-train': 1, coal: 50 }, techs: ['railways', 'locomotives'] },
     check: () => {
       for (const t of G.trains || []) if (t.state === 'stopped') { G.gym.flags['stop' + t.stop] = true; }
       const n = Object.keys(G.gym.flags).filter(k => k.startsWith('stop')).length;

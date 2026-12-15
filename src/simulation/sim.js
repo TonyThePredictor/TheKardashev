@@ -707,6 +707,8 @@ function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane &&
 const techLevel = id => (G.tech.level && G.tech.level[id]) || 0;
 function techUnits(t) { return t.repeat ? Math.round(t.units * Math.pow(1.5, techLevel(t.id))) : t.units; }
 // research the labs work on: the one chosen, or else the next in the queue that can start
+// labs researching right now on this world (milestone Research hall)
+function labsWorking() { let n = 0; for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'lab' && e.working) n++; return n; }
 function curTech() {
   if (G.tech.cur && TECH[G.tech.cur] && techResearchable(TECH[G.tech.cur])) return TECH[G.tech.cur];
   G.tech.cur = null;

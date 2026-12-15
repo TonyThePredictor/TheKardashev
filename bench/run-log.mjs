@@ -33,7 +33,9 @@ export const SCENARIOS = {
   // rules v10: the first milestone asks 5 stone and 5 coal (no trees), so the first machine runs sooner; new milestones
   //   Steel works (50 steel, after One megawatt) and Pistons (10 engine units, after Industrial Revolution) fill the longest gaps (44 now)
   // rules v12: kardashev_report_bug in the tool list (free: no action, no game time, at most 10 a run; written to the log as a `report` line)
-  'steam-sprint': { seed: 20261205, rules: 12, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v13: Oil prospecting (oil wells, 25 units) before Oil processing (50), Railways (rails and stops, 25) before
+  //   Freight trains (50): same totals; milestone Research hall (six labs at once) before Industrial Revolution; 47 milestones
+  'steam-sprint': { seed: 20261205, rules: 13, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

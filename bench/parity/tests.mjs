@@ -113,7 +113,7 @@ export const TESTS = [
     },
     judge: () => [(G.stats.assembled && G.stats.assembled['iron-gear'] || 0) > 0 || Object.values(G.stats.assembled || {}).some(v => v > 0), 'assembled ' + JSON.stringify(G.stats.assembled)] },
 
-  { name: 'oil', system: 'oil: well, distiller outputs, plastic', give: { items: { ...STEAM_KIT, pole: 40, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 20, coal: 300 }, techs: ['oil-processing'] },
+  { name: 'oil', system: 'oil: well, distiller outputs, plastic', give: { items: { ...STEAM_KIT, pole: 40, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 20, coal: 300 }, techs: ['oil-wells', 'oil-processing'] },
     async play(a) {
       const well = await a.do('item_info', { item: 'oil-well' }), dist = await a.do('item_info', { item: 'distiller' });
       need(/seep/.test(well.about) && /own pipe/.test(dist.about), 'oil well / distiller placement rules');
@@ -178,6 +178,21 @@ export const TESTS = [
     },
     judge: () => [Object.keys(G.tech.done).length > 0 || Object.values(G.tech.prog).some(v => v > 0), JSON.stringify(G.tech.prog)] },
 
+  // rules v13 milestone Research hall: six labs researching at the same time
+  { name: 'lab-hall', system: 'six labs at once (milestone Research hall)', give: { items: { ...STEAM_KIT, lab: 6, pole: 30, 'red-science': 60 } },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(20), sp = need(a.block(lk, 18, 4, OPEN, s.pole), 'no room for six labs');
+      for (let i = 0; i < 6; i++) { await a.near(sp[0] + 3 * i + 1, sp[1] + 3); await a.do('place', { item: 'lab', x: sp[0] + 3 * i, y: sp[1] }); }
+      const last = await poleLine(a, s.pole, [sp[0] + 1, sp[1] + 3], 6);
+      for (let i = 1; i < 6; i++) { await a.near(sp[0] + 3 * i + 1, sp[1] + 3); await a.do('place', { item: 'pole', x: sp[0] + 3 * i + 1, y: sp[1] + 3 }); }
+      need(last, 'pole line');
+      const st = await a.do('state'); const t = need(st.research.available[0], 'no research available');
+      await a.do('research', { tech: t });
+      for (let i = 0; i < 6; i++) { await a.near(sp[0] + 3 * i + 1, sp[1] + 3); await a.do('insert', { x: sp[0] + 3 * i, y: sp[1], item: 'red-science', count: 10 }); }
+      await a.wait(3);
+    },
+    judge: () => [labsWorking() >= 6 && GOALS.find(g => g.id === 'labhall').check(G)[0] >= 6, 'labs working: ' + labsWorking()] },
+
   { name: 'caves', system: 'stairs, digging, roof strain and props', give: { items: { 'mine-stairs': 1, 'timber-prop': 40 } },
     async play(a) {
       const lk = await a.look(8), sp = a.block(lk, 1, 1, OPEN, [a.me(lk)[0] + 2, a.me(lk)[1]]);
@@ -213,7 +228,7 @@ export const TESTS = [
     },
     judge: () => [(G.inv['iron-ore'] || 0) > 0, 'ore in pockets after the lift: ' + (G.inv['iron-ore'] || 0)] },
 
-  { name: 'trains', system: 'rails, stations and a freight train', give: { items: { rail: 40, 'train-stop': 2, 'freight-train': 1, coal: 50 }, techs: ['railways'] },
+  { name: 'trains', system: 'rails, stations and a freight train', give: { items: { rail: 40, 'train-stop': 2, 'freight-train': 1, coal: 50 }, techs: ['railways', 'locomotives'] },
     async play(a) {
       const t = await a.do('item_info', { item: 'freight-train' }), ts = await a.do('item_info', { item: 'train-stop' });
       const lk = await a.look(20), sp = a.block(lk, 16, 2, OPEN); need(sp, 'no straight run of ground');
@@ -304,7 +319,7 @@ export const TESTS = [
     },
     judge: () => [G.power.cap > 0, 'capacity ' + G.power.cap] },
 
-  { name: 'craft-errors', system: 'hand crafting: what is missing', give: { setup: () => { G.inv = { 'engine-unit': 20, circuit: 10, 'steel-plate': 37, 'iron-gear': 20 }; }, techs: ['railways'] },
+  { name: 'craft-errors', system: 'hand crafting: what is missing', give: { setup: () => { G.inv = { 'engine-unit': 20, circuit: 10, 'steel-plate': 37, 'iron-gear': 20 }; }, techs: ['railways', 'locomotives'] },
     async play(a) {
       const r = await a.call('craft', { recipe: 'freight-train' }); need(r.ok === false, 'craft should fail');
       need(/13 steel-plate/.test(r.error), 'craft error does not say what is missing: ' + r.error);
@@ -327,7 +342,7 @@ export const TESTS = [
     },
     judge: () => { const c = G.planet.caveAt(Math.floor(G.player.x), Math.floor(G.player.y)); return [!!c && c.level < 0.05, 'water ' + (c && c.level.toFixed(3))]; } },
 
-  { name: 'sulfur', system: 'sulfur: a vat drawing water and gas', give: { items: { ...STEAM_KIT, pole: 40, 'offshore-pump': 2, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 120, coal: 300 }, techs: ['oil-processing', 'sulfur-processing'] },
+  { name: 'sulfur', system: 'sulfur: a vat drawing water and gas', give: { items: { ...STEAM_KIT, pole: 40, 'offshore-pump': 2, 'oil-well': 1, distiller: 1, 'reactor-vat': 1, pipe: 120, coal: 300 }, techs: ['oil-wells', 'oil-processing', 'sulfur-processing'] },
     async play(a) {
       const s = await steam(a);
       const lk = await a.look(30), seeps = a.tiles(lk, c => c === 'o').sort((p, q) => Math.hypot(p[0] - s.pole[0], p[1] - s.pole[1]) - Math.hypot(q[0] - s.pole[0], q[1] - s.pole[1]));
@@ -660,7 +675,7 @@ export const TESTS = [
     judge: () => [(G.inv['green-science'] || 0) === 10, 'packs back in pockets: ' + (G.inv['green-science'] || 0)] },
 
   // The manual names what a distiller makes as the recipes and pipes name it, and says each output needs its own pipe.
-  { name: 'manual-oil', system: 'distiller outputs in the manual and recipes', give: { items: {}, techs: ['automation', 'logistic-science', 'industrial-revolution', 'oil-processing'] },
+  { name: 'manual-oil', system: 'distiller outputs in the manual and recipes', give: { items: {}, techs: ['automation', 'logistic-science', 'industrial-revolution', 'oil-wells', 'oil-processing'] },
     async play(a) {
       const m = await a.do('manual', { topic: 'oil' }), t = m.text.join(' ');
       const rc = (await a.do('recipes')).recipes.find(r => r.id === 'crude-distill'); need(rc && rc.fluidsOut, 'recipes: distiller fluids');

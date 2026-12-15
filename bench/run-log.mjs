@@ -35,6 +35,8 @@ export const SCENARIOS = {
   // rules v12: kardashev_report_bug in the tool list (free: no action, no game time, at most 10 a run; written to the log as a `report` line)
   // rules v13: Oil prospecting (oil wells, 25 units) before Oil processing (50), Railways (rails and stops, 25) before
   //   Freight trains (50): same totals; milestone Research hall (six labs at once) before Industrial Revolution; 47 milestones
+  //   raids short of war: 90 s warning (ultimatum), each raid razes a few buildings then goes home, turns back above -40;
+  //   buildings the rival's land grows over cost 0.18/min (0.6 if put inside); land forecast (landSoon, land-ahead news)
   'steam-sprint': { seed: 20261205, rules: 13, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget

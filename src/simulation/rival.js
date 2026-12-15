@@ -16,6 +16,35 @@ const RIVAL = {
   unitSpeed: 2.2,
 };
 // hostile means they raid: raids start below -40 (rivalTick), so -20 to -40 is cold, not hostile yet
+// raids short of war are punishment, not conquest: a raid razes a few buildings (budget) and goes home,
+// and it turns back at once if relations climb above -40 (a gift, a trade post) while it marches
+const RAID = {
+  warn: 90,              // seconds between turning hostile and the first raid
+  budget: [3, 2, 4],     // buildings a raid razes before going home: 3 + 2 per rival age + 1 per earlier raid (up to 4 more)
+  placedAnger: 0.01,     // relations a second for each building you put down inside their land
+  overgrownAnger: 0.003, // ... and for each one their land grew over (it stood there first)
+  soon: 600,             // seconds ahead the land forecast looks
+};
+const raidBudget = r => RAID.budget[0] + RAID.budget[1] * (r.age || 0) + Math.min(RAID.budget[2], Math.max(0, (r.raids || 1) - 1));
+// the claim radius their industry gives them s seconds from now (growth as now, no storms or war counted)
+function claimIn(r, s) { const ind = r.ind + RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1) * s; return Math.min(42, 10 + Math.sqrt(ind) * 0.6); }
+// your buildings their land will reach within RAID.soon seconds, nearest first
+function landSoon(r) {
+  const P = rivalWorldPlanet(r); if (!P) return { claim: r.claim, list: [] };
+  const c = claimIn(r, RAID.soon), list = [];
+  for (const e of yourEnts(P)) { const d = Math.hypot(e.x - r.hx, e.y - r.hy); if (d >= r.claim && d < c) list.push([d, e]); }
+  list.sort((a, b) => a[0] - b[0]);
+  // when each is reached: solve claim(t) = d for t
+  const per = RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1);
+  return { claim: c, list: list.map(([d, e]) => ({ e, inSeconds: Math.max(0, Math.round((Math.pow((d - 10) / 0.6, 2) - r.ind) / per)) })) };
+}
+// a raid in progress: ends when its fighters are gone; called off when relations recover (short of war)
+function raidCheck(r) {
+  const R = r.raid; if (!R) return;
+  const left = (G.units || []).filter(u => !u.dead && u.w === r.w && u.side === 'rival');
+  if (!R.recalled && r.state !== 'war' && (r.rel >= -40 || R.razed >= R.budget)) { R.recalled = r.rel >= -40 ? 'relations' : 'budget'; for (const u of left) u.home = true; }
+  if (!left.length) { G.events.push({ type: 'raidover', id: r.w, razed: R.razed, why: R.recalled || 'beaten' }); r.raid = null; }
+}
 const REL_TEXT = r => r >= 60 ? 'friendly' : r >= 20 ? 'warm' : r > -20 ? 'wary' : r >= -40 ? 'cold' : r > -60 ? 'hostile' : 'furious';
 const rivalOf = wid => G.rivals && G.rivals[wid];
 const rivalAlive = r => r && !['gone', 'assimilated', 'ours'].includes(r.state);
@@ -123,10 +152,16 @@ function tickRivals() {
       continue;
     }
     // relations drift
-    let border = 0; for (const e of yourEnts(P)) if (Math.hypot(e.x - r.hx, e.y - r.hy) < r.claim) border++;
+    // buildings their land grew over anger them less than ones you put down inside it (RAID.overgrown)
+    const known = r.landKnown || (r.landKnown = {}), seen = {}, prev = r.claimPrev;
+    let border = 0, placed = 0;
+    for (const e of yourEnts(P)) { const d = Math.hypot(e.x - r.hx, e.y - r.hy); if (d >= r.claim) continue; border++;
+      const k = e.x + ',' + e.y + ',' + e.type; if (known[k] === undefined) known[k] = prev === undefined || d >= prev ? 1 : 0; seen[k] = known[k]; if (!seen[k]) placed++; }
+    r.landKnown = seen; r.claimPrev = r.claim; r.borderPlaced = placed;
     // each reason, per second, kept so the diplomacy window can show what moves them
     const why = [];
-    if (border) why.push(['Your buildings in their land', -Math.min(0.5, border * 0.01)]);
+    if (placed) why.push(['Buildings you put in their land', -Math.min(0.5, placed * RAID.placedAnger)]);
+    if (border - placed) why.push(['Your buildings their land grew over', -Math.min(0.2, (border - placed) * RAID.overgrownAnger)]);
     const sm = smokeAnger(w); if (sm >= 0.001) why.push(['Your smoke', -sm]);
     const cl = w.climate || 0; if (cl > 40) why.push(['Climate damage', -(cl - 40) * 0.004]);
     if (typeof aiPath === 'function' && aiPath() === 'rsi') why.push(['Your self-improving AI', -0.03]);
@@ -140,12 +175,18 @@ function tickRivals() {
     if (r.state !== 'war' && (r.rel <= -60 && !r.treaty || r.rel <= -90)) declareWar(r, 'them');
     // raids while hostile or at war
     // they strike when you are weak: a blackout or a storm brings the next raid forward
+    // turning hostile: they say so first, and the first raid waits RAID.warn seconds (time to answer)
+    const hostile = r.state === 'war' || r.rel < -40;
+    if (hostile && !r.wasHostile && r.state !== 'war' && !r.surrender) { r.raidAt = Math.max(r.raidAt || 0, G.time + RAID.warn); r.warnedAt = G.time; G.events.push({ type: 'ultimatum', id, in: RAID.warn, rel: r.rel }); }
+    if (!hostile && r.wasHostile && r.warnedAt && G.time < r.raidAt) G.events.push({ type: 'ultimatum-off', id });
+    r.wasHostile = hostile;
     const weak = linkWeakness(w);
-    if ((r.state === 'war' || r.rel < -40) && !r.surrender && weak && G.time - r.met > 240 && r.raidAt - G.time > LINK.weakRaid && G.time - (r.weakAt || -1e9) > LINK.weakEvery) { r.raidAt = G.time + LINK.weakRaid; r.weakAt = G.time; r.weak = weak; }
-    if ((r.state === 'war' || r.rel < -40) && !r.surrender && G.time >= r.raidAt) {
+    if (hostile && !r.surrender && weak && G.time - r.met > 240 && r.raidAt - G.time > LINK.weakRaid && G.time - (r.weakAt || -1e9) > LINK.weakEvery && G.time - (r.warnedAt || -1e9) >= RAID.warn) { r.raidAt = G.time + LINK.weakRaid; r.weakAt = G.time; r.weak = weak; }
+    if (hostile && !r.surrender && G.time >= r.raidAt) {
       r.raidAt = G.time + RIVAL.raidEvery[0] + Math.random() * (RIVAL.raidEvery[1] - RIVAL.raidEvery[0]);
       if (r.state === 'war' || G.time - r.met > 240) raid(r);
     }
+    raidCheck(r);
     if (r.state === 'war' && r.peaceAsk && G.time > r.peaceAsk) { r.peaceAsk = 0; }
   }
 }
@@ -248,7 +289,9 @@ function raid(r) {
     const c = i % cols, fa = a + (c - (cols - 1) / 2) * 0.55, j = (i / cols) | 0;
     spawnUnit({ w: r.w, side: 'rival', kind, x: cx + Math.cos(fa) * 5 + (j % 3) * 0.7, y: cy + Math.sin(fa) * 5 + ((j / 3) | 0) * 0.7, hp, dmg, age: r.age, flank: fa });
   }
-  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y, cols, weak: r.weak || null }); r.weak = null;
+  const budget = r.state === 'war' ? 0 : raidBudget(r);
+  r.raid = { at: G.time, n, razed: (r.raid && r.raid.razed) || 0, budget: ((r.raid && r.raid.budget) || 0) + budget, recalled: null };
+  G.events.push({ type: 'raid', id: r.w, n, x: tgt.x, y: tgt.y, cols, weak: r.weak || null, budget }); r.weak = null;
 }
 function squadStats() {
   const k = G.tech.done['combat-drones'] ? 6 : G.tech.done['motor-columns'] ? 2.5 : 1;
@@ -284,6 +327,7 @@ function damageEnt(P, e, n, wid) {
   // your losses leave a plan behind, so builder drones can put them back
   if (!rival && G.tech.done['builder-swarms'] && ITEMS[e.type] && ITEMS[e.type].place) G.ghosts.push({ id: 1e6 + (G.time * 1000 | 0) + e.id, w: wid, z: e.z, t: e.type, x: e.x, y: e.y, d: placeDir(e), r: e.recipe, q: e.req });
   P.remove(e);
+  if (!rival && r && r.raid) r.raid.razed++;
   if (r) { if (rival) warScore(r, e.type === 'rival-hall' ? 100 : e.type === 'rival-outpost' ? 15 : e.type === 'rival-works' ? 10 : e.type === 'rival-wall' ? 1 : 6); else warScore(r, -Math.min(8, 0.6 * e.w * e.h + 0.5)); }
 }
 function tickWar() {
@@ -297,6 +341,8 @@ function tickWar() {
     if (u.scout) { if (r) tickScout(u, r); else u.dead = true; continue; } // scouts only look
     if (r && r.surrender) { u.dead = true; continue; } // the fighting stops
     u.cd -= TICK;
+    // called home (raid over): walk back to the capital, fighting nobody, and go in
+    if (u.home && r) { unitStepFree(u, r.hx + 2.5, r.hy + 2.5); if (Math.hypot(u.x - r.hx - 2.5, u.y - r.hy - 2.5) < 3) u.dead = true; continue; }
     // the nearest enemy unit in reach comes first
     let foe = null, fd = 1e9;
     for (const v of G.units) if (!v.dead && !v.scout && v.w === u.w && v.side !== u.side) { const d = Math.hypot(v.x - u.x, v.y - u.y); if (d < fd) { fd = d; foe = v; } }
@@ -333,6 +379,11 @@ function unitStep(u, tx, ty, P) {
   }
   if (P.inb(Math.floor(nx), Math.floor(ny)) && P.tile[P.idx(Math.floor(nx), Math.floor(ny))] === T_DEEP && u.kind !== 'drone') { u.x += -dy / l * s; u.y += dx / l * s; return; }
   u.x = nx; u.y = ny;
+}
+// walk straight toward a point, through anything (raiders going home cross what is left)
+function unitStepFree(u, tx, ty) {
+  u.tx = tx; u.ty = ty; const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy); if (l < 0.05) return;
+  const s = Math.min(l, RIVAL.unitSpeed * (u.kind === 'drone' ? 1.6 : u.kind === 'motor' ? 1.3 : 1) * TICK); u.x += dx / l * s; u.y += dy / l * s;
 }
 // towers on both sides, every layer tick
 function tickDefences(P, w, sat, want) {

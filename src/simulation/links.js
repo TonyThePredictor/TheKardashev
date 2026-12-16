@@ -6,6 +6,7 @@
 //  4. Blackouts and raiders hurt morale in every home.
 //  5. People move: to your homes when your towns are happier than theirs, to the rival when yours strike.
 //  6. Storms hit the rival too, and they blame you when most of the smoke is yours.
+//  7. Climate talks: an accord where both sides cap their smoke, with costs, and a price for breaking it.
 // Loaded after people.js. Small hooks in weather.js, rival.js, people.js, sim.js, ui.js and api.js.
 // No Math.random here, so seeded benchmark runs stay repeatable.
 // ============================================================
@@ -27,6 +28,12 @@ const LINK = {
 // ---- smoke: how much climate damage you put out on a world, per second (smoothed), net of scrubbers ----
 function smokeRate(w) { return Math.max(0, (w && w.emitRate) || 0); }
 function smokeShare(w) { const a = (w && w.emit) || 0, b = (w && w.remit) || 0; return a + b > 0 ? a / (a + b) : 0; }
+// your share of the smoke over about the last hour (r.sootYou / r.sootThem fade with ACCORD.memory):
+// what the rival holds you to. Smoke they put out themselves is not yours to answer for.
+function climateShare(w) {
+  const r = w && rivalOf(w.id), a = (r && r.sootYou) || 0, b = (r && r.sootThem) || 0;
+  return a + b > 1e-6 ? a / (a + b) : smokeShare(w);
+}
 function smokeAnger(w) { return Math.min(LINK.smokeAngerMax, smokeRate(w) * LINK.smokeAnger) * smogFelt(w); }
 
 // ---- the smoke cloud: burners puff into 8x8-tile cells of the surface; it drifts to neighbouring cells,
@@ -66,6 +73,9 @@ const smokePerHour = w => smokeRate(w) * 3600; // in points of climate damage an
 // ---- the state of a world each second: smoke, blackout, raiders ----
 function linkWorld(w) {
   const prev = w._emitPrev === undefined ? (w.emit || 0) : w._emitPrev; w._emitPrev = w.emit || 0;
+  const rprev = w._remitPrev === undefined ? (w.remit || 0) : w._remitPrev; w._remitPrev = w.remit || 0;
+  const rv = rivalOf(w.id);
+  if (rv) { const k = 1 - 1 / ACCORD.memory; rv.sootYou = (rv.sootYou || 0) * k + Math.max(0, w._emitPrev - prev); rv.sootThem = (rv.sootThem || 0) * k + Math.max(0, w._remitPrev - rprev); }
   let scrub = 0; const P = w.layers[0];
   if (P) for (const e of P.ents.values()) if (e.k === 'scrubber' && e.working) scrub += BUILD[e.type].clean;
   w.emitRate = (w.emitRate || 0) + ((w._emitPrev - prev - scrub) - (w.emitRate || 0)) * 0.1;
@@ -169,10 +179,10 @@ function tickMigration(w) {
 // ---- 6. storms: they suffer too, and they blame you ----
 function stormBlame(w, kind) {
   const r = rivalOf(w.id); if (!r || !r.contact || !rivalAlive(r) || r.hold || ui_isDemo()) return;
-  const share = smokeShare(w); if (share < 0.5) return;
+  const share = climateShare(w); if (share < 0.5) return;
   const d = -Math.round(LINK.blame * share);
   r.rel = Math.max(-100, r.rel + d); rivalNews(r, `Blame for the ${STORMS[kind].name.toLowerCase()}`, d);
-  rivalNote(r, `<b>${pplEsc(rivalCap(r))} blame you for the ${pplEsc(STORMS[kind].name.toLowerCase())}</b> ${Math.round(share * 100)}% of the smoke over ${pplEsc(PLANET[w.id].name)} is yours. Relations ${d}.`);
+  rivalNote(r, `<b>${pplEsc(rivalCap(r))} blame you for the ${pplEsc(STORMS[kind].name.toLowerCase())}</b> ${Math.round(share * 100)}% of the smoke over ${pplEsc(PLANET[w.id].name)} lately is yours. Relations ${d}.`);
 }
 function stormHitsRival(P, e, why) {
   if (e.type === 'rival-hall') return;
@@ -180,6 +190,76 @@ function stormHitsRival(P, e, why) {
   e.hp = hpOf(e) - hpMax(e) * (why === 'super' ? 0.12 : 0.45); r.stormHurt = G.time;
   const wid = curWorldIdOf(P);
   if (e.hp <= 0) { blast(wid, e.x + e.w / 2, e.y + e.h / 2, Math.max(1, e.w)); G.events.push({ type: 'fall', z: P.z, w: wid, e: { ...e } }); P.remove(e); r.ind = Math.max(0, r.ind * 0.97); }
+}
+
+// ---- 7. climate talks: the accord ----
+// Both sides keep their smoke on the world under one cap (points of climate damage an hour, by your age).
+// Your burners there get filters: half the smoke for a quarter more fuel. Their works get filters too: their
+// smoke is held to the cap and their growth slows in step with how much they cut. Over the cap after the
+// grace time, a breach meter fills; full, the accord breaks and they hold it against you. If they walk out
+// (relations below -40), the breach is theirs: for a while a war you declare on them costs you nothing
+// with the other peoples.
+const ACCORD = {
+  cap: [6, 8, 10, 12, 14, 16, 16, 16, 16], // points of climate damage an hour, each side, by your age
+  filterSmoke: 0.5, filterFuel: 1.25,      // your burners on that world
+  theirGrowth: 0.3,                        // their growth slows by up to this, in step with the smoke they cut
+  grace: 600, breach: 300, warnAt: 120,    // seconds: to fit filters; over the cap before it breaks; when they warn you
+  sign: 10, rel: 0.015, leave: -10, broke: -25,
+  again: 1800, cause: 1800, minRel: -40,   // seconds before new talks; how long their walk-out gives you cause
+  offerAt: 20, offerEvery: 1800,           // climate damage at which they propose talks, and how often
+  memory: 3600,                            // seconds: the share of smoke they hold you to fades over about an hour
+};
+const accordCap = () => ACCORD.cap[Math.min(G.age || 0, ACCORD.cap.length - 1)] / 3600; // a second
+function accordOn(w) { const r = w && G.rivals && G.rivals[w.id]; return !!(r && r.accord && r.state !== 'war' && rivalAlive(r)); }
+// their smoke a second, held to the cap while the accord stands
+function accordSmoke(r, raw) { r.theirRaw = raw; return r.accord ? Math.min(raw, accordCap()) : raw; }
+function accordGrowth(r) { if (!r.accord || !(r.theirRaw > 0)) return 1; const cut = 1 - Math.min(r.theirRaw, accordCap()) / r.theirRaw; return 1 - ACCORD.theirGrowth * cut; }
+function accordWhyNot(r) {
+  if (r.state === 'war') return 'Not during a war: offer peace first.';
+  if (r.accord) return 'The climate accord already stands.';
+  if (G.time < (r.accordAgain || 0)) return `They will not talk about the climate again for ${Math.ceil((r.accordAgain - G.time) / 60)} minutes, after the last accord broke.`;
+  if (r.rel < ACCORD.minRel) return `They will not talk while hostile (relations ${Math.round(r.rel)}, need ${ACCORD.minRel}): a gift or a trade post first.`;
+  return '';
+}
+function signAccord(r) {
+  const no = accordWhyNot(r); if (no) return no;
+  r.accord = { at: G.time, over: 0, warned: false }; r.rel = Math.min(100, r.rel + ACCORD.sign);
+  rivalNews(r, 'Signed the climate accord', ACCORD.sign);
+  G.events.push({ type: 'accord', id: r.w, cap: Math.round(accordCap() * 3600), grace: ACCORD.grace });
+  return '';
+}
+function endAccord(r, why) {
+  if (!r.accord) return;
+  r.accord = null;
+  const d = why === 'left' ? ACCORD.leave : why === 'breach' ? ACCORD.broke : 0;
+  if (d) { r.rel = Math.max(-100, r.rel + d); rivalNews(r, why === 'left' ? 'You left the climate accord' : 'You broke the climate accord', d); }
+  r.accordAgain = G.time + ACCORD.again * (why === 'breach' ? 2 : 1);
+  if (why === 'them') { r.cause = G.time + ACCORD.cause; rivalNews(r, 'They walked out of the climate accord', 0); }
+  if (why !== 'war') G.events.push({ type: 'accord-end', id: r.w, why, rel: d });
+}
+function leaveAccord(r) { if (!r.accord) return 'There is no climate accord to leave.'; endAccord(r, 'left'); return ''; }
+// once a second, after relations
+function tickAccord(r, w) {
+  if (!r.accord) {
+    if (r.state !== 'war' && climateOf(w) >= ACCORD.offerAt && !accordWhyNot(r) && G.time - (r.offerAt || -1e9) >= ACCORD.offerEvery && !ui_isDemo()) {
+      r.offerAt = G.time; G.events.push({ type: 'accord-offer', id: r.w, climate: Math.round(climateOf(w)), share: Math.round(climateShare(w) * 100) });
+    }
+    return;
+  }
+  if (r.state === 'war') { endAccord(r, 'war'); return; }
+  if (r.rel < ACCORD.minRel) { endAccord(r, 'them'); return; }
+  const A = r.accord; if (G.time - A.at < ACCORD.grace) return;
+  A.over = smokeRate(w) > accordCap() ? A.over + 1 : Math.max(0, A.over - 0.5);
+  if (A.over >= ACCORD.warnAt && !A.warned) { A.warned = true; G.events.push({ type: 'accord-warn', id: r.w, left: ACCORD.breach - A.over, you: +(smokePerHour(w)).toFixed(1), cap: Math.round(accordCap() * 3600) }); }
+  if (A.over < ACCORD.warnAt / 2) A.warned = false;
+  if (A.over >= ACCORD.breach) endAccord(r, 'breach');
+}
+// the accord in words, for the diplomacy window and the agent tools
+function accordInfo(r) {
+  const w = worldOf(r.w), cap = Math.round(accordCap() * 3600);
+  if (!r.accord) return null;
+  const A = r.accord, grace = Math.max(0, Math.ceil(A.at + ACCORD.grace - G.time));
+  return { cap, yours: w ? +(smokePerHour(w)).toFixed(1) : 0, theirs: +((r.theirSmoke || 0) * 3600).toFixed(1), theirsWithout: +((r.theirRaw || 0) * 3600).toFixed(1), graceLeft: grace, overCapSeconds: Math.round(A.over), breaksAt: ACCORD.breach };
 }
 
 // ---- once a tick, after rivals and war ----

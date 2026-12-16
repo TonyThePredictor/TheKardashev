@@ -855,7 +855,7 @@ export const TESTS = [
     },
     judge: () => [true, 'reminder'] },
   // Before a raid: relations fall toward -40 and the forecast says how fast and why.
-  { name: 'reminder-raid', system: 'reminder: relations with the rival falling toward raids', give: { items: {}, setup: () => { const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time; r.rel = -20; curWorld().climate = 95; } },
+  { name: 'reminder-raid', system: 'reminder: relations with the rival falling toward raids', give: { items: {}, setup: () => { const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time; r.rel = -20; curWorld().climate = 95; r.sootYou = 1; r.sootThem = 0; } }, // all the smoke lately is yours
     async play(a) {
       let r = null; for (let k = 0; k < 8 && !r; k++) { const w = await a.wait(20); if (w.reminder && /raids begin/.test(w.reminder)) r = w.reminder; }
       const m = /Relations with the .+ are (-?\d+) and fall ([\d.]+) a minute: they reach -40, where raids begin, in about (\d+) minutes\. Per minute: .*Climate damage -[\d.]+.*\. Why are they falling\?/.exec(r || '');
@@ -865,7 +865,7 @@ export const TESTS = [
     judge: () => [true, 'reminder'] },
   // Turning hostile: a warning first, then a raid that razes a few buildings and goes home (rules v13).
   { name: 'raid-budget', system: 'hostile rival: warning, a bounded raid, raid over', give: { items: {}, setup: () => {
-    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = -38; r.wasHostile = false; r.raidAt = 0; r.treaty = 'pact'; curWorld().climate = 60; // the pact keeps war off (until -90), so this stays a raid short of war
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = -38; r.wasHostile = false; r.raidAt = 0; r.treaty = 'pact'; curWorld().climate = 60; r.sootYou = 1; r.sootThem = 0; // the smoke is yours; the pact keeps war off (until -90), so this stays a raid short of war
     const P = G.planet; let n = 0; for (let j = -8; j <= 8 && n < 30; j += 2) for (let i = -10; i <= 10 && n < 30; i += 2) { const x = Math.round(G.player.x) + i, y = Math.round(G.player.y) + j; if (!P.inb(x, y)) continue; const k = P.idx(x, y); if (P.grid[k] || P.tile[k] === T_WATER || P.tile[k] === T_DEEP) continue; clearArea(P, x, y, 1, 1); P.place('chest', x, y, 0); n++; } } },
     async play(a) {
       const seen = new Map(); const note = w => { for (const n of (w.news || [])) if (!seen.has(n.type)) seen.set(n.type, n); };
@@ -888,6 +888,61 @@ export const TESTS = [
       need(over && /turned back/.test(over.note), 'raid did not turn back after the gift: ' + JSON.stringify(over));
     },
     judge: () => { let n = 0; for (const e of G.planet.ents.values()) if (e.type === 'chest') n++; return [n === 30 && !rivalHere().raid, `${n} of 30 chests stand`]; } },
+  // Climate damage the rival made themselves does not anger them; their works make their smoke (rules v14).
+  { name: 'climate-blame', system: 'climate anger counts only your share of the smoke', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = 0; r.ind = 12000; r.age = 3; w.climate = 70; w.remit = 60; w.emit = 2; r.sootThem = 30; r.sootYou = 0.2; } },
+    async play(a) {
+      await a.wait(5);
+      const me = (await a.do('rivals')).rivals.find(q => q.met);
+      need(me.yourShareOfSmoke < 0.05, 'your share of the smoke should be small: ' + me.yourShareOfSmoke);
+      need(me.theirSmokePerHour > 1, 'rivals: their smoke not shown: ' + me.theirSmokePerHour);
+      need(!((me.relationsPerMinute || {})['Climate damage'] < -0.2), 'their own smoke angers them: ' + JSON.stringify(me.relationsPerMinute));
+      const cl = await a.do('climate'); const here = cl.planets.find(p => p.planet === me.planet);
+      need(here.smokePerHour && here.smokePerHour.theirs > here.smokePerHour.yours, 'climate: smoke not split by side: ' + JSON.stringify(here));
+    },
+    judge: () => { const r = rivalHere(), full = rivalSmoke(r, 8), none = rivalSmoke(r, 0); return [none < full * 0.3, `their smoke with no works ${(none * 3600).toFixed(2)}/h, with all ${(full * 3600).toFixed(2)}/h`]; } },
+  // Climate talks: from hostile, gifts until they will talk, then the accord caps their smoke.
+  { name: 'climate-accord', system: 'climate accord: both sides cap their smoke', give: { items: { 'copper-plate': 100, 'iron-plate': 100 }, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = -45; r.wasHostile = true; r.raidAt = G.time + 600; r.ind = 12000; r.age = 3; w.climate = 45; for (let i = 0; i < 7; i++) rivalBuild(r, 'rival-works', 9); } },
+    async play(a) {
+      let me = null;
+      for (let k = 0; k < 10; k++) {
+        me = (await a.do('rivals')).rivals.find(q => q.met);
+        if (me.accord) break;
+        need(typeof me.accordTalks === 'string', 'rivals: no accordTalks: ' + JSON.stringify(me).slice(0, 300));
+        if (/^open/.test(me.accordTalks)) { await a.do('diplomacy', { planet: me.planet, action: 'accord' }); continue; }
+        need(/hostile/.test(me.accordTalks), 'accordTalks does not say why not: ' + me.accordTalks);
+        const g = await a.call('diplomacy', { planet: me.planet, action: 'gift' });
+        if (g.ok === false) await a.wait(Number((/(\d+) seconds/.exec(g.error) || [0, 60])[1]) + 1);
+      }
+      await a.wait(3);
+      me = (await a.do('rivals')).rivals.find(q => q.met);
+      need(me.accord && me.accord.cap > 0, 'no accord: ' + JSON.stringify(me.accord));
+      need(me.accord.theirs <= me.accord.cap + 0.01 && me.accord.theirsWithout > me.accord.cap, 'their smoke not held to the cap: ' + JSON.stringify(me.accord));
+      need(me.relationsPerMinute['Climate accord'] > 0, 'the accord does not warm relations: ' + JSON.stringify(me.relationsPerMinute));
+    },
+    judge: () => { const r = rivalHere(); return [!!r.accord && r.theirSmoke <= accordCap() + 1e-9, `accord ${r.accord ? 'stands' : 'none'}, their smoke ${((r.theirSmoke || 0) * 3600).toFixed(2)}/h`]; } },
+  // Over the cap after the grace time: a warning, then the accord breaks and costs relations.
+  { name: 'accord-breach', system: 'climate accord: kept over the cap, it breaks', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = 20; r.accord = { at: G.time - 700, over: ACCORD.breach - 8, warned: false }; w.emitRate = 2; } },
+    async play(a) {
+      const seen = new Map(); for (let k = 0; k < 6 && !seen.has('accord-end'); k++) for (const n of ((await a.wait(5)).news || [])) if (!seen.has(n.type)) seen.set(n.type, n);
+      need(seen.get('accord-warn'), 'no warning before the breach: ' + [...seen.keys()]);
+      const end = need(seen.get('accord-end'), 'the accord did not break: ' + [...seen.keys()]); need(/broke the climate accord/.test(end.note), 'breach note: ' + end.note);
+      const me = (await a.do('rivals')).rivals.find(q => q.met); need(me.accord === null && /will not talk/.test(me.accordTalks), 'talks should be closed for a while: ' + me.accordTalks);
+    },
+    judge: () => { const r = rivalHere(); return [!r.accord && r.rel < 0, `accord ${r.accord ? 'stands' : 'broken'}, relations ${r.rel.toFixed(1)}`]; } },
+  // They walk out (relations below -40): a war on them then costs nothing with the other peoples.
+  { name: 'accord-walkout', system: 'climate accord: their walk-out gives you cause for war', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = -45; r.accord = { at: G.time - 700, over: 0, warned: false }; } },
+    async play(a) {
+      let end = null; for (let k = 0; k < 4 && !end; k++) end = ((await a.wait(2)).news || []).find(n => n.type === 'accord-end');
+      need(end && /walked out/.test(end.note), 'no walk-out news: ' + JSON.stringify(end));
+      const me = (await a.do('rivals')).rivals.find(q => q.met); need(me.theyBrokeTheAccord, 'rivals: the cause for war is not shown');
+      const w = await a.do('diplomacy', { planet: me.planet, action: 'war' }); need(w.rival.state === 'war', 'no war');
+      need((w.news || []).some(n => n.type === 'war' && n.cause), 'the war is not marked as with cause: ' + JSON.stringify(w.news));
+    },
+    judge: () => { const r = rivalHere(); return [r.state === 'war' && !r.accord, `state ${r.state}`]; } },
   // A union takes the rival's outposts, towers and walls down: the news must not call them your losses.
   { name: 'union-news', system: 'peaceful union: their buildings coming down are not your losses', give: { items: {}, setup: () => {
     const r = rivalHere() || foundRival(curWorld()); r.contact = true; r.met = G.time - 600; r.rel = 95; r.treaty = 'alliance'; r.ind = 0;

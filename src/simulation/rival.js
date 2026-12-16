@@ -26,6 +26,12 @@ const RAID = {
   soon: 600,             // seconds ahead the land forecast looks
 };
 const raidBudget = r => RAID.budget[0] + RAID.budget[1] * (r.age || 0) + Math.min(RAID.budget[2], Math.max(0, (r.raids || 1) - 1));
+// the smoke their works put out a second: it grows with their industry and age, and falls when their
+// works are razed (by war or storms); a climate accord holds it to the cap (links.js accordSmoke)
+function rivalSmoke(r, works) {
+  const want = Math.min(8, 1 + (r.age || 0) * 2), raw = r.ind * 1e-7 * (1 + r.age) * (0.25 + 0.75 * Math.min(1, works / want));
+  return accordSmoke(r, raw);
+}
 // the claim radius their industry gives them s seconds from now (growth as now, no storms or war counted)
 function claimIn(r, s) { const ind = r.ind + RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1) * s; return Math.min(42, 10 + Math.sqrt(ind) * 0.6); }
 // your buildings their land will reach within RAID.soon seconds, nearest first
@@ -126,7 +132,7 @@ function tickRivals() {
     if (!P.ents.has(r.hall)) { wipeOut(r, 'hall'); continue; }
     if (!second || r.hold) continue; // r.hold: the demo runs this rival by hand
     // growth: industry, ages, land, outposts and towers
-    r.ind += RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1) * (stormActive(w) ? 0.5 : 1); // storms slow them too
+    r.ind += RIVAL.growth * Math.pow(1 + r.age, 1.5) * (r.state === 'war' ? 0.8 : 1) * (stormActive(w) ? 0.5 : 1) * accordGrowth(r); // storms slow them too, and filters
     while (r.age < RIVAL.ageAt.length - 1 && r.ind >= RIVAL.ageAt[r.age + 1]) {
       const frac = rivalEnts(r).map(e => [e, hpOf(e) / hpMax(e)]); r.age++;
       for (const [e, f] of frac) e.hp = hpMax(e) * f;
@@ -142,7 +148,8 @@ function tickRivals() {
       else if (r.age >= 1 || r.state === 'war') rivalWalls(r, 4);
       if (rivalEnts(r).length > before) r.buildAt = G.time + (r.state === 'war' ? 90 : 30);
     }
-    climateAdd(w, r.ind * 1e-7 * (1 + r.age), 'rival');
+    r.theirSmoke = rivalSmoke(r, rivalEnts(r).filter(e => e.type === 'rival-works').length);
+    climateAdd(w, r.theirSmoke, 'rival');
     // contact
     const p = G.player, here = p.w === id;
     if (!r.contact) {
@@ -163,15 +170,18 @@ function tickRivals() {
     if (placed) why.push(['Buildings you put in their land', -Math.min(0.5, placed * RAID.placedAnger)]);
     if (border - placed) why.push(['Your buildings their land grew over', -Math.min(0.2, (border - placed) * RAID.overgrownAnger)]);
     const sm = smokeAnger(w); if (sm >= 0.001) why.push(['Your smoke', -sm]);
-    const cl = w.climate || 0; if (cl > 40) why.push(['Climate damage', -(cl - 40) * 0.004]);
+    // climate damage angers them only for your share of the smoke lately: what they put out themselves is theirs
+    const cl = w.climate || 0, share = climateShare(w); if (cl > 40 && share > 0.005) why.push(['Climate damage', -(cl - 40) * 0.004 * share]);
     if (typeof aiPath === 'function' && aiPath() === 'rsi') why.push(['Your self-improving AI', -0.03]);
     if (r.treaty) why.push([r.treaty === 'alliance' ? 'Alliance' : 'Pact', 0.02]);
+    if (r.accord) why.push(['Climate accord', ACCORD.rel]);
     let d = why.reduce((s, x) => s + x[1], 0);
     r.why = why; r.settle = Math.max(-100, Math.min(100, d / LINK.cool)); // where relations drift to, left alone
     d += (0 - r.rel) * LINK.cool; // tempers cool slowly
     if (r.state !== 'war') r.rel = Math.max(-100, Math.min(100, r.rel + d));
     r.border = border;
     // war: declared by them when furious (a pact holds unless relations hit the floor)
+    tickAccord(r, w);
     if (r.state !== 'war' && (r.rel <= -60 && !r.treaty || r.rel <= -90)) declareWar(r, 'them');
     // raids while hostile or at war
     // they strike when you are weak: a blackout or a storm brings the next raid forward
@@ -201,6 +211,8 @@ function rivalDo(id, act) {
     assimilate(r, 'peace'); return '';
   }
   if (act === 'gift') return giveGift(r);
+  if (act === 'accord') return signAccord(r);   // links.js
+  if (act === 'leave-accord') return leaveAccord(r);
   if (act === 'relic') return returnRelic(r); // ruins.js
   if (act === 'war') { declareWar(r, 'you'); return ''; }
   if (act === 'peace') {
@@ -216,10 +228,12 @@ function rivalDo(id, act) {
 }
 function declareWar(r, by) {
   if (r.state === 'war') return;
+  const cause = by === 'you' && G.time < (r.cause || 0); // they walked out of the climate accord: the others see why
+  if (r.accord) endAccord(r, 'war');
   r.state = 'war'; r.treaty = null; r.score = 0; r.surrender = false; r.raidAt = G.time + (by === 'you' ? 90 : 20); r.rel = Math.min(r.rel, -60);
-  if (by === 'you') for (const k in G.rivals) if (k !== r.w && rivalAlive(G.rivals[k])) G.rivals[k].rel -= 15; // others take note
+  if (by === 'you' && !cause) for (const k in G.rivals) if (k !== r.w && rivalAlive(G.rivals[k])) G.rivals[k].rel -= 15; // others take note
   try { if (!ui_isDemo()) localStorage.setItem('kardashev-save-prewar', localStorage.getItem('kardashev-save') || ''); } catch (x) {}
-  G.events.push({ type: 'war', id: r.w, by });
+  G.events.push({ type: 'war', id: r.w, by, ...(cause ? { cause: true } : {}) });
 }
 const ui_isDemo = () => !!(window.KARDASHEV && window.KARDASHEV.ui && window.KARDASHEV.ui.demo);
 function warScore(r, n) {

@@ -23,10 +23,10 @@ const STORMS = {
 };
 let CLIMATE_W = null; // the world being ticked, so burn() can charge it
 
-// who: what the damage came from. Yours is tallied (w.emit) so the rival on that world can blame you for it.
+// who: what the damage came from (none: you). Yours is tallied (w.emit), the rival's apart (w.remit), so the rival on that world blames you only for yours.
 function climateAdd(w, n, who) {
   if (!w) return; w.climate = Math.max(0, Math.min(100, (w.climate || 0) + n));
-  if (n > 0) { if (who === 'rival') w.remit = (w.remit || 0) + n; else w.emit = (w.emit || 0) + n; }
+  if (n > 0) { if (who === 'rival') w.remit = (w.remit || 0) + n; else if (!who) w.emit = (w.emit || 0) + n; } // 'nature' (eruptions) is nobody's
 }
 function climateOf(w) { return (w && w.climate) || 0; }
 function weatherOf(w) { return w && w.wx && w.wx.cur; }

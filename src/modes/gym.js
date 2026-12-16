@@ -373,6 +373,12 @@ const SCENARIOS = [
     setup: () => { tick(); const r = rivalHere(); r.contact = true; r.met = G.time; r.rel = -30; },
     check: () => { const r = rivalHere(); return [!!r && r.rel > -10, `relations: ${r ? r.rel.toFixed(1) : '?'} (above -10 to pass)`]; } },
 
+  { id: 'accord', system: 'rivals', name: 'Climate talks', calls: 30, seconds: 900,
+    goal: 'Climate damage here is 45 and most of the smoke is the rival\'s: their works pour it out. Relations are hostile (-45). Win them back enough to talk, then sign a climate accord that caps their smoke.',
+    give: { items: { 'copper-plate': 200, 'iron-plate': 200, 'iron-gear': 200 } },
+    setup: () => { tick(); const r = rivalHere(), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = -45; r.wasHostile = true; r.raidAt = G.time + 900; r.ind = 12000; r.age = 3; w.climate = 45; for (let i = 0; i < 7; i++) rivalBuild(r, 'rival-works', 9); },
+    check: () => { const r = rivalHere(); return [!!r && !!r.accord, `climate accord: ${r && r.accord ? 'signed' : 'not yet'}; relations ${r ? r.rel.toFixed(1) : '?'} (talks need -40 or better)`]; } },
+
   { id: 'war', system: 'war', name: 'Send a squad', calls: 40, seconds: 1200,
     goal: 'Train soldiers in a barracks and send them against the rival civilization on this planet.',
     give: { items: { barracks: 1, 'gun-tower': 1, rounds: 300, 'iron-plate': 300 }, techs: ['fortifications', 'militia'] },
@@ -472,6 +478,7 @@ const STEPS = {
   boosters: ['Run poles from the power plant to the west.', 'Place the assembler on power and set it to iron gear wheel; put in plates.', 'Place the booster tower next to it, on power.', 'Open the tower and put in the speed chips.'],
   people: ['Place the cottages on open ground.', 'Place the market hall near them.', 'Open the market hall and put the grain in.', 'Open People (click the people figure) and watch them move in.'],
   rivals: ['Open Rivals (V).', 'Send a gift.', 'Gifts need a short wait in between: wait and send more.', 'Pass when relations rise above -10.'],
+  accord: ['Open Rivals (V).', 'They will not talk while hostile: send gifts until relations reach -40.', 'Propose climate talks.'],
   war: ['Place the barracks.', 'Open it and put in iron plates and rounds to train squads.', 'Open Rivals (V) and declare war.', 'Send your squads to attack.'],
   rockets: ['Run poles from the power plant to the west.', 'Place the rocket silo on power, with nothing else close around it.', 'Open the silo and put in the rocket parts and the survey satellite.', 'When the rocket is ready, launch it to orbit.'],
   colonies: ['Place cottages and the market hall, give the hall grain, and wait for people.', 'Open the silo to the east and put the colony pod in.', 'Launch to another planet.', 'Then go home: open the System view (M) and travel back.'],

@@ -189,11 +189,13 @@ function beltAutoJoin(P, e, end = true) {
 // burn fuel for `joules`; returns fraction actually available (0..1)
 const OC = () => (shortcutOn('overclocking', CLIMATE_W) ? 1.3 : 1) * aiMachineBonus();
 function burn(e, joules) {
-  if (e.energy < joules && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; flowUsed(e.fuel.item); if (--e.fuel.n <= 0) e.fuel = null; }
+  // under a climate accord (links.js) burners there have filters: half the smoke, a quarter more fuel
+  const acc = CLIMATE_W && accordOn(CLIMATE_W), need = acc ? joules * ACCORD.filterFuel : joules, smoke = acc ? ACCORD.filterSmoke : 1;
+  if (e.energy < need && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; flowUsed(e.fuel.item); if (--e.fuel.n <= 0) e.fuel = null; }
   if (e.energy <= 0) return 0;
-  const f = Math.min(1, e.energy / joules); e.energy -= joules * f;
-  if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn * burnStrain(e)); // smoke
-  e.smog = (e.smog || 0) + joules * f * burnStrain(e); // and the cloud over the map (links.js smogTick)
+  const f = Math.min(1, e.energy / need); e.energy -= need * f;
+  if (CLIMATE_W) climateAdd(CLIMATE_W, joules * f * CLIMATE.burn * burnStrain(e) * smoke); // smoke
+  e.smog = (e.smog || 0) + joules * f * burnStrain(e) * smoke; // and the cloud over the map (links.js smogTick)
   return f;
 }
 
@@ -1096,7 +1098,7 @@ function saveData() {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, remit: w.remit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -1123,7 +1125,7 @@ function loadGame(data) {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; w.remit = W.remit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load

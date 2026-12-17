@@ -353,6 +353,7 @@ function manual(topic, id) {
 function progressFacts() {
   const ago = t => t === undefined ? null : Math.round(G.time - t);
   const out = { gameSeconds: Math.round(G.time), sinceLastMilestone: ago(G.goal ? G.goalAt : 0), sinceLastResearch: ago(G.techAt ?? (Object.keys(G.tech.done).length ? undefined : 0)) };
+  if (RM && RM.spent && RM.spent.length) out.handSecondsLastHour = Math.round(handSince(G.time - 3600));
   try {
     const t = flowTable('10m', null), r2 = v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
     out.production10m = t.rows.slice(0, 12).map(r => ({ item: r.item, madePerMin: r2(r.made), usedPerMin: r2(r.used) }));
@@ -1137,11 +1138,14 @@ K.changes = (a, b) => {
 // player to look into why: no milestone or research for a long time, a machine that has stood still,
 // a building fed by hand over and over, the same failure again and again. Questions, never advice.
 // Worked out from the game state and the calls alone, so a run replays exactly; not saved.
-const REMIND = { gap: 300, kindGap: 600, still: 1200, idle: 300, handN: 8, handWin: 1800, failN: 3, waiting: 600, raidEta: 15 };
+const REMIND = { gap: 300, kindGap: 600, still: 1200, idle: 300, handN: 8, handWin: 1800, handShare: 0.3, failN: 3, waiting: 600, raidEta: 15 };
 // calls that only read or let time pass: 10 minutes of nothing else is 'only waiting'
 const RM_PASSIVE = new Set(['wait', 'state', 'look', 'inspect', 'manual', 'item_info', 'recipes', 'rivals', 'planets', 'galaxy', 'production', 'production_history', 'climate', 'people', 'blueprints', 'platforms', 'megaprojects', 'ruins'].map(n => 'kardashev_' + n));
 let RM = null;
-const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0, said: 0 }, t: G.time, act: G.time, asked: new Map(), rp: [] }; };
+const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0, said: 0 }, t: G.time, act: G.time, asked: new Map(), rp: [], spent: [] }; };
+// game seconds spent moving items by hand, over the last hour
+const handSpent = (t0, sec) => { if (!RM || G.time < RM.t) rmReset(); RM.spent.push([t0, sec]); while (RM.spent.length && RM.spent[0][0] < G.time - 3600) RM.spent.shift(); };
+const handSince = from => RM && RM.spent ? RM.spent.reduce((a, [t, v]) => a + (t >= from ? v : 0), 0) : 0;
 // one building is asked about again only after 30 minutes, then 60, 120... (per kind of question)
 const rmAsk = (kind, id, t) => { const k = kind + ':' + id, a = RM.asked.get(k); return !a || t >= a.next; };
 const rmAsked = (kind, id, t) => { const k = kind + ':' + id, a = RM.asked.get(k), n = a ? a.n + 1 : 0; RM.asked.set(k, { n, next: t + 1800 * 2 ** n }); };
@@ -1206,6 +1210,8 @@ const reminderFor = (ctx) => {
       return say('raid-ahead', `Relations with ${/^the /i.test(r.name) ? '' : 'the '}${r.name} are ${Math.round(r.rel)} and fall ${(-per).toFixed(1)} a minute: they reach -40, where raids begin, in about ${Math.max(1, Math.round(eta))} minutes.` + (top ? ` Per minute: ${top}.` : '') + (r.border ? ` In their land (${Math.round(r.claim)} tiles round ${r.hx},${r.hy}): ${API.theirLand(r).slice(0, 5).join(', ')}${r.border > 5 ? ` and ${r.border - 5} more` : ''}.` : '') + ' Why are they falling?'); } } }
   // only waiting: nothing but waits and reads for a while (an agent only)
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
+  // a big share of game time goes into carrying items by hand
+  { const sp = handSince(t - REMIND.handWin); if (t >= REMIND.handWin && sp >= REMIND.handShare * REMIND.handWin && can('hand-time')) return say('hand-time', `You spent ${mins(sp)} of the last ${mins(REMIND.handWin)} minutes of game time moving items by hand (feed, insert, take, collect). Hand-carrying grows with the factory; a line of belts and inserters, once built, runs on autopilot and moves items for no game time while you build the next thing. Which line will you automate first?`); }
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
   const rr = researchRate(), soon = rr && rr.pct > 0 && G.tech.cur && (100 - 100 * (G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])) / (rr.pct / rr.over) < 600;
@@ -1250,17 +1256,30 @@ for (const t of TOOLS) {
     return !odd.length ? r : r && typeof r.then === 'function' ? r.then(x => tell(x, odd)) : tell(r, odd);
   };
 }
-// moving items by hand takes game time, as at a building's panel: HAND_S seconds for each building served
-const HAND_S = 2, HAND_TOOLS = { kardashev_insert: () => 1, kardashev_take: () => 1, kardashev_feed: r => r.buildings || 0, kardashev_collect: r => r.buildings || 0 };
+// moving items by hand takes game time, as it takes a person at a building's panel (rules v16): HAND_S seconds
+// for each building served (walk up, open it, aim) and HAND_STACK_S for each click, a click moving at most one
+// stack (shift-click). Walking between places already takes game time at a person's pace (walk), and hand moves
+// reach only REACH tiles, so the engineer's place limits an agent as it limits a person.
+const HAND_S = 2, HAND_STACK_S = 0.5, stacksOf = (it, n) => n > 0 ? Math.ceil(n / ((ITEMS[it] && ITEMS[it].stack) || 50)) : 0;
+const stacksIn = o => Object.entries(o || {}).reduce((a, [it, n]) => a + stacksOf(it, +n || 0), 0);
+const HAND_TOOLS = {
+  kardashev_insert: (r, a) => [1, Math.max(1, stacksOf(a && a.item, r.inserted || 0))],
+  kardashev_take: r => [1, Math.max(1, stacksIn(r.took))],
+  kardashev_feed: r => [r.buildings || 0, (r.fed || []).reduce((a, f) => a + Math.max(1, stacksOf(r.item, f.inserted)), 0)],
+  kardashev_collect: r => [r.buildings || 0, Math.max(r.buildings || 0, stacksIn(r.took))],
+};
 for (const t of TOOLS) {
   const per = HAND_TOOLS[t.name]; if (!per) continue;
   const run = t.run;
   t.run = async (a, s) => {
-    const r = await run(a, s); const n = r && r.ok !== false ? per(r) : 0;
-    if (n > 0) { const t0 = G.time; await advance(HAND_S * n * 1000); r.handTime = +(G.time - t0).toFixed(1); }
+    const r = await run(a, s); const [n, clicks] = r && r.ok !== false ? per(r, a) : [0, 0];
+    if (n > 0) {
+      const t0 = G.time; await advance((HAND_S * n + HAND_STACK_S * clicks) * 1000);
+      r.handTime = +(G.time - t0).toFixed(1); handSpent(t0, G.time - t0);
+    }
     return r;
   };
-  t.description += ` Takes ${HAND_S} s of game time for each building served by hand.`;
+  t.description += ` Takes ${HAND_S} s of game time for each building served by hand, plus ${HAND_STACK_S} s for each stack moved, as it takes a person at the building's panel. Belts and inserters move items for no game time: a line, once built, runs on autopilot.`;
 }
 // disclosure.js reads which buildings and items each manual topic covers
 K.manualKinds = MANUAL_KINDS; K.manualItems = MANUAL_ITEMS; K.manual = manual;

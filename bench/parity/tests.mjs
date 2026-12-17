@@ -1165,6 +1165,23 @@ export const TESTS = [
       const i = (await a.do('inspect', { x, y })).building; need(/no power pole reaches it/.test(i.powerProblem || ''), 'inspect: ' + JSON.stringify(i).slice(0, 300));
     },
     judge: () => [true, 'named'] },
+  { name: 'hand-items', system: 'hand moves: 0.5 s a stack, a reminder when they eat the clock', give: { items: { assembler: 1, 'iron-plate': 600 }, techs: ['automation'] },
+    async play(a) {
+      const lk = await a.look(10);
+      const [x, y] = need(a.block(lk, 3, 3, OPEN), 'no room');
+      await a.near(x + 1, y + 1); await a.do('place', { item: 'assembler', x, y }); await a.do('set_recipe', { x, y, recipe: 'iron-gear' });
+      for (let k = 0; k < 6; k++) await a.wait(300);
+      const got = []; let first = null;
+      first = await a.call('insert', { x, y, item: 'iron-plate', count: 500 }); await a.call('take', { x, y, what: 'iron-plate', count: 500 });
+      for (let k = 0; k < 160; k++) { // small hand moves, one building at a time, as a person clicks them
+        const i = await a.call('insert', { x, y, item: 'iron-plate', count: 5 }), tk = await a.call('take', { x, y, what: 'iron-plate', count: 5 });
+        for (const r of [i, tk]) if (r && r.reminder) got.push(r.reminder);
+      }
+      need(first.ok && first.handTime >= 4.4 && first.handTime < 4.6, 'insert of 500 plates (5 stacks) took ' + first.handTime + ' s, not 4.5');
+      need(got.some(r => /^You spent \d+ of the last 30 minutes of game time moving items by hand/.test(r)), 'no hand-time reminder: ' + JSON.stringify(got));
+      const st = await a.do('state', { only: ['progress'] }); need(st.progress.handSecondsLastHour >= 600, 'progress: ' + JSON.stringify(st.progress).slice(0, 200));
+    },
+    judge: () => [true, 'hand time'] },
   { name: 'deep-cutting', system: 'Deep cutting: repeat research, more ore a tile', give: { items: { 'burner-drill': 1, chest: 1, coal: 20 }, setup: () => { G.tech.done['logistic-science'] = true; G.tech.level = { 'mining-yield': 5 }; } },
     async play(a) {
       const m = await a.do('manual', { topic: 'tech', id: 'mining-yield' }); need(m.repeat && m.level === 5, 'manual tech: repeat level ' + JSON.stringify(m));
@@ -1198,7 +1215,7 @@ export const TESTS = [
       await a.near(x + 3, y + 2);
       for (const [dx, dy] of [[0, 0], [2, 0], [4, 0], [0, 2], [2, 2], [4, 2]]) await a.do('place', { item: 'stone-furnace', x: x + dx, y: y + dy });
       await a.do('feed', { item: 'coal', per: 40 }); await a.do('feed', { item: 'iron-ore', per: 45 });
-      await a.wait(300); await a.do('collect');
+      await a.wait(300);
       const st = await a.do('state'); need(st.hud.smoke && st.hud.smoke.cloudTotal > 0, 'state: smoke cloud ' + JSON.stringify(st.hud.smoke));
       need(typeof st.hud.smoke.overRivalLand === 'number' && st.hud.smoke.angerFactor >= 0.5, 'state: smoke over rival land ' + JSON.stringify(st.hud.smoke));
     },

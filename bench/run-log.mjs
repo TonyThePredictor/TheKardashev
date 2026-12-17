@@ -43,7 +43,7 @@ export const SCENARIOS = {
   // rules v15: under the accord the rival's smoke cap falls over the first hour to 0.8 an hour (below natural healing), so damage
   //   can fall; inserters with a bigger grip take no more than the target has room for (no jammed assemblers); machines no
   //   pole reaches are listed in power problems and warnings
-  // rules v16 (round 13 on): a hand move also takes 0.1 s of game time for each item moved; a reminder when hand moves
+  // rules v16 (round 13 on): a hand move also takes 0.5 s of game time for each stack moved (a person's click); a reminder when hand moves
   //   take 30% of the last 30 minutes; state.progress.handSecondsLastHour
   'steam-sprint': { seed: 20261205, rules: 16, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },

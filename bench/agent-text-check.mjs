@@ -172,7 +172,7 @@ const hx = await g.page.evaluate(() => { const e = [...G.planet.ents.values()].f
 const t0 = await g.page.evaluate(() => G.time);
 const hi = await call('kardashev_insert', { x: hx[0], y: hx[1], item: 'coal', count: 5 });
 const t1 = await g.page.evaluate(() => G.time);
-ok('a hand insert of 5 takes 2.5 s of game time (2 s a building, 0.1 s an item)', hi.ok && hi.handTime >= 2.4 && t1 - t0 >= 2.4 && t1 - t0 < 3, JSON.stringify({ handTime: hi.handTime, dt: t1 - t0 }));
+ok('a hand insert of 5 takes 2.5 s of game time (2 s a building, 0.5 s a stack)', hi.ok && hi.handTime >= 2.4 && t1 - t0 >= 2.4 && t1 - t0 < 3, JSON.stringify({ handTime: hi.handTime, dt: t1 - t0 }));
 const ho = await g.page.evaluate(() => {
   const i = GOALS.findIndex(x => x.id === 'handsoff'), gl = GOALS[i];
   const P = G.planet, a = { handAt: G.time - 10 }, b = {};

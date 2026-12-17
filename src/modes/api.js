@@ -1211,7 +1211,7 @@ const reminderFor = (ctx) => {
   // only waiting: nothing but waits and reads for a while (an agent only)
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // a big share of game time goes into carrying items by hand
-  { const sp = handSince(t - REMIND.handWin); if (t >= REMIND.handWin && sp >= REMIND.handShare * REMIND.handWin && can('hand-time')) return say('hand-time', `You spent ${mins(sp)} of the last ${mins(REMIND.handWin)} minutes of game time moving items by hand (feed, insert, take, collect: ${HAND_S} s a building and ${HAND_ITEM_S} s an item). Hand-carrying grows with the factory; a line of belts and inserters, once built, runs on autopilot and moves items for no game time while you build the next thing. Which line will you automate first?`); }
+  { const sp = handSince(t - REMIND.handWin); if (t >= REMIND.handWin && sp >= REMIND.handShare * REMIND.handWin && can('hand-time')) return say('hand-time', `You spent ${mins(sp)} of the last ${mins(REMIND.handWin)} minutes of game time moving items by hand (feed, insert, take, collect). Hand-carrying grows with the factory; a line of belts and inserters, once built, runs on autopilot and moves items for no game time while you build the next thing. Which line will you automate first?`); }
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
   const rr = researchRate(), soon = rr && rr.pct > 0 && G.tech.cur && (100 - 100 * (G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])) / (rr.pct / rr.over) < 600;
@@ -1256,25 +1256,30 @@ for (const t of TOOLS) {
     return !odd.length ? r : r && typeof r.then === 'function' ? r.then(x => tell(x, odd)) : tell(r, odd);
   };
 }
-// moving items by hand takes game time, as at a building's panel: HAND_S seconds for each building served
-// and HAND_ITEM_S for each item moved (rules v16), so hand-carrying grows with the factory and belts pay off
-const HAND_S = 2, HAND_ITEM_S = 0.1, sumOf = o => Object.values(o || {}).reduce((a, v) => a + (+v || 0), 0);
+// moving items by hand takes game time, as it takes a person at a building's panel (rules v16): HAND_S seconds
+// for each building served (walk up, open it, aim) and HAND_STACK_S for each click, a click moving at most one
+// stack (shift-click). Walking between places already takes game time at a person's pace (walk), and hand moves
+// reach only REACH tiles, so the engineer's place limits an agent as it limits a person.
+const HAND_S = 2, HAND_STACK_S = 0.5, stacksOf = (it, n) => n > 0 ? Math.ceil(n / ((ITEMS[it] && ITEMS[it].stack) || 50)) : 0;
+const stacksIn = o => Object.entries(o || {}).reduce((a, [it, n]) => a + stacksOf(it, +n || 0), 0);
 const HAND_TOOLS = {
-  kardashev_insert: r => [1, r.inserted || 0], kardashev_take: r => [1, sumOf(r.took)],
-  kardashev_feed: r => [r.buildings || 0, r.inserted || 0], kardashev_collect: r => [r.buildings || 0, sumOf(r.took)],
+  kardashev_insert: (r, a) => [1, Math.max(1, stacksOf(a && a.item, r.inserted || 0))],
+  kardashev_take: r => [1, Math.max(1, stacksIn(r.took))],
+  kardashev_feed: r => [r.buildings || 0, (r.fed || []).reduce((a, f) => a + Math.max(1, stacksOf(r.item, f.inserted)), 0)],
+  kardashev_collect: r => [r.buildings || 0, Math.max(r.buildings || 0, stacksIn(r.took))],
 };
 for (const t of TOOLS) {
   const per = HAND_TOOLS[t.name]; if (!per) continue;
   const run = t.run;
   t.run = async (a, s) => {
-    const r = await run(a, s); const [n, items] = r && r.ok !== false ? per(r) : [0, 0];
+    const r = await run(a, s); const [n, clicks] = r && r.ok !== false ? per(r, a) : [0, 0];
     if (n > 0) {
-      const t0 = G.time; await advance((HAND_S * n + HAND_ITEM_S * items) * 1000);
+      const t0 = G.time; await advance((HAND_S * n + HAND_STACK_S * clicks) * 1000);
       r.handTime = +(G.time - t0).toFixed(1); handSpent(t0, G.time - t0);
     }
     return r;
   };
-  t.description += ` Takes ${HAND_S} s of game time for each building served by hand, plus ${HAND_ITEM_S} s for each item moved (100 items: 10 s). Belts and inserters move items for no game time: a line, once built, runs on autopilot.`;
+  t.description += ` Takes ${HAND_S} s of game time for each building served by hand, plus ${HAND_STACK_S} s for each stack moved, as it takes a person at the building's panel. Belts and inserters move items for no game time: a line, once built, runs on autopilot.`;
 }
 // disclosure.js reads which buildings and items each manual topic covers
 K.manualKinds = MANUAL_KINDS; K.manualItems = MANUAL_ITEMS; K.manual = manual;

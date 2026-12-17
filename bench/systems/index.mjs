@@ -23,6 +23,7 @@ import { RUINS } from './ruins.mjs';
 import { SAVE } from './save.mjs';
 import { TOOLS_CASES } from './tools.mjs';
 import { UI } from './ui.mjs';
+import { SOAK } from './soak.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -49,4 +50,5 @@ export const GROUPS = [
   { name: 'save', about: 'saving and loading every building and every system in mid-motion', cases: SAVE },
   { name: 'tools', about: 'the agent tools: nonsense in, words out; every tool on every building', cases: TOOLS_CASES },
   { name: 'ui', about: 'windows, buttons, panels, keys, clicks and the picture', cases: UI },
+  { name: 'soak', about: 'everything at once, for a long time, with things going wrong on purpose', cases: SOAK },
 ];

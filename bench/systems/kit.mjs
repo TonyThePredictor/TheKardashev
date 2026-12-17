@@ -129,6 +129,36 @@ export function KIT() {
       ST.power(o.ins[0], o.ins[1], o.asm, o.lab, o.dock, o.farmAI, o.silo, o.lamp2);
       const r = ST.meet(-45); r.raidAt = G.time + 40; r.wasHostile = true; o.rival = r; return o;
     },
+    // one of every kind of building in rows across a big yard, wired to the reactor, with fuel and a recipe's worth of stock where it takes any
+    everything({ stock = true, gap = 2 } = {}) {
+      ST.yard({ w: 76, h: 70 }); ST.allTechs(); const types = Object.keys(BUILD).filter(t => !['wagon', 'train'].includes(BUILD[t].kind)); let col = 0, row = 0, tall = 0; const placed = [];
+      for (const t of types) { const b = BUILD[t], w = b.w || 1, h = b.h || 1; if (col + w > 72) { col = 0; row += tall + gap; tall = 0; } if (ST.P.canPlace(t, ST.X0 + col, ST.Y0 + row, 0)) placed.push(ST.put(t, col, row)); col += w + gap; tall = Math.max(tall, h); }
+      for (const e of placed) { try { if (BUILD[e.type].elec) ST.power(e); } catch (err) { /* boxed in: runs unpowered */ } }
+      if (stock) for (const e of placed) {
+        const r = ['assembler', 'chem', 'furnace'].includes(e.k) && RECIPES.find(q => machineMakes(e.type, q) && recipeUnlocked(q));
+        if (r && e.k !== 'furnace') { e.recipe = r.id; e.inv = e.inv || {}; for (const it in r.in) e.inv[it] = r.in[it] * 20; }
+        if (e.k === 'furnace') e.inp = { item: 'iron-ore', n: 50 };
+        if (BUILD[e.type].burner || e.k === 'boiler') e.fuel = { item: 'coal', n: 20 };
+        if (e.k === 'chest') e.inv = { 'iron-plate': 50, coal: 20 };
+        if (e.k === 'lab') e.inv = { 'red-science': 20 };
+      }
+      return placed;
+    },
+    // things out of joint in the worlds: a tile that points at no building, a building its tiles do not point at, half a pair, a number gone wrong on a train or a soldier
+    broken() {
+      const out = [];
+      for (const w of G.worlds) for (const P of w.layers) {
+        for (const e of P.ents.values()) {
+          for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) if (P.grid[P.idx(e.x + i, e.y + j)] !== e.id + 1) { out.push(`${w.id}: ${e.type} at ${e.x},${e.y} is not on the grid`); i = j = 99; }
+          if (e.pair) { const Q = w.layers[-(e.pair.z || 0)]; if (!Q || Q.ents.get(e.pair.id) !== e.pair) out.push(`${w.id}: ${e.type} at ${e.x},${e.y} is paired with a building that is gone`); else if (e.pair.pair !== e) out.push(`${w.id}: ${e.type} at ${e.x},${e.y}: its pair does not point back`); }
+        }
+        for (let k = 0; k < P.grid.length; k++) if (P.grid[k] && !P.ents.has(P.grid[k] - 1)) { out.push(`${w.id}: tile ${k % P.W},${(k / P.W) | 0} points at a building that is gone`); break; }
+      }
+      for (const t of G.trains || []) if (![t.prog, t.v, t.trail && t.trail[0] && t.trail[0][0]].every(Number.isFinite)) out.push(`train ${t.id} has lost its place`);
+      for (const u of G.units || []) if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.hp)) out.push('a soldier has lost its place');
+      for (const k in G.inv) if (!(G.inv[k] >= 0) || !ITEMS[k] && !BUILD[k]) out.push(`pockets: ${k} ${G.inv[k]}`);
+      return out;
+    },
     // where two saved games differ: paths, up to a limit (numbers within a millionth count as equal)
     diff(a, b, limit = 12) {
       const out = [], walk = (x, y, path) => {

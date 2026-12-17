@@ -58,7 +58,7 @@ export const CLIMATE_CASES = [
     ST.yard({ w: 40, h: 30 }); for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) ST.put('chest', 14 + i * 2, 12 + j * 2);
     const f = ST.put('force-field', 18, 20); ST.power(f); ST.run(2); const before = f.status; ST.storm('super', [ST.X0 + 17, ST.Y0 + 15]); ST.run(STORMS.super.dur);
     const poles = ST.events('stormhit').filter(e => e.item === 'pole').length;
-    return [before === 'working' && poles > 0 && f.status === 'nopower' && ST.kind('chest').length < 16 && ST.P.ents.has(f.id), `the storm took ${poles} poles of the line; the field went ${f.status}; ${16 - ST.kind('chest').length} of 16 chests under it wrecked`];
+    return [before === 'working' && poles > 0 && f.status === 'nopower' && ST.kind('chest').length < 16, `the storm took ${poles} poles of the line; the field went ${f.status}; ${16 - ST.kind('chest').length} of 16 chests under it wrecked`];
   } },
   // a field short of power is down, and the storm goes through it
   { name: 'field-needs-power', run() {

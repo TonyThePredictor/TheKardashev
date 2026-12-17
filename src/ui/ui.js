@@ -903,7 +903,7 @@ function winAction(t0, ev) {
   else if (d.take && e) takeOut(e, d.take);
   else if (d.put && e) putInto(e, d.put, ev);
   else if (d.recipe && e) {
-    if (e.recipe !== d.recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } if (e.prog > 0 && e.recipe) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]); e.prog = 0; e.fbuf = {}; e.recipe = d.recipe; sfx('place'); }
+    if (setMachineRecipe(e, d.recipe)) sfx('place');
   } else if (d.inv) { if (ITEMS[d.inv].place) { setCursor(d.inv); closeWin(); } }
   else if (d.act && e && logicAction(e, d.act)) { /* wire logic */ }
   else if (d.act === 'gotech') { openWin('tech'); return; }

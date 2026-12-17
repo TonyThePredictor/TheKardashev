@@ -45,7 +45,11 @@ export const SCENARIOS = {
   //   pole reaches are listed in power problems and warnings
   // rules v16 (round 13 on): a hand move also takes 0.5 s of game time for each stack moved (a person's click); a reminder when hand moves
   //   take 30% of the last 30 minutes; state.progress.handSecondsLastHour
-  'steam-sprint': { seed: 20261205, rules: 16, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v17: an inserter holding what a machine has not taken for 5 s puts it back where it took it from (no hand stuck
+  //   after a recipe or research change or a race for the last room); bigger grips never take more than the target has room
+  //   for (fuel slots, reactors, towers, chests too); inserters drop onto and take from splitters; research done by doing
+  //   (Steel processing) no longer stops the labs' research; a recipe changed mid-craft through the API refunds the craft
+  'steam-sprint': { seed: 20261205, rules: 17, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

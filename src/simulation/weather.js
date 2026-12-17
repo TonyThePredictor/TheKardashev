@@ -43,7 +43,7 @@ function stormDestroy(P, e, why) {
   if (BUILD[e.type] && BUILD[e.type].rival) { stormHitsRival(P, e, why); return false; } // their towns suffer too, more slowly
   G.events.push({ type: 'fall', z: P.z, w: curWorldIdOf(P), e: { ...e } });
   if (ui_winEnt() === e) G.events.push({ type: 'closewin' });
-  P.remove(e); bump(G.stats, 'stormLosses');
+  P.remove(e); dropPair(e); bump(G.stats, 'stormLosses');
   G.events.push({ type: 'stormhit', w: curWorldIdOf(P), x: e.x + e.w / 2, y: e.y + e.h / 2, item: e.type, why });
   return true;
 }

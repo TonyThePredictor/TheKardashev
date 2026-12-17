@@ -10,6 +10,7 @@ import { CAVES } from './caves.mjs';
 import { TRAINS } from './trains.mjs';
 import { WIRES } from './wires.mjs';
 import { LOGISTICS } from './logistics.mjs';
+import { CLIMATE_CASES, NUCLEAR } from './climate.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -22,4 +23,6 @@ export const GROUPS = [
   { name: 'trains', about: 'rails, stations, loading, fuel and semaphores', cases: TRAINS },
   { name: 'wires', about: 'signal wires, conditions and the logic boxes', cases: WIRES },
   { name: 'logistics', about: 'booster towers, drones, builder swarms and blueprints', cases: LOGISTICS },
+  { name: 'climate', about: 'smoke, storms and defences, shortcuts, land care', cases: CLIMATE_CASES },
+  { name: 'nuclear', about: 'fission, meltdown and fusion', cases: NUCLEAR },
 ];

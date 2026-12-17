@@ -355,6 +355,12 @@ function linkPairs(layers) {
     const b = P.below.entAt(e.x, e.y); if (b && b.type === e.type) { e.pair = b; b.pair = e; b.up = true; }
   }
 }
+// one end of a stairway or lift is destroyed (a storm, a raid, a meltdown): the other end goes with it,
+// so nothing is left below that leads nowhere and nothing built later on the spot is cut loose with it
+function dropPair(e) {
+  const o = e.pair; if (!o) return; e.pair = null; o.pair = null;
+  for (const w of G.worlds) for (const L of w.layers) if (L.ents.get(o.id) === o) { L.remove(o); return; }
+}
 // pole-like things: poles, and lifts (which also carry power down the shaft)
 function poleArea(p) { return [p.x - 2, p.y - 2, p.x + p.w + 1, p.y + p.h + 1]; }
 function rebuildWorld(layers) {

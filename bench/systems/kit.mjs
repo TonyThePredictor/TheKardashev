@@ -1,4 +1,4 @@
-/* global G, BUILD, rebuildAll, ITEMS, tick, newGame, rebuildAll, ruinState, T_GRASS, saveData, loadGame, TECHS, beltInsert */
+/* global curWorld, startStorm, G, BUILD, rebuildAll, ITEMS, tick, newGame, rebuildAll, ruinState, T_GRASS, saveData, loadGame, TECHS, beltInsert */
 // The kit every systems case builds with (bench/systems-check.mjs). It runs in the page as window.ST.
 // ST.fresh() starts a new game; ST.yard() flattens a field north-east of the engineer and (unless
 // told not to) powers it with a fusion reactor and a row of poles above its top edge. Cases place
@@ -78,6 +78,8 @@ export function KIT() {
       for (const s of G.shipments || []) n += (s.items && s.items[it]) || 0;
       return n;
     },
+    // weather on the current world, now: one tick first, so the world has its weather record
+    storm(kind, at) { if (!curWorld().wx) tick(); return startStorm(curWorld(), kind, at); },
     ents(type, P = ST.P) { return [...P.ents.values()].filter(e => e.type === type); },
     kind(k, P = ST.P) { return [...P.ents.values()].filter(e => e.k === k); },
     close(a, b, tol = 0.05) { return Math.abs(a - b) <= Math.abs(b) * tol + 1e-9; },

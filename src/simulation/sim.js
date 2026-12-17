@@ -457,7 +457,7 @@ function tickLayer(P, sat, want) {
       case 'forge': tickForge(e, P); break;
       case 'breaker': {
         e.working = false; if (e.done) { e.status = 'done'; break; }
-        if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
+        if (curWorldIdOf(P) === 'home') { e.status = 'home'; break; } // never the home world, wherever the engineer is
         want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
         const fast = shortcutOn('planet-breaking', CLIMATE_W); // off = inside a debris shield: half speed, no debris
         e.status = fast ? 'working' : 'shieldbreak'; e.working = true; e.prog += TICK * f / SPHERE.breakTime * (fast ? 1 : 0.5);

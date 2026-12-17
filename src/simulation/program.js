@@ -107,7 +107,10 @@ function tickProgram() {
     if (G.dyson.acc >= 100) {
       const n = Math.min(Math.floor(G.dyson.acc), SPHERE.belt - G.dyson.asteroids); G.dyson.acc -= n;
       G.dyson.asteroids += n;
-      G.shipments.push({ from: 'belt', dest: 'home', items: { 'asteroid-ore': n }, eta: G.time + 5 });
+      // ore already waiting in orbit for room on a pad takes the new load too: one shipment, not one more every few seconds for ever
+      const wait = G.shipments.find(s => s.from === 'belt' && s.dest === 'home' && G.time >= s.eta && !s.done && !s.lost);
+      if (wait) wait.items['asteroid-ore'] = (wait.items['asteroid-ore'] || 0) + n;
+      else G.shipments.push({ from: 'belt', dest: 'home', items: { 'asteroid-ore': n }, eta: G.time + 5 });
     }
   }
   // a finished sphere ends the Solar System Age

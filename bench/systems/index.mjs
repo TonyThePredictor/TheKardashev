@@ -15,6 +15,7 @@ import { AI_CASES } from './ai.mjs';
 import { RIVALS } from './rivals.mjs';
 import { WAR } from './war.mjs';
 import { PEOPLE_CASES } from './people.mjs';
+import { SPACE } from './space.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -33,4 +34,5 @@ export const GROUPS = [
   { name: 'rivals', about: 'the other people: growth, meeting, relations, treaties, gifts, the climate accord', cases: RIVALS },
   { name: 'war', about: 'raids, towers and walls, squads, surrender, tribute, trade and losing', cases: WAR },
   { name: 'people', about: 'homes, food, morale, workers, settlers and defectors', cases: PEOPLE_CASES },
+  { name: 'space', about: 'rockets, satellites, colonies, cargo, the belt and the sphere', cases: SPACE },
 ];

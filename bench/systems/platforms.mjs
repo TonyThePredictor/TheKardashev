@@ -69,7 +69,7 @@ export const PLATFORMS = [
   { name: 'zero-g-recipes', run() {
     ST.yard(); ST.techs('zero-g-works', 'orbital-platforms', 'automation'); const hp = G.planet, w = foundPlatform('home'); const mk = (P, x, y) => { const a = P.place('assembler', x, y, 0); a.recipe = 'orbit-pack-zg'; a.inv = { processor: 5, 'metal-rock': 5 }; return a; };
     const down = mk(hp, ST.X0 + 4, ST.Y0 + 4); ST.power(down); ST.run(20); const st = down.status, made0 = ST.count(down, 'orbit-pack'); ST.colonize('plat-1'); const P = G.planet, c = P.W >> 1, up = mk(P, c + 2, c + 1); P.place('pole', c + 1, c, 0); ST.run(20);
-    const made = ST.count(up, 'orbit-pack'), fa = RECIPE['frame-alloy-zg'];
-    return [st === 'needsorbit' && made0 === 0 && made === 10 && fa.space === true && down.inv.processor === 5, `orbit packs from a processor and a metal rock: on the ground the assembler says ${st} and makes ${made0}; on a platform ${made} in 20 s (one batch)`];
+    const made = ST.count(up, 'orbit-pack'), fa = RECIPE['frame-alloy-zg']; const fu = P.place('electric-furnace', c + 2, c - 4, 0); fu.inp = { item: 'metal-rock', n: 4 }; P.place('pole', c + 1, c - 2, 0); const fd = hp.place('electric-furnace', ST.X0 + 10, ST.Y0 + 4, 0); fd.inp = { item: 'metal-rock', n: 4 }; hp.place('pole', ST.X0 + 9, ST.Y0 + 3, 0); ST.run(20); const alloyUp = ST.count(fu, 'frame-alloy'), alloyDown = ST.count(fd, 'frame-alloy'), fst = fd.status;
+    return [st === 'needsorbit' && made0 === 0 && made === 10 && fa.space === true && down.inv.processor === 5 && alloyUp >= 2 && alloyDown === 0 && fst === 'needsorbit', `orbit packs from a processor and a metal rock: on the ground the assembler says ${st} and makes ${made0}; on a platform ${made} in 20 s (one batch); frame alloy straight from metal rock: ${alloyUp} on the platform, ${alloyDown} on the ground (${fst})`];
   } },
 ];

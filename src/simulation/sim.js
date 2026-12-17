@@ -420,6 +420,7 @@ function tickLayer(P, sat, want) {
         if (!e.inp) { e.prog = 0; e.working = false; break; }
         const r = furnaceRecipeFor(e.inp.item); const need = r.in[e.inp.item];
         if (e.inp.n < need) { e.working = false; break; }
+        if (r.space && !P.plat) { e.status = 'needsorbit'; e.working = false; break; } // zero-g work: on a platform only
         const outItem = Object.keys(r.out)[0];
         if (e.out && (e.out.item !== outItem || e.out.n >= 100)) { e.status = 'blocked'; e.working = false; break; }
         const bf = boostOf(e);

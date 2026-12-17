@@ -41,7 +41,7 @@ export function KIT() {
     colonize(pid) {
       let w = worldOf(pid);
       if (!w) { w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; const hub = w.layers[0].place('colony-hub', x, y, 0); const kit = { ...COLONY_KIT, ...(TRAIT_KIT[pid] || {}) }; for (const k in kit) invAdd(hub.inv, k, kit[k]); }
-      G.player.w = pid; G.player.z = 0; G.layers = w.layers; G.planet = w.layers[0]; if (w.land) { G.player.x = w.land.x + 1.5; G.player.y = w.land.y + 4.5; } else { G.player.x = w.dock.x; G.player.y = w.dock.y; } rebuildAll(); ST.P = G.planet; ST.X0 = 0; ST.Y0 = 0;
+      G.player.w = pid; G.player.z = 0; G.layers = w.layers; G.planet = w.layers[0]; if (w.land) { G.player.x = w.land.x + 1.5; G.player.y = w.land.y + 4.5; } else if (w.dock) { G.player.x = w.dock.x; G.player.y = w.dock.y; } else { G.player.x = (G.planet.W >> 1) + 0.5; G.player.y = (G.planet.H >> 1) + 0.5; } rebuildAll(); ST.P = G.planet; ST.X0 = 0; ST.Y0 = 0;
       tick(); for (const k in G.rivals) G.rivals[k].hold = true; return w;
     },
     // the nearest spot to (cx, cy) where test(x, y) holds, within R tiles

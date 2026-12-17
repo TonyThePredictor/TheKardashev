@@ -22,6 +22,7 @@ import { GALAXY_CASES } from './galaxy.mjs';
 import { RUINS } from './ruins.mjs';
 import { SAVE } from './save.mjs';
 import { TOOLS_CASES } from './tools.mjs';
+import { UI } from './ui.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -47,4 +48,5 @@ export const GROUPS = [
   { name: 'ruins', about: 'Thren ruins, relics, shrines, still engines, wards, vaults and the Call', cases: RUINS },
   { name: 'save', about: 'saving and loading every building and every system in mid-motion', cases: SAVE },
   { name: 'tools', about: 'the agent tools: nonsense in, words out; every tool on every building', cases: TOOLS_CASES },
+  { name: 'ui', about: 'windows, buttons, panels, keys, clicks and the picture', cases: UI },
 ];

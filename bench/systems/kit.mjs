@@ -37,6 +37,15 @@ export function KIT() {
       if (power) { ST.reactor = P.place('fusion-reactor', X0 - 7, Y0 - 5, 0); ST.reactor.fuel = { item: 'fusion-cell', n: 100000 }; for (let x = X0 - 2; x <= X0 + w; x += 6) P.place('pole', x, Y0 - 2, 0); }
       return ST;
     },
+    // stand on another planet with a colony hub and its starter kit, without the flight; rivals there are held still
+    colonize(pid) {
+      let w = worldOf(pid);
+      if (!w) { w = makeWorld(pid, seedFor(pid)); const [x, y] = landingSite(w.layers[0]); w.land = { x, y }; const hub = w.layers[0].place('colony-hub', x, y, 0); const kit = { ...COLONY_KIT, ...(TRAIT_KIT[pid] || {}) }; for (const k in kit) invAdd(hub.inv, k, kit[k]); }
+      G.player.w = pid; G.player.z = 0; G.layers = w.layers; G.planet = w.layers[0]; G.player.x = w.land.x + 1.5; G.player.y = w.land.y + 4.5; rebuildAll(); ST.P = G.planet; ST.X0 = 0; ST.Y0 = 0;
+      tick(); for (const k in G.rivals) G.rivals[k].hold = true; return w;
+    },
+    // the nearest spot to (cx, cy) where test(x, y) holds, within R tiles
+    find(cx, cy, R, test) { for (let d = 0; d <= R; d++) for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.max(Math.abs(i), Math.abs(j)) === d && test(cx + i, cy + j)) return [cx + i, cy + j]; return null; },
     // the rival of this planet, met five minutes ago, relations as given
     meet(rel = 0) { ST.tick(2); const r = rivalOf(G.player.w); r.contact = true; r.met = G.time - 300; r.rel = rel; return r; },
     // n free tiles of open ground inside a rival's land (under 9.3 tiles from the capital's corner), nearest first

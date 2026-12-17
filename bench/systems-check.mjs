@@ -18,11 +18,11 @@ for (const grp of GROUPS) {
   console.log(`\n== ${grp.name}: ${grp.about}`);
   for (const c of cases) {
     let ok, detail; const errs = g.errors.length;
-    try { [ok, detail] = await g.page.evaluate('(() => { ST.fresh(); const N = 0, E = 1, S = 2, W = 3; const r = ({' + c.run.toString() + '}).run(); const bad = ST.badNumbers(); return bad.length && r[0] ? [false, "bad numbers in the game state: " + bad.slice(0, 5).join(", ") + " | " + r[1]] : r; })()'); }
+    try { [ok, detail] = await g.page.evaluate('(async () => { ST.fresh(); const N = 0, E = 1, S = 2, W = 3; const r = await ({' + c.run.toString() + '}).run(); const bad = ST.badNumbers(); return bad.length && r[0] ? [false, "bad numbers in the game state: " + bad.slice(0, 5).join(", ") + " | " + r[1]] : r; })()'); }
     catch (e) { ok = false; detail = 'error: ' + String(e.message || e).split('\n').slice(0, 3).join(' / '); }
     if (g.errors.length > errs) { ok = false; detail = 'page error: ' + g.errors.slice(errs).join(' | ') + ' | ' + detail; }
     n++; if (!ok) bad.push(grp.name + '/' + c.name);
-    console.log(`${ok ? 'ok    ' : 'FAILED'} ${c.name.padEnd(30)} ${String(detail).slice(0, 600)}`);
+    console.log(`${ok ? 'ok    ' : 'FAILED'} ${c.name.padEnd(30)} ${String(detail).slice(0, 3000)}`);
   }
 }
 console.log(`\n${n - bad.length} of ${n} system cases work` + (bad.length ? '\nfailed: ' + bad.join(' ') : ''));

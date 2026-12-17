@@ -195,7 +195,9 @@ function stormHitsRival(P, e, why) {
 // ---- 7. climate talks: the accord ----
 // Both sides keep their smoke on the world under one cap (points of climate damage an hour, by your age).
 // Your burners there get filters: half the smoke for a quarter more fuel. Their works get filters too: their
-// smoke is held to the cap and their growth slows in step with how much they cut. Over the cap after the
+// smoke is held to the cap at first, then cut further over the first hour down to theirFloor, below what
+// the world heals on its own (rules v15: at the full cap their smoke alone kept climate climbing for ever),
+// and their growth slows in step with how much they cut. Over the cap after the
 // grace time, a breach meter fills; full, the accord breaks and they hold it against you. If they walk out
 // (relations below -40), the breach is theirs: for a while a war you declare on them costs you nothing
 // with the other peoples.
@@ -203,6 +205,7 @@ const ACCORD = {
   cap: [6, 8, 10, 12, 14, 16, 16, 16, 16], // points of climate damage an hour, each side, by your age
   filterSmoke: 0.5, filterFuel: 1.25,      // your burners on that world
   theirGrowth: 0.3,                        // their growth slows by up to this, in step with the smoke they cut
+  theirCut: 3600, theirFloor: 0.8,         // their cap falls from the shared cap to this (points an hour) over the first hour
   grace: 600, breach: 300, warnAt: 120,    // seconds: to fit filters; over the cap before it breaks; when they warn you
   sign: 10, rel: 0.015, leave: -10, broke: -25,
   again: 1800, cause: 1800, minRel: -40,   // seconds before new talks; how long their walk-out gives you cause
@@ -212,8 +215,10 @@ const ACCORD = {
 const accordCap = () => ACCORD.cap[Math.min(G.age || 0, ACCORD.cap.length - 1)] / 3600; // a second
 function accordOn(w) { const r = w && G.rivals && G.rivals[w.id]; return !!(r && r.accord && r.state !== 'war' && rivalAlive(r)); }
 // their smoke a second, held to the cap while the accord stands
-function accordSmoke(r, raw) { r.theirRaw = raw; return r.accord ? Math.min(raw, accordCap()) : raw; }
-function accordGrowth(r) { if (!r.accord || !(r.theirRaw > 0)) return 1; const cut = 1 - Math.min(r.theirRaw, accordCap()) / r.theirRaw; return 1 - ACCORD.theirGrowth * cut; }
+// their cap a second: the shared cap when signed, down to theirFloor an hour later (natural healing is about 1.4 an hour)
+function accordTheirCap(r) { const k = r && r.accord ? Math.min(1, Math.max(0, (G.time - r.accord.at) / ACCORD.theirCut)) : 0, cap = accordCap(), floor = ACCORD.theirFloor / 3600; return cap - (cap - Math.min(cap, floor)) * k; }
+function accordSmoke(r, raw) { r.theirRaw = raw; return r.accord ? Math.min(raw, accordTheirCap(r)) : raw; }
+function accordGrowth(r) { if (!r.accord || !(r.theirRaw > 0)) return 1; const cut = 1 - Math.min(r.theirRaw, accordTheirCap(r)) / r.theirRaw; return 1 - ACCORD.theirGrowth * cut; }
 function accordWhyNot(r) {
   if (r.state === 'war') return 'Not during a war: offer peace first.';
   if (r.accord) return 'The climate accord already stands.';
@@ -259,7 +264,7 @@ function accordInfo(r) {
   const w = worldOf(r.w), cap = Math.round(accordCap() * 3600);
   if (!r.accord) return null;
   const A = r.accord, grace = Math.max(0, Math.ceil(A.at + ACCORD.grace - G.time));
-  return { cap, yours: w ? +(smokePerHour(w)).toFixed(1) : 0, theirs: +((r.theirSmoke || 0) * 3600).toFixed(1), theirsWithout: +((r.theirRaw || 0) * 3600).toFixed(1), graceLeft: grace, overCapSeconds: Math.round(A.over), breaksAt: ACCORD.breach };
+  return { cap, theirCap: +(accordTheirCap(r) * 3600).toFixed(1), yours: w ? +(smokePerHour(w)).toFixed(1) : 0, theirs: +((r.theirSmoke || 0) * 3600).toFixed(1), theirsWithout: +((r.theirRaw || 0) * 3600).toFixed(1), graceLeft: grace, overCapSeconds: Math.round(A.over), breaksAt: ACCORD.breach };
 }
 
 // ---- once a tick, after rivals and war ----

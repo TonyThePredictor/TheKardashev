@@ -37,6 +37,15 @@ export function KIT() {
       if (power) { ST.reactor = P.place('fusion-reactor', X0 - 7, Y0 - 5, 0); ST.reactor.fuel = { item: 'fusion-cell', n: 100000 }; for (let x = X0 - 2; x <= X0 + w; x += 6) P.place('pole', x, Y0 - 2, 0); }
       return ST;
     },
+    // the rival of this planet, met five minutes ago, relations as given
+    meet(rel = 0) { ST.tick(2); const r = rivalOf(G.player.w); r.contact = true; r.met = G.time - 300; r.rel = rel; return r; },
+    // n free tiles of open ground inside a rival's land (under 9.3 tiles from the capital's corner), nearest first
+    inLand(r, n) {
+      const P = G.planet, out = [];
+      for (let y = r.hy - 9; y <= r.hy + 9; y++) for (let x = r.hx - 9; x <= r.hx + 9; x++) if (P.inb(x, y) && !P.grid[P.idx(x, y)] && Math.hypot(x - r.hx, y - r.hy) < 9.3) out.push([x, y]);
+      out.sort((a, b) => Math.hypot(a[0] - r.hx, a[1] - r.hy) - Math.hypot(b[0] - r.hx, b[1] - r.hy)); out.length = Math.min(out.length, n);
+      for (const [x, y] of out) ST.ground(x, y, 1, 1); return out;
+    },
     put(type, x, y, dir = 0, set = {}) { const P = ST.P, e = BUILD[type].link ? P.placeLinked(type, ST.X0 + x, ST.Y0 + y, dir) : P.place(type, ST.X0 + x, ST.Y0 + y, dir); Object.assign(e, set); return e; },
     // a pole on row y (rows up to 3 reach the bus above the yard)
     pole(x, y = 2) { return ST.put('pole', x, y); },

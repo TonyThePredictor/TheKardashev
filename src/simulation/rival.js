@@ -258,7 +258,8 @@ function assimilate(r, how) {
   const h = rivalHall(r); if (h) { h.hp = hpMax(h); h.inv = h.inv || {}; }
   // their scholars: the cheapest research you can do now, done
   const got = [];
-  for (let i = 0; i < 2 + r.age; i++) { const t = TECHS.filter(techAvailable).sort((a, b) => a.units - b.units)[0]; if (!t) break; G.tech.done[t.id] = true; got.push(t.name); }
+  // (never a choice between two paths, which stays yours to make, nor a repeating research; an age they bring you into counts as reached)
+  for (let i = 0; i < 2 + r.age; i++) { const t = TECHS.filter(t => techAvailable(t) && !t.excl && !t.repeat).sort((a, b) => a.units - b.units)[0]; if (!t) break; techDone(t.id); got.push(t.name); }
   r.techs = got;
   G.events.push({ type: 'assimilated', id: r.w, how, techs: got });
 }

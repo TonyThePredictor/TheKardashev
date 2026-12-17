@@ -1,3 +1,4 @@
+/* global ST, N, E, S, W */
 // The agent tools (KARDASHEV.tools): every tool, fed nothing, nonsense and every building, answers in words
 // and never throws; what the tools report matches the game; locked tools say what opens them.
 export const TOOLS_CASES = [

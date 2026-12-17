@@ -36,6 +36,8 @@ jobs:
         run: npm run test:windows
       - name: Parity tests (every system works from the agent tools)
         run: npm run test:parity
+      - name: Systems checks (every system and how they meet, saves, tools, windows, soak)
+        run: npm run test:systems
       - name: Gym coverage and selftest
         run: npm run test:gym
       - name: MCP server smoke test

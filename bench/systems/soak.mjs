@@ -1,3 +1,4 @@
+/* global ST, N, E, S, W */
 // Everything at once, for a long time, and things going wrong on purpose. Each case ends by looking for
 // numbers gone wrong (the runner does that) and for anything out of joint in the worlds (ST.broken).
 export const SOAK = [

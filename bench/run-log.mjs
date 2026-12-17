@@ -49,7 +49,13 @@ export const SCENARIOS = {
   //   after a recipe or research change or a race for the last room); bigger grips never take more than the target has room
   //   for (fuel slots, reactors, towers, chests too); inserters drop onto and take from splitters; research done by doing
   //   (Steel processing) no longer stops the labs' research; a recipe changed mid-craft through the API refunds the craft
-  'steam-sprint': { seed: 20261205, rules: 17, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v18 (the systems checks, bench/systems): a belt lane holds 4 items a tile all the way to its end (the last tile took a 5th);
+  //   a splitter fed from two belts takes from each in turn; a machine's batch finishes on the tick it is due (a rounding slip
+  //   cost one tick a batch); a research choice already made no longer blocks the queue; a distiller waits until every fluid it
+  //   makes has room; putting a building down or taking one up no longer costs every machine on the planet a tick of power;
+  //   drones bring back loads whose target is gone and builders skip plans they cannot reach; blueprints keep filters;
+  //   a load keeps the smoke cloud and re-points drones, rockets and rivals at the right buildings
+  'steam-sprint': { seed: 20261205, rules: 18, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

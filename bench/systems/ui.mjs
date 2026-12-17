@@ -1,3 +1,4 @@
+/* global ST, N, E, S, W */
 // What a person touches: every building's window, every button in it, every panel, every key, every click, every picture.
 // The runner fails a case on any page error, so "nothing broke" is checked for each of these by itself.
 export const UI = [

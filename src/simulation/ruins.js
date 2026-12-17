@@ -336,7 +336,7 @@ function keepSilent() {
 }
 function applyVerdict(c) {
   const v = c.record.verdict; c.verdict = v;
-  const cheapest = n => { const got = []; for (let i = 0; i < n; i++) { const t = TECHS.filter(techAvailable).sort((a, b) => a.units - b.units)[0]; if (!t) break; G.tech.done[t.id] = true; G.events.push({ type: 'research', id: t.id }); got.push(t.name); } return got; };
+  const cheapest = n => { const got = []; for (let i = 0; i < n; i++) { const t = TECHS.filter(t => techAvailable(t) && !t.excl && !t.repeat).sort((a, b) => a.units - b.units)[0]; if (!t) break; techDone(t.id); got.push(t.name); } return got; }; // as in assimilation: an age counts as reached, and never a choice between two paths
   const rivals = d => { for (const id in G.rivals || {}) { const r = G.rivals[id]; if (r.contact && rivalAlive(r) && r.state !== 'assimilated') { r.rel = Math.max(-100, Math.min(100, r.rel + d)); rivalNews(r, d > 0 ? 'The Thren answered you' : 'The Thren judged you', d); } } };
   if (v === 'welcome') {
     for (const w of G.worlds) if (!w.plat) climateAdd(w, -40);

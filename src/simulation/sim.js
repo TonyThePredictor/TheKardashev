@@ -6,6 +6,7 @@
 const TICK = 1 / 60;
 const REACH = 14;
 const GAP = 0.25; // belt item spacing (4 items per tile)
+const DONE = 1 - 1e-9; // a batch is done: sixty ticks of a sixtieth add up a hair short of one, and that hair cost every batch a tick
 
 const G = {
   planet: null, player: null, inv: {}, queue: [], tech: { done: {}, cur: null, prog: {} },
@@ -354,12 +355,13 @@ function tickLayer(P, sat, want) {
     const sp = BUILD[b.type].speed * TICK, its = b.items, len = beltLen(b), lead = [null, null];
     for (let i = 0; i < its.length; i++) {
       const it = its[i], L = it.lane;
-      const lim = lead[L] === null ? len : lead[L] - GAP;
-      if (lead[L] === null && it.pos + sp >= len && b.next) {
+      let lim = lead[L] === null ? len : lead[L] - GAP;
+      if (lead[L] === null) {
         const n = b.next;
         let entry = 0, lane = L;
-        if (n.k === 'belt' && n.dir !== b.dir && n.inFrom < 0) { entry = 0.5; lane = ((b.dir + 2) & 3) === ((n.dir + 1) & 3) ? 1 : 0; } // side-loading: the near lane
-        if (beltInsert(n, it.item, entry, lane)) { its.splice(i, 1); i--; continue; }
+        if (n && n.k === 'belt' && n.dir !== b.dir && n.inFrom < 0) { entry = 0.5; lane = ((b.dir + 2) & 3) === ((n.dir + 1) & 3) ? 1 : 0; } // side-loading: the near lane
+        if (n && it.pos + sp >= len && (n.k === 'splitter' ? splitterIntake(n, b, it.item, lane) : beltInsert(n, it.item, entry, lane))) { its.splice(i, 1); i--; continue; }
+        lim = beltEndLimit(b, n, len, entry, lane);
       }
       it.pos = Math.max(it.pos, Math.min(it.pos + sp, lim)); lead[L] = it.pos;
     }
@@ -399,7 +401,7 @@ function tickLayer(P, sat, want) {
         else { want(e, b.power); f = sat(e); if (!f) { e.status = 'nopower'; break; } }
         const strip = shortcutOn('strip-mining', CLIMATE_W) && !b.burner;
         e.prog += b.speed * TICK * f * (1 + boostOf(e).speed) * (strip ? 2 : 1) * OC();
-        if (e.prog >= 1) {
+        if (e.prog >= DONE) {
           e.prog -= 1;
           const tiles = [];
           for (const [x, y] of drillArea(e)) { const k = P.idx(x, y); if (P.ore[k] && P.ore[k] !== OIL && P.amt[k] > 0) tiles.push(k); }
@@ -418,6 +420,7 @@ function tickLayer(P, sat, want) {
         if (!e.inp) { e.prog = 0; e.working = false; break; }
         const r = furnaceRecipeFor(e.inp.item); const need = r.in[e.inp.item];
         if (e.inp.n < need) { e.working = false; break; }
+        if (r.space && !P.plat) { e.status = 'needsorbit'; e.working = false; break; } // zero-g work: on a platform only
         const outItem = Object.keys(r.out)[0];
         if (e.out && (e.out.item !== outItem || e.out.n >= 100)) { e.status = 'blocked'; e.working = false; break; }
         const bf = boostOf(e);
@@ -426,7 +429,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = b.elec ? 'nopower' : 'nofuel'; break; }
         e.status = 'working'; e.recipe = r.id;
         e.prog += TICK * f * b.speed * (1 + bf.speed) * OC() / r.t;
-        if (e.prog >= 1) {
+        if (e.prog >= DONE) {
           e.prog = 0; flowUsed(e.inp.item, need); e.inp.n -= need; if (e.inp.n <= 0) e.inp = null;
           const nOut = 1 + yieldBonus(e); flowMade(outItem, nOut);
           e.out ? e.out.n += nOut : e.out = { item: outItem, n: nOut };
@@ -447,7 +450,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = b.burner ? 'nofuel' : 'nopower'; if (e.prog === 0) e.prog = 1e-6; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + ba.speed) * OC() / r.t;
-        if (e.prog >= 1) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
+        if (e.prog >= DONE) { e.prog = 0; const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); if (b.only) G.stats.shop = (G.stats.shop || 0) + n; }
         break;
       }
       case 'booster': want(e, Object.keys(e.inv || {}).length ? b.power : b.power * 0.02); e.status = Object.keys(e.inv || {}).length ? (sat(e) ? 'working' : 'nopower') : 'nochips'; break;
@@ -455,12 +458,12 @@ function tickLayer(P, sat, want) {
       case 'forge': tickForge(e, P); break;
       case 'breaker': {
         e.working = false; if (e.done) { e.status = 'done'; break; }
-        if (G.player.w === 'home' && curWorldIdOf(P) === 'home') { e.status = 'home'; break; }
+        if (curWorldIdOf(P) === 'home') { e.status = 'home'; break; } // never the home world, wherever the engineer is
         want(e, b.power); const f = sat(e); if (!f) { e.status = 'nopower'; break; }
         const fast = shortcutOn('planet-breaking', CLIMATE_W); // off = inside a debris shield: half speed, no debris
         e.status = fast ? 'working' : 'shieldbreak'; e.working = true; e.prog += TICK * f / SPHERE.breakTime * (fast ? 1 : 0.5);
         if (fast) for (const ow of G.worlds) climateAdd(ow, CLIMATE.breaker * TICK); // debris storms everywhere
-        if (e.prog >= 1) { e.done = true; G.events.push({ type: 'breakerdone' }); }
+        if (e.prog >= DONE) { e.done = true; G.events.push({ type: 'breakerdone' }); }
         break;
       }
       case 'well': {
@@ -481,7 +484,7 @@ function tickLayer(P, sat, want) {
         const r = RECIPE[e.recipe], outItem = Object.keys(r.out)[0], outN = outItem ? r.out[outItem] : 0;
         if (outItem && e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
         const vent = shortcutOn('gas-venting', CLIMATE_W);
-        if (!vent && r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
+        if (!vent && r.fout && !fluidsFit(e, r.fout)) { e.status = 'fullpipe'; break; }
         // fluids trickle into a small tank inside the machine, enough for two batches
         const fb = e.fbuf || (e.fbuf = {});
         for (const f in r.fin || {}) { const need = r.fin[f] * 2 - (fb[f] || 0); if (need > 0) fb[f] = (fb[f] || 0) + fluidTake(e, f, need); }
@@ -495,7 +498,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + bc.speed) * OC() / r.t;
-        if (e.prog >= 1) {
+        if (e.prog >= DONE) {
           e.prog = 0;
           if (outItem) { const n = outN * (1 + yieldBonus(e)); e.out ? e.out.n += n : e.out = { item: outItem, n }; bump(G.stats.assembled, outItem, n); handsOff(e, outItem, n); flowMade(outItem, n); }
           for (const fl in r.fout || {}) {
@@ -519,7 +522,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * (1 + bl.speed) * aiResearchBonus() * megaResearchBonus() / tc.t;
-        if (e.prog >= 1) { e.prog = 0; researchUnit(tc.id); }
+        if (e.prog >= DONE) { e.prog = 0; researchUnit(tc.id); }
         break;
       }
       case 'inserter': updateInserter(P, e, b, sat, want); break;
@@ -542,7 +545,7 @@ function tickLayer(P, sat, want) {
         if (!f) { e.status = 'nopower'; break; }
         e.status = 'working'; e.working = true;
         e.prog += TICK * f * b.speed * siloSpeed() * (1 + boostOf(e).speed) / r.t;
-        if (e.prog >= 1) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= partsNeeded() && !e.auto) G.events.push({ type: 'rocketready' }); }
+        if (e.prog >= DONE) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= partsNeeded() && !e.auto) G.events.push({ type: 'rocketready' }); }
         break;
       }
       case 'pump': fluidPut(e, 'water', b.rate * TICK); flowMade('fl-water', b.rate * TICK); e.status = 'working'; break;
@@ -751,6 +754,30 @@ function gripRoom(dst, it, max) {
   while (n < max && !fuelFull(copy, it) && insert(copy, it)) n++;
   return n;
 }
+// How far the first item of a lane may ride on belt b: four items to a tile, at a standstill too. At a dead
+// end it stops a gap short of the edge; behind a belt running the same way (or round a curve) it follows the
+// last item there a gap behind, across the join; where it cannot get on (a side-load with no room, a full
+// splitter) it waits a gap short. With room ahead it rides to the edge and crosses.
+function beltEndLimit(b, n, len, entry, lane) {
+  if (!n) return len - GAP;
+  if (n.k === 'splitter') return splitterLaneRoom(n, lane) ? len : len - GAP;
+  if (entry) return beltHasRoom(n, lane) ? len : len - GAP;
+  let rear = Infinity; for (const o of n.items) if (o.lane === lane && o.pos < rear) rear = o.pos;
+  return Math.min(len, len - GAP + rear);
+}
+function splitterLaneRoom(sp, lane) { let c = 0; for (const o of sp.items) if (o.lane === lane) c++; return c < 2; }
+// A splitter takes from the two belts behind it in turn: when both have an item waiting on a lane, the belt
+// that gave the last one stands back, so two full belts merge half and half.
+function splitterIntake(sp, from, item, lane) {
+  if (!splitterLaneRoom(sp, lane)) return false;
+  const side = sp.dir & 1 ? (from.y > sp.y ? 1 : 0) : (from.x > sp.x ? 1 : 0), turn = sp.inTog || (sp.inTog = [-1, -1]);
+  if (turn[lane] === side) {
+    const [dx, dy] = DIRS[sp.dir], ox = sp.dir & 1 ? sp.x - dx : sp.x + (side ^ 1), oy = sp.dir & 1 ? sp.y + (side ^ 1) : sp.y - dy;
+    const P = G.layers[-sp.z], o = P && P.entAt(ox, oy);
+    if (o && o !== from && o.k === 'belt' && o.next === sp) { const sp2 = BUILD[o.type].speed * TICK, ol = beltLen(o); if (o.items.some(q => q.lane === lane && q.pos + sp2 >= ol)) return false; }
+  }
+  sp.items.push({ item, pos: 0, lane }); turn[lane] = side; return true;
+}
 function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
 
 // ---------- research ----------
@@ -764,7 +791,7 @@ function curTech() {
   if (G.tech.cur && TECH[G.tech.cur] && techResearchable(TECH[G.tech.cur])) return TECH[G.tech.cur];
   G.tech.cur = null;
   const q = G.tech.queue || [];
-  while (q.length) { const t = TECH[q[0]]; if (t && techResearchable(t)) { G.tech.cur = q.shift(); return t; } if (!t || G.tech.done[t.id] && !t.repeat || t.trigger) q.shift(); else break; }
+  while (q.length) { const t = TECH[q[0]]; if (t && techResearchable(t)) { G.tech.cur = q.shift(); return t; } if (!t || G.tech.done[t.id] && !t.repeat || t.trigger || t.excl && G.tech.done[t.excl]) q.shift(); else break; }
   return null;
 }
 function techDone(id) {
@@ -789,6 +816,8 @@ function queueTech(id) {
   if (G.tech.done[t.id] && !t.repeat) return { ok: false, error: `${t.id} is already researched` };
   if (Q.includes(t.id) || G.tech.cur === t.id) return { ok: true, queue: list(), note: `${t.id} is already queued` };
   const ahead = new Set(list()), miss = t.needs.filter(n => !G.tech.done[n] && !ahead.has(n));
+  // an either-or research whose other half is chosen (or queued ahead) can never start: it would sit at the head of the queue for good
+  if (t.excl && (G.tech.done[t.excl] || ahead.has(t.excl))) return { ok: false, error: `${t.name} is closed: ${TECH[t.excl].name} is ${G.tech.done[t.excl] ? 'researched' : 'queued'}, and it is one or the other` };
   if (miss.length) return { ok: false, error: `queue ${miss.join(', ')} first: ${t.id} needs ${miss.length > 1 ? 'them' : 'it'}` };
   Q.push(t.id); curTech();
   return { ok: true, queued: t.name, queue: list() };
@@ -1123,7 +1152,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank', 'smog'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];
@@ -1142,13 +1171,23 @@ function applyDiffs(layersOut, diffs) {
 function applyWater(layersOut, diffs) {
   diffs.forEach((L, i) => { const P = layersOut[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
 }
+// the smoke cloud over a world's surface (links.js): the cells that hold any, so a load does not clear the air
+function smogSave(P) { const out = []; if (P && P.smog) for (let i = 0; i < P.smog.length; i++) if (P.smog[i] > 1e-4) out.push(i, P.smog[i]); return out.length ? out : undefined; }
+function smogLoad(P, list) { if (!P || !list || typeof smogGrid !== 'function') return; const g = smogGrid(P); for (let j = 0; j < list.length; j += 2) if (list[j] < g.length) g[list[j]] = list[j + 1]; }
+// how well fed each power network was, by one member's place: a loaded game's machines do not miss a tick of power
+function netSatSave(w) {
+  const out = [], seen = new Set(); if (!w.nets) return undefined;
+  for (const P of w.layers) for (const e of P.ents.values()) if (e.net >= 0 && !seen.has(e.net) && w.nets.has(e.net)) { seen.add(e.net); const v = w.nets.get(e.net).sat; if (v > 0) out.push([e.x, e.y, e.z || 0, v]); }
+  return out.length ? out : undefined;
+}
+function netSatLoad(w, list) { for (const [x, y, z, v] of list || []) { const P = w.layers[-z], e = P && P.entAt(x, y), n = e && e.net >= 0 && w.nets.get(e.net); if (n) n.sat = v; } }
 // the whole game as plain data: saveGame stores it, a #bench run's replay snapshots it (replay-snap.js)
 function saveData() {
   {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, remit: w.remit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock || undefined, climate: w.climate || 0, emit: w.emit || 0, remit: w.remit || 0, emitPrev: w._emitPrev, remitPrev: w._remitPrev, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined, emitRate: w.emitRate || undefined, smog: smogSave(w.layers[0]), nsat: netSatSave(w) };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -1175,14 +1214,21 @@ function loadGame(data) {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; w.remit = W.remit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; w.remit = W.remit || 0; w.emitRate = W.emitRate || 0; w._emitPrev = W.emitPrev; w._remitPrev = W.remitPrev; smogLoad(w.layers[0], W.smog); applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load
   G.cwires = (G.cwires || []).filter(c => idMap.has(c.a) && idMap.has(c.b)).map(c => ({ ...c, a: idMap.get(c.a), b: idMap.get(c.b) }));
+  // so does everything else that remembers a building by id: drones in flight, a rocket climbing, a rival's hall, a soldier's target
+  const reId = id => idMap.get(id) || 0;
+  for (const f of G.drones || []) { f.dock = reId(f.dock); f.src = reId(f.src); f.to = reId(f.to); }
+  for (const l of G.liftoffs || []) if (l.silo) l.silo = reId(l.silo);
+  for (const k in G.rivals || {}) if (G.rivals[k].hall !== undefined) G.rivals[k].hall = reId(G.rivals[k].hall);
+  for (const u of G.units || []) if (u.tgt) u.tgt = reId(u.tgt);
   for (const w of G.worlds) linkPairs(w.layers);
   G.layers = curWorld().layers;
   rebuildAll();
+  for (const W of worlds) netSatLoad(worldOf(W.id), W.nsat);
   for (const W of worlds) applyWater(worldOf(W.id).layers, W.layers);
   G.flight = d.flight || null;
   G.planet = G.layers[-G.player.z];

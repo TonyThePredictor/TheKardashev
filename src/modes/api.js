@@ -328,7 +328,7 @@ function manual(topic, id) {
     benchmark: 'In the benchmark the score is 1000 per milestone + 100 per research + 1000 x (Kardashev index + 1, at least 0) + 500 x log10(1 + launches).' };
   if (topic === 'links') return { ok: true, links: LINKS_TEXT };
   if (topic === 'tech') {
-    if (id) { const t = TECH[id]; if (!t || !techShown(t)) return fail('no research ' + id + ': kardashev_manual {"topic":"tech"} lists them');
+    if (id) { const t = Object.prototype.hasOwnProperty.call(TECH, id) && TECH[id]; if (!t || !techShown(t)) return fail('no research ' + id + ': kardashev_manual {"topic":"tech"} lists them');
       return { ok: true, id: t.id, name: t.name, text: t.text, costPerUnit: t.cost, units: techUnits(t), ...(t.trigger ? { unlockedByDoing: `${t.trigger.text}: ${triggerCount(t)} of ${t.trigger.n}` } : {}), ...(t.repeat ? { repeat: true, level: techLevel(t.id) } : {}), secondsPerUnit: t.t, needs: t.needs, status: G.tech.done[t.id] ? 'done' : techAvailable(t) ? 'available' : 'locked',
         unlocksRecipes: RECIPES.filter(r => r.tech === t.id).map(r => r.id), neededBy: TECHS.filter(u => u.needs.includes(t.id) && techShown(u)).map(u => u.id),
         ...(TECHS.some(u => u.needs.includes(t.id) && !techShown(u)) ? { leadsFurther: true } : {}) }; }
@@ -757,7 +757,7 @@ const API = {
   },
   research(tech, { queue = false, clear = false } = {}) { need();
     if (clear) { G.tech.queue = []; if (!tech) return { ok: true, queue: [] }; }
-    const t = TECH[tech]; if (!t || !techShown(t)) return fail(`unknown technology ${tech}` + idHint(tech, TECHS.map(q => q.id)));
+    const t = Object.prototype.hasOwnProperty.call(TECH, tech) && TECH[tech]; if (!t || !techShown(t)) return fail(`unknown technology ${tech}` + idHint(tech, TECHS.map(q => q.id)));
     if (t.trigger) return fail(`${t.id} is not researched in labs: it is unlocked by doing. ${t.trigger.text}${t.needs.length ? ' (after ' + t.needs.join(', ') + ')' : ''}: ${triggerCount(t)} of ${t.trigger.n} so far.${G.tech.done[t.id] ? ' It is already done.' : ''}`);
     if (queue) { const r = queueTech(t.id); return r.ok === false ? fail(r.error) : r; }
     if (!techResearchable(t)) {
@@ -1284,7 +1284,8 @@ for (const t of TOOLS) {
 // disclosure.js reads which buildings and items each manual topic covers
 K.manualKinds = MANUAL_KINDS; K.manualItems = MANUAL_ITEMS; K.manual = manual;
 // a tool of a system that is not open yet still runs nothing: it says what opens it (disclosure.js)
-for (const t of TOOLS) { const run0 = t.run; t.run = (a, s) => { const lock = K.toolLock && K.toolLock(t.name); return lock ? fail(lock) : run0(a, s); }; }
+// and a tool called with no input, or with something that is not an object, gets an empty one
+for (const t of TOOLS) { const run0 = t.run; t.run = (a, s) => { const lock = K.toolLock && K.toolLock(t.name); return lock ? fail(lock) : run0(a && typeof a === 'object' && !Array.isArray(a) ? a : {}, s); }; }
 K.tools = TOOLS;
 // disclosure.js (loaded next) registers the open tools, and more as systems open
 K.registerNewTools = () => registerWebMCP().then(ok => { K.webmcp = ok; });

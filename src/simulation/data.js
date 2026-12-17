@@ -471,7 +471,7 @@ RECIPES.push(
   { id: 'drop-chute',     out: { 'drop-chute': 1 },     in: { 'steel-plate': 20, 'low-density-structure': 5, 'processor': 5 }, t: 5, tech: 'platform-thrusters' },
   // only in orbit: no gravity, no air
   { id: 'orbit-pack-zg',  name: 'Orbit pack (made in orbit)', out: { 'orbit-pack': 10 }, in: { 'processor': 1, 'metal-rock': 1 }, t: 8, space: true, tech: 'zero-g-works' },
-  { id: 'frame-alloy-zg', name: 'Frame alloy from metal rock', out: { 'frame-alloy': 2 }, in: { 'metal-rock': 1 }, t: 6.4, by: 'furnace', tech: 'zero-g-works' },
+  { id: 'frame-alloy-zg', name: 'Frame alloy from metal rock', out: { 'frame-alloy': 2 }, in: { 'metal-rock': 1 }, t: 6.4, by: 'furnace', space: true, tech: 'zero-g-works' },
 );
 const RECIPE = Object.fromEntries(RECIPES.map(r => [r.id, r]));
 

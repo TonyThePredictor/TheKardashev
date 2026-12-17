@@ -258,7 +258,8 @@ function assimilate(r, how) {
   const h = rivalHall(r); if (h) { h.hp = hpMax(h); h.inv = h.inv || {}; }
   // their scholars: the cheapest research you can do now, done
   const got = [];
-  for (let i = 0; i < 2 + r.age; i++) { const t = TECHS.filter(techAvailable).sort((a, b) => a.units - b.units)[0]; if (!t) break; G.tech.done[t.id] = true; got.push(t.name); }
+  // (never a choice between two paths, which stays yours to make, nor a repeating research; an age they bring you into counts as reached)
+  for (let i = 0; i < 2 + r.age; i++) { const t = TECHS.filter(t => techAvailable(t) && !t.excl && !t.repeat).sort((a, b) => a.units - b.units)[0]; if (!t) break; techDone(t.id); got.push(t.name); }
   r.techs = got;
   G.events.push({ type: 'assimilated', id: r.w, how, techs: got });
 }
@@ -339,8 +340,8 @@ function damageEnt(P, e, n, wid) {
   blast(wid, e.x + e.w / 2, e.y + e.h / 2, Math.max(1, e.w));
   G.events.push({ type: 'fall', e: { ...e }, z: e.z, w: wid }); G.events.push({ type: 'warhit', w: wid, x: e.x + e.w / 2, y: e.y + e.h / 2, rival });
   // your losses leave a plan behind, so builder drones can put them back
-  if (!rival && G.tech.done['builder-swarms'] && ITEMS[e.type] && ITEMS[e.type].place) G.ghosts.push({ id: 1e6 + (G.time * 1000 | 0) + e.id, w: wid, z: e.z, t: e.type, x: e.x, y: e.y, d: placeDir(e), r: e.recipe, q: e.req });
-  P.remove(e);
+  if (!rival && G.tech.done['builder-swarms'] && ITEMS[e.type] && ITEMS[e.type].place && !BUILD[e.type].link) G.ghosts.push({ id: 1e6 + (G.time * 1000 | 0) + e.id, w: wid, z: e.z, t: e.type, x: e.x, y: e.y, d: placeDir(e), r: e.recipe, q: e.req });
+  P.remove(e); dropPair(e);
   if (!rival && r && r.raid) r.raid.razed++;
   if (r) { if (rival) warScore(r, e.type === 'rival-hall' ? 100 : e.type === 'rival-outpost' ? 15 : e.type === 'rival-works' ? 10 : e.type === 'rival-wall' ? 1 : 6); else warScore(r, -Math.min(8, 0.6 * e.w * e.h + 0.5)); }
 }

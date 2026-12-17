@@ -483,7 +483,7 @@ function tickLayer(P, sat, want) {
         const r = RECIPE[e.recipe], outItem = Object.keys(r.out)[0], outN = outItem ? r.out[outItem] : 0;
         if (outItem && e.out && e.out.n + outN > ITEMS[outItem].stack) { e.status = 'blocked'; break; }
         const vent = shortcutOn('gas-venting', CLIMATE_W);
-        if (!vent && r.fout && Object.keys(r.fout).some(f => fluidRoom(e, f) < r.fout[f])) { e.status = 'fullpipe'; break; }
+        if (!vent && r.fout && !fluidsFit(e, r.fout)) { e.status = 'fullpipe'; break; }
         // fluids trickle into a small tank inside the machine, enough for two batches
         const fb = e.fbuf || (e.fbuf = {});
         for (const f in r.fin || {}) { const need = r.fin[f] * 2 - (fb[f] || 0); if (need > 0) fb[f] = (fb[f] || 0) + fluidTake(e, f, need); }

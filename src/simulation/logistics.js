@@ -44,7 +44,7 @@ function tickDrones(P, sat, want) {
       const p = prov.find(c => c.inv[it] > 0 && inDock(d, c)); if (!p) { r.status = 'nosupply'; continue; }
       const n = Math.min(DRONE.carry, short, p.inv[it]); invTake(p.inv, it, n); r.status = '';
       d.out = (d.out || 0) + 1;
-      (G.drones || (G.drones = [])).push({ w: curWorldIdOf(P), z: P.z, dock: d.id, from: [p.x + 0.5, p.y + 0.5], to: r.id, tx: r.x + 0.5, ty: r.y + 0.5, x: d.x + d.w / 2, y: d.y + d.h / 2, item: it, n, leg: 0 });
+      (G.drones || (G.drones = [])).push({ w: curWorldIdOf(P), z: P.z, dock: d.id, from: [p.x + 0.5, p.y + 0.5], src: p.id, to: r.id, tx: r.x + 0.5, ty: r.y + 0.5, x: d.x + d.w / 2, y: d.y + d.h / 2, item: it, n, leg: 0 });
     }
   }
   for (const d of docks) want(d, BUILD[d.type].power + (d.out || 0) * 30e3);
@@ -55,7 +55,12 @@ function tickDrones(P, sat, want) {
     f.x = tgt[0]; f.y = tgt[1];
     if (f.leg === 0) f.leg = 1;
     else if (f.leg === 1 && f.build) { buildGhost(P, f); f.n = 0; f.leg = 2; }
-    else if (f.leg === 1) { const r = P.ents.get(f.to); if (r && r.inv) invAdd(r.inv, f.item, f.n); f.n = 0; f.leg = 2; }
+    else if (f.leg === 1) {
+      // the chest that asked is gone (picked up, burnt, fallen in): the load goes back where it came from, or to the engineer
+      const r = P.ents.get(f.to), back = !(r && r.inv) && P.ents.get(f.src);
+      if (r && r.inv) invAdd(r.inv, f.item, f.n); else if (back && back.inv) invAdd(back.inv, f.item, f.n); else invAdd(G.inv, f.item, f.n);
+      f.n = 0; f.leg = 2;
+    }
     else { const d = P.ents.get(f.dock); if (d) d.out = Math.max(0, (d.out || 0) - 1); f.done = true; }
   }
   if (G.drones && G.drones.some(f => f.done)) G.drones = G.drones.filter(f => !f.done);
@@ -74,6 +79,7 @@ function bpCapture(P, x0, y0, x1, y1, name) {
     if (e.x < ax || e.y < ay || e.x + e.w - 1 > bx || e.y + e.h - 1 > by || BP_SKIP.has(e.k) || BUILD[e.type].link || !ITEMS[e.type]) continue;
     const it = { t: e.type, x: e.x - ax, y: e.y - ay, d: placeDir(e) };
     if (e.recipe) it.r = e.recipe; if (e.req) it.q = { ...e.req };
+    if (e.filter) it.f = e.filter; if (e.prio === 'left' || e.prio === 'right') it.p = e.prio; // a sorting inserter's item, a splitter's filter and favoured side
     items.push(it);
   }
   if (!items.length) return null;
@@ -109,7 +115,7 @@ function bpStamp(P, bp, x, y, rot = 0) {
     if (clash || !P.canPlace(i.t, gx, gy, i.d, true)) { res.blocked++; continue; }
     for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) taken.add((gy + j) * P.W + gx + k);
     while (G.ghosts.some(g => g.id === ghostId)) ghostId++;
-    G.ghosts.push({ id: ghostId++, w: wid, z: P.z, t: i.t, x: gx, y: gy, d: i.d, r: i.r, q: i.q });
+    G.ghosts.push({ id: ghostId++, w: wid, z: P.z, t: i.t, x: gx, y: gy, d: i.d, r: i.r, q: i.q, f: i.f, p: i.p }); // a splitter's left and right are told along the way it runs, so they turn with the blueprint
     res.planned++;
   }
   return res;
@@ -122,6 +128,7 @@ function dispatchBuilders(P, docks, sat) {
   let sent = 0;
   for (const g of gs) {
     if (g.busy) continue;
+    if (!P.canPlace(g.t, g.x, g.y, g.d, true)) { g.wait = 'blocked'; continue; } // no drone flies a building out to a spot that is taken
     const ds = docks.filter(d => inDock(d, g) && (d.inv.drone || 0) - (d.out || 0) > 0 && sat(d) > 0.5);
     g.wait = ds.length ? 'nostock' : 'nodock';
     let d = null, src = null;
@@ -142,10 +149,16 @@ function buildGhost(P, f) {
   const [w, h] = P.dims(g.t, g.d);
   for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const q = P.idx(g.x + k, g.y + j); if (P.feat[q]) { P.feat[q] = 0; if (P.z === 0) P.featGone.add(q); } }
   const e = P.place(g.t, g.x, g.y, g.d); e.net = -1; // joins a power network at the next rebuild
-  if (g.r && (e.k === 'assembler' || e.k === 'chem') && machineMakes(e.type, RECIPE[g.r])) e.recipe = g.r;
-  if (g.q) e.req = { ...g.q };
+  ghostSettings(e, g);
   G.ghosts.splice(i, 1); bump(G.stats.built, g.t); bump(G.stats, 'droneBuilt');
   G.events.push({ type: 'dronebuilt', x: g.x + w / 2, y: g.y + h / 2, w: g.w, z: g.z });
+}
+// what a planned building carries over from the one it was copied from: recipe, request, filter, favoured side
+function ghostSettings(e, g) {
+  if (g.r && (e.k === 'assembler' || e.k === 'chem') && machineMakes(e.type, RECIPE[g.r])) e.recipe = g.r;
+  if (g.q) e.req = { ...g.q };
+  if (g.f && ITEMS[g.f] && (e.k === 'splitter' || BUILD[e.type].sort)) e.filter = g.f;
+  if (g.p && e.k === 'splitter') e.prio = g.p;
 }
 function cancelGhost(g) { const i = G.ghosts.indexOf(g); if (i >= 0) G.ghosts.splice(i, 1); }
 // blueprint under the cursor: centred on the hovered tile

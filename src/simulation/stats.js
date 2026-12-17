@@ -158,7 +158,7 @@ function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g,
 function unb64url(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); }
 function bpToString(bp) {
   const types = [...new Set(bp.items.map(i => i.t))];
-  const items = bp.items.map(i => { const a = [types.indexOf(i.t), i.x, i.y, i.d || 0]; if (i.r || i.q) a.push(i.r || 0); if (i.q) a.push(i.q); return a; });
+  const items = bp.items.map(i => { const a = [types.indexOf(i.t), i.x, i.y, i.d || 0]; const o = i.f || i.p; if (i.r || i.q || o) a.push(i.r || 0); if (i.q || o) a.push(i.q || 0); if (o) a.push({ ...(i.f ? { f: i.f } : {}), ...(i.p ? { p: i.p } : {}) }); return a; });
   return BP_PREFIX + b64url(JSON.stringify({ n: bp.name, t: types, i: items }));
 }
 // returns {bp} (not saved yet) or {error}
@@ -173,11 +173,12 @@ function bpFromString(str) {
   const items = [];
   for (const a of d.i) {
     if (!Array.isArray(a)) return { error: 'The blueprint string is damaged.' };
-    const [ti, x, y, dd, r, q] = a, t = d.t[ti];
+    const [ti, x, y, dd, r, q, o] = a, t = d.t[ti];
     if (!t || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 400 || y > 400) return { error: 'The blueprint string is damaged.' };
     const it = { t, x, y, d: (dd | 0) & 3 };
     if (r && RECIPE[r]) it.r = r;
     if (q && typeof q === 'object' && ITEMS[q.item]) it.q = { item: q.item, n: Math.max(1, Math.min(9999, q.n | 0)) };
+    if (o && typeof o === 'object') { if (typeof o.f === 'string' && ITEMS[o.f]) it.f = o.f; if (o.p === 'left' || o.p === 'right') it.p = o.p; }
     items.push(it);
   }
   const dims = (t, dd) => { const b = BUILD[t]; return (dd & 1) ? [b.h, b.w] : [b.w, b.h]; };
@@ -206,8 +207,7 @@ function buildGhostByHand(P, g) {
   const [w, h] = P.dims(g.t, g.d);
   for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const q = P.idx(g.x + k, g.y + j); if (P.feat[q]) { P.feat[q] = 0; if (P.z === 0) P.featGone.add(q); } }
   const e = P.place(g.t, g.x, g.y, g.d); e.net = -1;
-  if (g.r && (e.k === 'assembler' || e.k === 'chem') && machineMakes(e.type, RECIPE[g.r])) e.recipe = g.r;
-  if (g.q) e.req = { ...g.q };
+  ghostSettings(e, g);
   invTake(G.inv, g.t); cancelGhost(g); bump(G.stats.built, g.t);
   return '';
 }

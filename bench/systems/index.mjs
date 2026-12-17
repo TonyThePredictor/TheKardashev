@@ -5,6 +5,11 @@ import { BELTS } from './belts.mjs';
 import { MACHINES } from './machines.mjs';
 import { HAND } from './hand.mjs';
 import { RESEARCH } from './research.mjs';
+import { FLUIDS } from './fluids.mjs';
+import { CAVES } from './caves.mjs';
+import { TRAINS } from './trains.mjs';
+import { WIRES } from './wires.mjs';
+import { LOGISTICS } from './logistics.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -12,4 +17,9 @@ export const GROUPS = [
   { name: 'machines', about: 'every recipe, speeds, fuel, drills and backing up', cases: MACHINES },
   { name: 'hand', about: 'mining, crafting, pockets, walking, picking up, milestones', cases: HAND },
   { name: 'research', about: 'labs, the queue, research by doing, repeats, ages, choices', cases: RESEARCH },
+  { name: 'fluids', about: 'pipes, tunnels, tanks, one fluid to a network, oil', cases: FLUIDS },
+  { name: 'caves', about: 'stairs, digging, lifts, flooding, props and cave-ins', cases: CAVES },
+  { name: 'trains', about: 'rails, stations, loading, fuel and semaphores', cases: TRAINS },
+  { name: 'wires', about: 'signal wires, conditions and the logic boxes', cases: WIRES },
+  { name: 'logistics', about: 'booster towers, drones, builder swarms and blueprints', cases: LOGISTICS },
 ];

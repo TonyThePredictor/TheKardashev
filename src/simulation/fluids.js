@@ -84,6 +84,18 @@ function fluidTake(e, f, want) {
 }
 // outputs go into a network already holding that fluid, else an empty one this machine doesn't draw from
 function fluidRoom(e, f) { let s = 0; for (const n of e.fnets || []) if (n.fluid === f || (!n.fluid && netAccepts(n, f, e))) s += n.cap - n.amt; return s; }
+// is there room for every output of a batch at once? Each fluid needs its own network: an empty pipe counted
+// for one product is not there for the next (a distiller with one free tank used to lose two of its three)
+function fluidsFit(e, fout) {
+  const claimed = new Set();
+  for (const f in fout) {
+    let room = 0; for (const n of e.fnets || []) if (n.fluid === f) room += n.cap - n.amt;
+    if (room >= fout[f]) continue;
+    const spare = (e.fnets || []).find(n => !n.fluid && !claimed.has(n) && netAccepts(n, f, e) && room + n.cap - n.amt >= fout[f]);
+    if (!spare) return false; claimed.add(spare);
+  }
+  return true;
+}
 // fluids a machine draws: lets an empty pipe know what it is for
 function machineWants(m) {
   if (m.k === 'boiler') return ['water'];

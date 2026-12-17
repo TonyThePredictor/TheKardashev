@@ -24,7 +24,7 @@ export function KIT() {
     // flat grass, no ore, no trees, no ruins, nothing built: x0, y0 absolute
     ground(x0, y0, w, h, P = G.planet) {
       for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
-        const k = P.idx(x, y); P.tile[k] = P.z < 0 ? 7 : T_GRASS; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k);
+        const k = P.idx(x, y); P.tile[k] = P.z < 0 ? 7 : T_GRASS; if (P.feat[k] && P.featGone) P.featGone.add(k); P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k);
         const id = P.grid[k]; if (id) { const e = P.ents.get(id - 1); if (e) P.remove(e); }
       }
       P.dirty = true;
@@ -102,6 +102,45 @@ export function KIT() {
     kind(k, P = ST.P) { return [...P.ents.values()].filter(e => e.k === k); },
     close(a, b, tol = 0.05) { return Math.abs(a - b) <= Math.abs(b) * tol + 1e-9; },
     events(type) { return G.events.filter(e => e.type === type); },
+    // a small working base with a bit of everything in motion: belts, inserters, furnaces, an assembler, a lab at research,
+    // solar and a battery, pipes with water, a train between two stops, drones on an errand, homes and a farm, a compute farm,
+    // signal wires, a silo building a rocket, planned buildings, the rival met and hostile with a gun tower waiting
+    city() {
+      ST.yard({ w: 60, h: 44 }); ST.techs('automation', 'railways', 'locomotives', 'drones', 'housing', 'machine-learning', 'rocket-silo', 'fast-inserter', 'signal-wiring', 'builder-swarms', 'fortifications'); const o = {};
+      // a belt loop with ore, a splitter, furnaces fed and emptied by inserters
+      ST.belts(2, 6, 1, 10); ST.belts(12, 6, 2, 4); ST.belts(12, 10, 3, 10); ST.belts(2, 10, 0, 4); for (let i = 0; i < 12; i++) beltInsert(ST.at(3 + (i % 8), 6), i % 2 ? 'iron-ore' : 'copper-ore', 0, i % 2);
+      o.src = ST.put('chest', 4, 3, 0, { inv: { 'iron-ore': 400, coal: 100 } }); o.ins = [ST.put('inserter', 4, 4, 2), ST.put('inserter', 8, 4, 0), ST.put('burner-inserter', 6, 12, 2, { fuel: { item: 'coal', n: 5 } })];
+      o.fur = ST.put('stone-furnace', 8, 2, 0, { fuel: { item: 'coal', n: 30 }, inp: { item: 'iron-ore', n: 40 } }); o.box = ST.put('chest', 6, 13);
+      o.asm = ST.put('assembler', 16, 4, 0, { recipe: 'iron-gear', inv: { 'iron-plate': 300 } }); o.lab = ST.put('lab', 20, 4, 0, { inv: { 'red-science': 60 } }); G.tech.cur = 'housing'; delete G.tech.done.housing;
+      // power: solar and a battery on their own little network with a lamp; the rest runs off the yard's reactor
+      o.sol = ST.put('solar-panel', 50, 4); ST.put('pole', 53, 5); o.acc = ST.put('battery-bank', 54, 4); o.lamp = ST.put('signal-lamp', 53, 7);
+      // water in pipes and a tank
+      o.tank = ST.put('storage-tank', 26, 4); for (let i = 0; i < 5; i++) ST.put('pipe', 29 + i, 5); fluidPut(o.tank, 'water', 5000);
+      // a train with cargo between two stops
+      for (let i = 0; i < 30; i++) ST.put('rail', 4 + i, 17); ST.put('train-stop', 9, 16); ST.put('train-stop', 28, 16); o.train = placeTrain(ST.P, ST.X0 + 16, ST.Y0 + 17, 1); o.train.fuel = { item: 'coal', n: 50 }; o.train.invs[0]['iron-plate'] = 40;
+      // drones carrying plates to a requester
+      o.dock = ST.put('drone-dock', 40, 12); o.prov = ST.put('provider-chest', 37, 12, 0, { inv: { 'iron-plate': 200 } }); o.reqc = ST.put('requester-chest', 48, 16, 0, { req: { item: 'iron-plate', n: 150 } }); handInsert(o.dock, 'drone', 3);
+      // people, food, a farm
+      o.home = ST.put('cottage', 4, 22, 0, { pop: 5, mor: 60, inv: { bread: 40, grain: 20 } }); o.farm = ST.put('farm', 8, 22); o.market = ST.put('market-hall', 13, 22, 0, { inv: { bread: 30 } });
+      // a mind, a silo, wires, plans, defence
+      o.farmAI = ST.put('compute-farm', 20, 22, 0, { inv: { processor: 40 } }); o.silo = ST.put('rocket-silo', 40, 24, 0, { inv: { 'low-density-structure': 50, 'rocket-fuel': 50, 'rocket-control-unit': 50 }, parts: 3 });
+      o.dial = ST.put('dial-box', 26, 22, 0, { dial: [{ s: 'sig-a', n: 7 }], dialOn: true }); o.lamp2 = ST.put('signal-lamp', 30, 22, 0, { cond: { a: 'sig-a', op: '>', b: 5 } }); wireToggle(ST.P, o.dial, 0, o.lamp2, 0, true);
+      G.ghosts.push({ id: 5e6, w: 'home', z: 0, t: 'chest', x: ST.X0 + 50, y: ST.Y0 + 30, d: 0 }); o.tower = ST.put('gun-tower', 56, 36, 0, { inv: { rounds: 100 } }); for (let i = 0; i < 4; i++) ST.put('stone-wall', 58, 34 + i);
+      ST.power(o.ins[0], o.ins[1], o.asm, o.lab, o.dock, o.farmAI, o.silo, o.lamp2);
+      const r = ST.meet(-45); r.raidAt = G.time + 40; r.wasHostile = true; o.rival = r; return o;
+    },
+    // where two saved games differ: paths, up to a limit (numbers within a millionth count as equal)
+    diff(a, b, limit = 12) {
+      const out = [], walk = (x, y, path) => {
+        if (out.length >= limit) return;
+        if (typeof x === 'number' && typeof y === 'number') { if (Math.abs(x - y) > 1e-6 * Math.max(1, Math.abs(x))) out.push(`${path}: ${+x.toFixed(4)} / ${+y.toFixed(4)}`); return; }
+        if (x === null || y === null || typeof x !== 'object' || typeof y !== 'object') { if (x !== y) out.push(`${path}: ${JSON.stringify(x)} / ${JSON.stringify(y)}`.slice(0, 160)); return; }
+        for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) { if (!(k in x) || !(k in y)) { if ((x[k] ?? null) !== (y[k] ?? null) || typeof (x[k] ?? y[k]) === 'object') out.push(`${path}.${k}: ${k in x ? 'only before' : 'only after'}`); if (out.length >= limit) return; continue; } walk(x[k], y[k], path + '.' + k); }
+      };
+      walk(a, b, ''); return out;
+    },
+    // the saved game as plain data (what a save file holds)
+    snap() { return JSON.parse(JSON.stringify(saveData())); },
     // save, wipe and load the game through JSON, as a browser reload would
     reload() { const d = JSON.parse(JSON.stringify(saveData())); const ok = loadGame(d); ST.P = G.planet; ST.sinks = []; return ok; },
     // numbers gone wrong anywhere in the saved state: NaN or Infinity (JSON turns them to null) and negative stock

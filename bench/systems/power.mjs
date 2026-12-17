@@ -108,4 +108,11 @@ export const POWER = [
     const p = G.power;
     return [ST.close(p.now, 75e3, 0.05) && p.demand >= p.now && p.cap >= p.now && p.peak > 0 && p.peak <= p.cap, `now ${(p.now / 1e3).toFixed(1)} kW, demand ${(p.demand / 1e3).toFixed(1)}, supply ${(p.cap / 1e6).toFixed(1)} MW, peak ${(p.peak / 1e3).toFixed(1)} kW`];
   } },
+  // putting buildings down and taking them up rebuilds the networks: the machines must not miss power for it
+  { name: 'building-does-not-cut-power', run() {
+    const go = busy => { ST.fresh(); ST.yard({ w: 30, h: 14 }); ST.techs('automation'); const a = ST.put('assembler', 4, 4, 0, { recipe: 'iron-gear', inv: { 'iron-plate': 90 } }); ST.power(a); ST.run(2);
+      for (let i = 0; i < 1200; i++) { if (busy && i % 2 === 0) ST.put(busy, 3, -1); else if (busy) ST.P.remove(ST.at(3, -1)); ST.tick(1); } return a.out ? a.out.n : 0; };
+    const calm = go(null), chest = go('chest'), lab = go('lab');
+    return [calm > 15 && chest === calm && lab === calm, `20 s of gears: ${calm} left alone, ${chest} while a chest is put down and taken up every other tick, ${lab} while a lab is`];
+  } },
 ];

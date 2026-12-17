@@ -1152,7 +1152,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank', 'smog'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];
@@ -1171,13 +1171,23 @@ function applyDiffs(layersOut, diffs) {
 function applyWater(layersOut, diffs) {
   diffs.forEach((L, i) => { const P = layersOut[i]; for (const [k, lv, st] of L.water || []) { const c = P.comp[k] >= 0 && P.comps[P.comp[k]]; if (c) { c.level = lv; c.strain = st; c.wet = lv > 0.15; } } });
 }
+// the smoke cloud over a world's surface (links.js): the cells that hold any, so a load does not clear the air
+function smogSave(P) { const out = []; if (P && P.smog) for (let i = 0; i < P.smog.length; i++) if (P.smog[i] > 1e-4) out.push(i, P.smog[i]); return out.length ? out : undefined; }
+function smogLoad(P, list) { if (!P || !list || typeof smogGrid !== 'function') return; const g = smogGrid(P); for (let j = 0; j < list.length; j += 2) if (list[j] < g.length) g[list[j]] = list[j + 1]; }
+// how well fed each power network was, by one member's place: a loaded game's machines do not miss a tick of power
+function netSatSave(w) {
+  const out = [], seen = new Set(); if (!w.nets) return undefined;
+  for (const P of w.layers) for (const e of P.ents.values()) if (e.net >= 0 && !seen.has(e.net) && w.nets.has(e.net)) { seen.add(e.net); const v = w.nets.get(e.net).sat; if (v > 0) out.push([e.x, e.y, e.z || 0, v]); }
+  return out.length ? out : undefined;
+}
+function netSatLoad(w, list) { for (const [x, y, z, v] of list || []) { const P = w.layers[-z], e = P && P.entAt(x, y), n = e && e.net >= 0 && w.nets.get(e.net); if (n) n.sat = v; } }
 // the whole game as plain data: saveGame stores it, a #bench run's replay snapshots it (replay-snap.js)
 function saveData() {
   {
     G._fresh = G._fresh || {};
     const worlds = G.worlds.map(w => {
       const fresh = G._fresh[w.id] || (G._fresh[w.id] = makeLayers(w.seed, w.id));
-      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock, climate: w.climate || 0, emit: w.emit || 0, remit: w.remit || 0, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined };
+      return { id: w.id, seed: w.seed, land: w.land, dock: w.dock || undefined, climate: w.climate || 0, emit: w.emit || 0, remit: w.remit || 0, emitPrev: w._emitPrev, remitPrev: w._remitPrev, feat: [...w.layers[0].featGone], layers: layerDiffs(w.layers, fresh), sleep: w.sleep || undefined, led: w.led || undefined, pow: w.pow || undefined, emitRate: w.emitRate || undefined, smog: smogSave(w.layers[0]), nsat: netSatSave(w) };
     });
     const ents = [];
     for (const w of G.worlds) for (const P of w.layers) syncFluidMembers(P);
@@ -1204,14 +1214,21 @@ function loadGame(data) {
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];
-  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; w.remit = W.remit || 0; applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
+  for (const W of worlds) { STAR[W.id.replace(/^ring-/, '')]; const w = W.id === 'home' ? G.worlds[0] : makeWorld(W.id, W.seed); w.sleep = W.sleep || null; w.led = W.led || null; w.pow = W.pow || null; w.land = W.land || null; w.dock = W.dock || null; w.climate = W.climate || 0; w.emit = W.emit || 0; w.remit = W.remit || 0; w.emitRate = W.emitRate || 0; w._emitPrev = W.emitPrev; w._remitPrev = W.remitPrev; smogLoad(w.layers[0], W.smog); applyDiffs(w.layers, W.layers); ecoLoadWorld(w); traitsLoadWorld(w); for (const k of W.feat || d.feat || []) { w.layers[0].feat[k] = 0; w.layers[0].featGone.add(k); } }
   const idMap = new Map();
   for (const o of d.ents) { const w = worldOf(o.w || 'home'), P = w.layers[-(o.z || 0)]; const { w: _, oid, ...rest } = o; const e = P.place(o.type, o.x, o.y, o.dir); Object.assign(e, rest); e.z = P.z; if (oid) idMap.set(oid, e.id); }
   // signal wires name buildings by id, and ids are handed out afresh on load
   G.cwires = (G.cwires || []).filter(c => idMap.has(c.a) && idMap.has(c.b)).map(c => ({ ...c, a: idMap.get(c.a), b: idMap.get(c.b) }));
+  // so does everything else that remembers a building by id: drones in flight, a rocket climbing, a rival's hall, a soldier's target
+  const reId = id => idMap.get(id) || 0;
+  for (const f of G.drones || []) { f.dock = reId(f.dock); f.src = reId(f.src); f.to = reId(f.to); }
+  for (const l of G.liftoffs || []) if (l.silo) l.silo = reId(l.silo);
+  for (const k in G.rivals || {}) if (G.rivals[k].hall !== undefined) G.rivals[k].hall = reId(G.rivals[k].hall);
+  for (const u of G.units || []) if (u.tgt) u.tgt = reId(u.tgt);
   for (const w of G.worlds) linkPairs(w.layers);
   G.layers = curWorld().layers;
   rebuildAll();
+  for (const W of worlds) netSatLoad(worldOf(W.id), W.nsat);
   for (const W of worlds) applyWater(worldOf(W.id).layers, W.layers);
   G.flight = d.flight || null;
   G.planet = G.layers[-G.player.z];

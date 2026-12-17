@@ -363,11 +363,12 @@ function dropPair(e) {
 }
 // pole-like things: poles, and lifts (which also carry power down the shaft)
 function poleArea(p) { return [p.x - 2, p.y - 2, p.x + p.w + 1, p.y + p.h + 1]; }
-function rebuildWorld(layers) {
+// old: the networks as they stood, so that a rebuild (any building put down or taken up) does not cost every machine a tick of power
+function rebuildWorld(layers, old) {
   for (const P of layers) if (P.dirty) P.rebuild();
   World.dirty = false;
-  const poles = [];
-  for (const P of layers) { P.wires = []; for (const e of P.ents.values()) { e.net = -1; if (e.k === 'pole' || e.k === 'lift' || e.k === 'hub') poles.push(e); } }
+  const poles = [], was = new Map();
+  for (const P of layers) { P.wires = []; for (const e of P.ents.values()) { if (old && e.net >= 0 && old.has(e.net)) was.set(e, old.get(e.net).sat); e.net = -1; if (e.k === 'pole' || e.k === 'lift' || e.k === 'hub') poles.push(e); } }
   const parent = poles.map((_, i) => i), find = i => parent[i] === i ? i : (parent[i] = find(parent[i]));
   const ix = new Map(poles.map((p, i) => [p, i]));
   for (let i = 0; i < poles.length; i++) for (let j = i + 1; j < poles.length; j++) {
@@ -386,12 +387,16 @@ function rebuildWorld(layers) {
     }
   }
   for (const P of layers) for (const e of P.ents.values()) if (e.net >= 0 && !nets.has(e.net)) nets.set(e.net, { id: e.net, sat: 0, demand: 0, cap: 0, load: 0 });
+  // a network keeps the power it had: the lowest among the old networks its members came from (a network of all-new members starts with none)
+  const seen = new Map();
+  for (const P of layers) for (const e of P.ents.values()) if (e.net >= 0 && was.has(e)) { const v = was.get(e), c = seen.get(e.net); seen.set(e.net, c === undefined ? v : Math.min(c, v)); }
+  for (const [id, v] of seen) nets.get(id).sat = v;
   World.nets = nets;
   return nets;
 }
 // every planet's layers, each with its own power networks
 function rebuildAll() {
-  for (const w of G.worlds) w.nets = rebuildWorld(w.layers);
+  for (const w of G.worlds) w.nets = rebuildWorld(w.layers, w.nets);
   World.dirty = false;
   World.nets = curWorld().nets;
 }

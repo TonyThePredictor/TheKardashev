@@ -20,6 +20,7 @@ import { PLANETS } from './planets.mjs';
 import { PLATFORMS } from './platforms.mjs';
 import { GALAXY_CASES } from './galaxy.mjs';
 import { RUINS } from './ruins.mjs';
+import { SAVE } from './save.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -43,4 +44,5 @@ export const GROUPS = [
   { name: 'platforms', about: 'orbital platforms: deck, snares, flight, rocks, chutes, routes', cases: PLATFORMS },
   { name: 'galaxy', about: 'stars, seed ships, far worlds, megaprojects, the death of the stars and the ending', cases: GALAXY_CASES },
   { name: 'ruins', about: 'Thren ruins, relics, shrines, still engines, wards, vaults and the Call', cases: RUINS },
+  { name: 'save', about: 'saving and loading every building and every system in mid-motion', cases: SAVE },
 ];

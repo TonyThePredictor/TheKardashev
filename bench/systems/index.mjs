@@ -17,6 +17,7 @@ import { WAR } from './war.mjs';
 import { PEOPLE_CASES } from './people.mjs';
 import { SPACE } from './space.mjs';
 import { PLANETS } from './planets.mjs';
+import { PLATFORMS } from './platforms.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -37,4 +38,5 @@ export const GROUPS = [
   { name: 'people', about: 'homes, food, morale, workers, settlers and defectors', cases: PEOPLE_CASES },
   { name: 'space', about: 'rockets, satellites, colonies, cargo, the belt and the sphere', cases: SPACE },
   { name: 'planets', about: 'Ashen the lava world, Nix the ice world, Moru the gas giant', cases: PLANETS },
+  { name: 'platforms', about: 'orbital platforms: deck, snares, flight, rocks, chutes, routes', cases: PLATFORMS },
 ];

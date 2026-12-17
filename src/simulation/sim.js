@@ -53,6 +53,15 @@ function machineMakes(type, r) {
 }
 // a burner assembler (the workshop) takes fuel that is not an ingredient of its recipe
 const shopFuel = (e, item) => !!(BUILD[e.type].burner && isFuel(item) && !(e.recipe && RECIPE[e.recipe].in[item]));
+// a new recipe for an assembler: what it holds for the old one (and a craft under way) goes back to the inventory,
+// from its panel and from kardashev_set_recipe alike
+function setMachineRecipe(e, recipe) {
+  if (e.recipe === recipe) return false;
+  for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {};
+  if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; }
+  if (e.prog > 0 && e.recipe && RECIPE[e.recipe]) for (const k in RECIPE[e.recipe].in) invAdd(G.inv, k, RECIPE[e.recipe].in[k]);
+  e.prog = 0; e.fbuf = {}; e.recipe = recipe; return true;
+}
 function furnaceRecipeFor(item) { return RECIPES.find(r => r.by === 'furnace' && r.in[item] && recipeUnlocked(r)); }
 
 // What can entity e accept of item? returns true/false (side-effect free)
@@ -137,7 +146,7 @@ function provides(e) {
     case 'lift': case 'tradepost': return Object.keys(e.recv);
     case 'rival': { const r = rivalOf(e.rid); return r && r.state === 'assimilated' && e.inv ? Object.keys(e.inv) : []; }
     case 'furnace': case 'assembler': case 'chem': case 'reactor': return e.out ? [e.out.item] : [];
-    case 'belt': return [...new Set(e.items.map(i => i.item))];
+    case 'belt': case 'splitter': return [...new Set(e.items.map(i => i.item))];
   }
   return [];
 }
@@ -150,7 +159,21 @@ function takeFrom(e, item) {
     case 'lift': case 'tradepost': return invTake(e.recv, item);
     case 'rival': return !!e.inv && invTake(e.inv, item);
     case 'furnace': case 'assembler': case 'chem': case 'reactor': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
-    case 'belt': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
+    case 'belt': case 'splitter': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
+  }
+  return false;
+}
+// rules v17: an inserter stuck holding what its target will not take puts it back where it took it from
+// (a recipe changed, a research changed, another inserter filled the last room), so it can pick up something else
+function giveBack(e, item) {
+  switch (e.k) {
+    case 'chest': case 'hub': case 'wagon': case 'pad': return insert(e, item);
+    case 'forge': case 'skimmer': case 'snare': case 'farm': case 'rival': invAdd(e.inv || (e.inv = {}), item); return true;
+    case 'silo': invAdd(e.store || (e.store = {}), item); return true;
+    case 'lift': case 'tradepost': invAdd(e.recv, item); return true;
+    case 'furnace': case 'assembler': case 'chem': case 'reactor': if (e.out && e.out.item !== item) return false; e.out ? e.out.n++ : e.out = { item, n: 1 }; return true;
+    case 'belt': return beltInsert(e, item, 0.5, 1) || beltInsert(e, item, 0.5, 0);
+    case 'splitter': return beltInsert(e, item, 0, 1) || beltInsert(e, item, 0, 0);
   }
   return false;
 }
@@ -657,6 +680,8 @@ function fuelFull(dst, it) {
 }
 const inserterTakes = (e, dst, it) => (!e.filter && !BUILD[e.type].sort || e.filter === it) && !fuelFull(dst, it);
 
+const STUCK_S = 5; // seconds an inserter waits at a machine that will not take what it holds
+function splitterHasRoom(sp) { let n = 0; for (const it of sp.items) if (it.lane === 1) n++; return n < 2; }
 function updateInserter(P, e, b, sat, want) {
   const { sx, sy, tx, ty } = inserterEnds(e);
   const src = wagonAt(P, sx, sy) || P.entAt(sx, sy), dst = wagonAt(P, tx, ty) || P.entAt(tx, ty);
@@ -675,12 +700,12 @@ function updateInserter(P, e, b, sat, want) {
     if (b.sort && !e.filter) { e.status = 'nofilter'; return; }
     for (const it of provides(src)) {
       if (!inserterTakes(e, dst, it)) continue;
-      if (dst.k === 'belt' ? beltHasRoom(dst, dropLane(dst, e.dir)) : dst.k === 'splitter' ? false : accepts(dst, it)) {
+      if (dst.k === 'belt' ? beltHasRoom(dst, dropLane(dst, e.dir)) : dst.k === 'splitter' ? splitterHasRoom(dst) : accepts(dst, it)) {
         if (takeFrom(src, it)) {
-          e.hand = it; e.hn = 1; e.phase = 1; e.t = 0; wagonBusy(src);
-          // a bigger grip takes more of the same item while there is some and the target would take it
-          // rules v15: never more than the target still has room for, so a full ingredient never sits in the hand and blocks the others
-          for (const grip = gripOf(b), room = gripRoom(dst, it); e.hn < grip && e.hn < room && provides(src).includes(it) && (dst.k === 'belt' || isFuel(it) ? !fuelFull(dst, it) : true) && takeFrom(src, it); ) e.hn++;
+          e.hand = it; e.hn = 1; e.phase = 1; e.t = 0; e.stuck = 0; wagonBusy(src);
+          // a bigger grip takes more of the same item while there is some and the target would take it:
+          // never more than the target still has room for, so nothing sits in the hand and blocks the others
+          for (const grip = gripOf(b), room = grip > 1 ? gripRoom(dst, it, grip) : 1; e.hn < grip && e.hn < room && provides(src).includes(it) && takeFrom(src, it); ) e.hn++;
           break;
         }
       }
@@ -704,15 +729,27 @@ function updateInserter(P, e, b, sat, want) {
     e.t = 1;
     if (!dst) return;
     while (e.hand && insertFacing(dst, e.hand, e.dir)) { wagonBusy(dst); if (--e.hn > 0) { if (dst.k === 'belt' || dst.k === 'splitter') break; } else { e.hand = null; e.hn = 0; } }
-    if (!e.hand) { e.phase = 2; e.t = 0; } else e.status = 'blocked';
+    if (!e.hand) { e.phase = 2; e.t = 0; e.stuck = 0; return; }
+    e.status = 'blocked';
+    // a machine that has not taken what it holds for STUCK_S seconds: put it back and look again
+    // (a belt in front only needs a gap, so it waits)
+    if (dst.k !== 'belt' && dst.k !== 'splitter' && (e.stuck = (e.stuck || 0) + TICK) >= STUCK_S && src) {
+      while (e.hand && giveBack(src, e.hand)) { if (--e.hn <= 0) { e.hand = null; e.hn = 0; } }
+      if (!e.hand) { e.phase = 2; e.t = 0; e.stuck = 0; }
+    }
   } else if (e.phase === 2 && e.t >= 1) { e.t = 0; e.phase = 0; }
 }
-// how many more of an item a machine takes before accepts() says no (machines that cap an ingredient); others: no limit here
-function gripRoom(dst, it) {
-  if ((dst.k === 'assembler' || dst.k === 'chem') && !shopFuel(dst, it) && dst.recipe) { const need = RECIPE[dst.recipe].in[it]; return need ? need * 2 + 2 - (dst.inv[it] || 0) : 0; }
-  if (dst.k === 'lab') return 20 - (dst.inv[it] || 0);
-  if (dst.k === 'furnace' && !isFuel(it) && dst.inp && dst.inp.item === it) return 50 - dst.inp.n;
-  return Infinity;
+// how many more of an item the target takes right now, counting up to `max` on a copy of it, so a
+// bigger grip never carries more than the target will take (rules v15 for capped ingredients; v17 for
+// everything: fuel slots topped up to 5, reactors, turrets, chests, silos...)
+function gripRoom(dst, it, max) {
+  if (dst.k === 'belt' || dst.k === 'splitter') return max;
+  const copy = { ...dst };
+  for (const k of ['inv', 'cargo', 'store']) if (dst[k]) copy[k] = { ...dst[k] };
+  for (const k of ['fuel', 'inp', 'out']) if (dst[k]) copy[k] = { ...dst[k] };
+  let n = 0;
+  while (n < max && !fuelFull(copy, it) && insert(copy, it)) n++;
+  return n;
 }
 function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
 
@@ -732,8 +769,9 @@ function curTech() {
 }
 function techDone(id) {
   const t = TECH[id];
-  if (t.repeat) { G.tech.level = G.tech.level || {}; G.tech.level[id] = techLevel(id) + 1; G.tech.prog[id] = 0; G.tech.cur = null; G.techAt = G.time; G.events.push({ type: 'research', id, level: G.tech.level[id] }); return; }
-  G.tech.done[id] = true; G.tech.cur = null; G.techAt = G.time;
+  // only the research that finished stops: one done by doing (a trigger) leaves the labs on theirs (rules v17)
+  if (t.repeat) { G.tech.level = G.tech.level || {}; G.tech.level[id] = techLevel(id) + 1; G.tech.prog[id] = 0; if (G.tech.cur === id) G.tech.cur = null; G.techAt = G.time; G.events.push({ type: 'research', id, level: G.tech.level[id] }); return; }
+  G.tech.done[id] = true; if (G.tech.cur === id) G.tech.cur = null; G.techAt = G.time;
   G.events.push({ type: 'research', id });
   if (t.age) { G.age = AGES.findIndex(a => a.id === t.age); G.events.push({ type: 'age', id: t.age }); }
 }
@@ -1085,7 +1123,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'filter', 'prio', 'extra', 'ybank'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

@@ -752,7 +752,7 @@ const API = {
     const by = e.k === 'chem' ? BUILD[e.type].makes : undefined, r = RECIPE[recipe], only = BUILD[e.type].only;
     if (only && r && !r.by && !only.includes(recipe)) return fail(`a workshop makes only basic parts: ${only.join(', ')}. ${recipe} needs an assembling machine (research Automation).`);
     if (!r || r.by !== by || !recipeUnlocked(r)) return fail(e.k === 'chem' ? `not a recipe for this machine: it makes ${RECIPES.filter(q => q.by === by && recipeUnlocked(q)).map(q => q.id).join(', ') || 'nothing unlocked yet'}` : !r || !seenId(recipe) ? `unknown recipe ${recipe}` + idHint(recipe, RECIPES.filter(q => !q.by).map(q => q.id)) : r.by ? `${recipe} is made in a ${r.by === 'vat' ? 'reactor vat' : r.by}, not an assembling machine` : `${recipe} needs research: ${r.tech}`);
-    if (e.recipe !== recipe) { for (const k in e.inv) invAdd(G.inv, k, e.inv[k]); e.inv = {}; if (e.out) { invAdd(G.inv, e.out.item, e.out.n); e.out = null; } e.prog = 0; e.fbuf = {}; e.recipe = recipe; }
+    setMachineRecipe(e, recipe);
     return { ok: true, building: entInfo(e) };
   },
   research(tech, { queue = false, clear = false } = {}) { need();

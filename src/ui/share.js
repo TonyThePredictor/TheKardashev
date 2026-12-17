@@ -55,7 +55,8 @@ function scan() {
     })) continue;
     if (mins > 0 && mins < 5) out.push({ key: 'fuelsoon:' + e.id, cls: 'warn', x: e.x + 1, y: e.y + 1, z: L.z, text: `<b>${esc(nm(e.type))}</b> fuel for ${Math.max(1, Math.round(mins))} min`, tip: (f ? `${f.n} ${nm(f.item)} left in its fuel slot` : 'Its fuel slot is empty; only what it already burns is left') + ` at the rate it burns now (${Math.round(e.useW / 1000)} kW).` });
   }
-  const pt = typeof powerTrouble === 'function' ? powerTrouble(w) : [];
+  const all = typeof powerTrouble === 'function' ? powerTrouble(w) : [], pt = all.filter(p => p.net !== null), lone = all.find(p => p.net === null);
+  if (lone) out.push({ key: 'nopole', cls: 'warn', x: lone.x + 1, y: lone.y + 1, z: lone.z, text: `<b>No power pole</b> ${lone.unlinked} machine${lone.unlinked === 1 ? '' : 's'}`, tip: lone.why });
   if (pt.length) {
     let at = null; for (const L of w.layers) for (const e of L.ents.values()) if (!at && (e.k === 'boiler' || e.k === 'engine') && e.status !== 'working') at = { x: e.x + 1, y: e.y + 1, z: L.z };
     out.push({ key: 'power', cls: '', x: at && at.x, y: at && at.y, z: at && at.z, text: `<b>Power short</b> ${Math.round(pt[0].satisfied * 100)}% supplied`, tip: pt[0].why });

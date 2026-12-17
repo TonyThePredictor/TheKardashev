@@ -40,7 +40,10 @@ export const SCENARIOS = {
   // rules v14: climate damage over 40 angers the rival only for your share of the smoke lately (not theirs); their smoke
   //   comes from their works (razed works cut it); climate accord (diplomacy accord): both sides cap smoke, filters on your
   //   burners (half smoke, 1.25x fuel), breach after 5 min over the cap (-25); a walk-out by them gives cause for war
-  'steam-sprint': { seed: 20261205, rules: 14, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v15: under the accord the rival's smoke cap falls over the first hour to 0.8 an hour (below natural healing), so damage
+  //   can fall; inserters with a bigger grip take no more than the target has room for (no jammed assemblers); machines no
+  //   pole reaches are listed in power problems and warnings
+  'steam-sprint': { seed: 20261205, rules: 15, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

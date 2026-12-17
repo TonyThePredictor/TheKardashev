@@ -314,6 +314,10 @@ function powerTrouble(w = curWorld()) {
     const dry = (n.dry || []).map(d => `${ITEMS[d.type].name} at ${d.x},${d.y} has no ${d.why}`);
     out.push({ net: id, satisfied: +n.sat.toFixed(2), why: dry.length ? dry.join('; ') : n.cap > 0 ? 'more machines than the generators can run: add engines, boilers or panels' : 'nothing makes power on this network: link a generator to it with poles' + powerGap(w, id) });
   }
+  // machines no pole reaches at all belong to no network, so they show above nowhere
+  const lone = [];
+  for (const P of w.layers) for (const e of P.ents.values()) if (e.status === 'nopower' && !(e.net >= 0)) lone.push({ e, z: P.z });
+  if (lone.length) out.push({ net: null, satisfied: 0, unlinked: lone.length, x: lone[0].e.x, y: lone[0].e.y, z: lone[0].z, why: `${lone.length} machine${lone.length === 1 ? '' : 's'} no power pole reaches: ${lone.slice(0, 6).map(({ e, z }) => `${ITEMS[e.type].name} at ${e.x},${e.y}${z ? ` (depth ${-z})` : ''}`).join(', ')}${lone.length > 6 ? ` and ${lone.length - 6} more` : ''}; place a pole within reach of each` });
   return out;
 }
 
@@ -675,7 +679,8 @@ function updateInserter(P, e, b, sat, want) {
         if (takeFrom(src, it)) {
           e.hand = it; e.hn = 1; e.phase = 1; e.t = 0; wagonBusy(src);
           // a bigger grip takes more of the same item while there is some and the target would take it
-          for (const grip = gripOf(b); e.hn < grip && provides(src).includes(it) && (dst.k === 'belt' || isFuel(it) ? !fuelFull(dst, it) : true) && takeFrom(src, it); ) e.hn++;
+          // rules v15: never more than the target still has room for, so a full ingredient never sits in the hand and blocks the others
+          for (const grip = gripOf(b), room = gripRoom(dst, it); e.hn < grip && e.hn < room && provides(src).includes(it) && (dst.k === 'belt' || isFuel(it) ? !fuelFull(dst, it) : true) && takeFrom(src, it); ) e.hn++;
           break;
         }
       }
@@ -701,6 +706,13 @@ function updateInserter(P, e, b, sat, want) {
     while (e.hand && insertFacing(dst, e.hand, e.dir)) { wagonBusy(dst); if (--e.hn > 0) { if (dst.k === 'belt' || dst.k === 'splitter') break; } else { e.hand = null; e.hn = 0; } }
     if (!e.hand) { e.phase = 2; e.t = 0; } else e.status = 'blocked';
   } else if (e.phase === 2 && e.t >= 1) { e.t = 0; e.phase = 0; }
+}
+// how many more of an item a machine takes before accepts() says no (machines that cap an ingredient); others: no limit here
+function gripRoom(dst, it) {
+  if ((dst.k === 'assembler' || dst.k === 'chem') && !shopFuel(dst, it) && dst.recipe) { const need = RECIPE[dst.recipe].in[it]; return need ? need * 2 + 2 - (dst.inv[it] || 0) : 0; }
+  if (dst.k === 'lab') return 20 - (dst.inv[it] || 0);
+  if (dst.k === 'furnace' && !isFuel(it) && dst.inp && dst.inp.item === it) return 50 - dst.inp.n;
+  return Infinity;
 }
 function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane && Math.abs(i.pos - 0.5) < GAP - 0.001); }
 

@@ -922,6 +922,17 @@ export const TESTS = [
       need(me.relationsPerMinute['Climate accord'] > 0, 'the accord does not warm relations: ' + JSON.stringify(me.relationsPerMinute));
     },
     judge: () => { const r = rivalHere(); return [!!r.accord && r.theirSmoke <= accordCap() + 1e-9, `accord ${r.accord ? 'stands' : 'none'}, their smoke ${((r.theirSmoke || 0) * 3600).toFixed(2)}/h`]; } },
+  // An hour into the accord the rival's own cap has fallen below what the world heals by itself (rules v15).
+  { name: 'accord-floor', system: 'climate accord: their smoke falls below natural healing', give: { items: {}, setup: () => {
+    const r = rivalHere() || foundRival(curWorld()), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = 20; r.ind = 12000; r.age = 3; w.climate = 45; w.emitRate = 0;
+    for (let i = 0; i < 7; i++) rivalBuild(r, 'rival-works', 9); r.accord = { at: G.time - 3700, over: 0, warned: false }; } },
+    async play(a) {
+      await a.wait(5); const me = (await a.do('rivals')).rivals.find(q => q.met);
+      need(me.accord && me.accord.theirCap <= 0.8 + 0.01 && me.accord.theirs <= 0.8 + 0.01 && me.accord.theirsWithout > me.accord.cap, 'their smoke not cut to the floor: ' + JSON.stringify(me.accord));
+      const c0 = (await a.do('state')).hud.climate; await a.wait(300); const c1 = (await a.do('state')).hud.climate;
+      need(JSON.stringify(c1) !== JSON.stringify(c0), 'climate read did not change');
+    },
+    judge: () => { const r = rivalHere(); return [!!r.accord && r.theirSmoke * 3600 <= ACCORD.theirFloor + 1e-6 && curWorld().climate < 45, `their smoke ${((r.theirSmoke || 0) * 3600).toFixed(2)}/h, climate ${curWorld().climate.toFixed(2)}`]; } },
   // Over the cap after the grace time: a warning, then the accord breaks and costs relations.
   { name: 'accord-breach', system: 'climate accord: kept over the cap, it breaks', give: { items: {}, setup: () => {
     const r = rivalHere() || foundRival(curWorld()), w = curWorld(); r.contact = true; r.met = G.time - 600; r.rel = 20; r.accord = { at: G.time - 700, over: ACCORD.breach - 8, warned: false }; w.emitRate = 2; } },
@@ -1128,6 +1139,32 @@ export const TESTS = [
     },
     judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['iron-plate'] || 0); return [Math.max(...c) < 100 && Math.min(...c) >= 34, 'plates: ' + c + ' (one a swing would move about 25)']; } },
 
+  // A two-item grip never takes more than the machine has room for: a mixed chest feeds an assembler for good (rules v15).
+  { name: 'grip-mixed', system: 'bigger grips feed a two-ingredient assembler from one chest without jamming (3 a swing)', give: { items: { ...STEAM_KIT, assembler: 1, inserter: 102, chest: 2, belt: 100 }, techs: ['automation', 'logistic-science', 'inserter-capacity', 'inserter-capacity-2'] },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(14);
+      const [x, y] = need(a.block(lk, 7, 4, OPEN, s.pole), 'no room for a cell');
+      await a.near(x + 3, y + 1);
+      await a.do('place', { item: 'chest', x, y: y + 1 }); await a.do('place', { item: 'inserter', x: x + 1, y: y + 1, dir: 'east' });
+      await a.do('place', { item: 'assembler', x: x + 2, y }); await a.do('set_recipe', { x: x + 2, y, recipe: 'green-science' });
+      await a.do('place', { item: 'inserter', x: x + 5, y: y + 1, dir: 'east' }); await a.do('place', { item: 'chest', x: x + 6, y: y + 1 });
+      await a.do('insert', { x, y: y + 1, item: 'belt', count: 100 }); await a.do('insert', { x, y: y + 1, item: 'inserter', count: 100 });
+      await poleLine(a, s.pole, [x + 1, y + 3], 6); await a.near(x + 5, y + 3); await a.do('place', { item: 'pole', x: x + 5, y: y + 3 });
+      await a.wait(300);
+    },
+    judge: () => { const c = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['red-science'] || 0), ins = [...G.planet.ents.values()].filter(e => e.type === 'inserter' && e.status === 'blocked').length; const c2 = [...G.planet.ents.values()].filter(e => e.type === 'chest').map(e => e.inv['green-science'] || 0); return [Math.max(...c2) >= 20, `green packs out ${Math.max(...c2)}, blocked inserters ${ins}`]; } },
+  // A machine no pole reaches shows in the power problems, the warnings and its own inspect.
+  { name: 'power-nopole', system: 'power: a machine with no pole is named', give: { items: { ...STEAM_KIT, assembler: 1, 'iron-plate': 20 }, techs: ['automation'] },
+    async play(a) {
+      const s = await steam(a), lk = await a.look(14);
+      const [x, y] = need(a.block(lk, 3, 3, OPEN, [s.pole[0] + 9, s.pole[1]]), 'no room');
+      await a.near(x + 1, y + 1); await a.do('place', { item: 'assembler', x, y }); await a.do('set_recipe', { x, y, recipe: 'iron-gear' }); await a.do('insert', { x, y, item: 'iron-plate', count: 20 }); await a.wait(3);
+      const st = await a.do('state', { detail: true });
+      const p = (st.power && st.power.problems || []).find(q => q.unlinked); need(p && new RegExp(`${x},${y}`).test(p.why), 'power problems do not name it: ' + JSON.stringify(st.power).slice(0, 400));
+      need((st.hud.warnings || []).some(w => /No power pole/.test(w.warning)), 'no warning: ' + JSON.stringify(st.hud.warnings).slice(0, 300));
+      const i = (await a.do('inspect', { x, y })).building; need(/no power pole reaches it/.test(i.powerProblem || ''), 'inspect: ' + JSON.stringify(i).slice(0, 300));
+    },
+    judge: () => [true, 'named'] },
   { name: 'deep-cutting', system: 'Deep cutting: repeat research, more ore a tile', give: { items: { 'burner-drill': 1, chest: 1, coal: 20 }, setup: () => { G.tech.done['logistic-science'] = true; G.tech.level = { 'mining-yield': 5 }; } },
     async play(a) {
       const m = await a.do('manual', { topic: 'tech', id: 'mining-yield' }); need(m.repeat && m.level === 5, 'manual tech: repeat level ' + JSON.stringify(m));

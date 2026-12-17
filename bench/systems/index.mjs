@@ -19,6 +19,7 @@ import { SPACE } from './space.mjs';
 import { PLANETS } from './planets.mjs';
 import { PLATFORMS } from './platforms.mjs';
 import { GALAXY_CASES } from './galaxy.mjs';
+import { RUINS } from './ruins.mjs';
 export const GROUPS = [
   { name: 'data', about: 'the tables of items, buildings, recipes, research and milestones', cases: DATA },
   { name: 'power', about: 'steam, solar, batteries, poles and running short', cases: POWER },
@@ -41,4 +42,5 @@ export const GROUPS = [
   { name: 'planets', about: 'Ashen the lava world, Nix the ice world, Moru the gas giant', cases: PLANETS },
   { name: 'platforms', about: 'orbital platforms: deck, snares, flight, rocks, chutes, routes', cases: PLATFORMS },
   { name: 'galaxy', about: 'stars, seed ships, far worlds, megaprojects, the death of the stars and the ending', cases: GALAXY_CASES },
+  { name: 'ruins', about: 'Thren ruins, relics, shrines, still engines, wards, vaults and the Call', cases: RUINS },
 ];

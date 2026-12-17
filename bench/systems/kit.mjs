@@ -1,0 +1,103 @@
+/* global G, BUILD, rebuildAll, ITEMS, tick, newGame, rebuildAll, ruinState, T_GRASS, saveData, loadGame, TECHS, beltInsert */
+// The kit every systems case builds with (bench/systems-check.mjs). It runs in the page as window.ST.
+// ST.fresh() starts a new game; ST.yard() flattens a field north-east of the engineer and (unless
+// told not to) powers it with a fusion reactor and a row of poles above its top edge. Cases place
+// buildings with ST.put at yard-relative tiles; N, E, S, W are 0..3.
+export function KIT() {
+  const SEED = 20261205;
+  const ST = window.ST = {
+    // Things the worlds give without a recipe, and the building or payload that brings each (null: from the start).
+    // Each has its own case in the group of the system that makes it.
+    GIVEN: {
+      'wood': null, 'stone': null, 'coal': null, 'thren-relic': null, 'thren-ward': null, // relics are dug from ruins, a ward is a ruin relit
+      'orbit-pack': 'survey-satellite', 'asteroid-ore': 'mining-ship', 'star-matter': 'star-forge', 'spent-rod': 'fission-reactor',
+      'metal-rock': 'rock-snare', 'ice-rock': 'rock-snare', 'carbon-rock': 'rock-snare', 'helium-3': 'gas-skimmer', 'grain': 'farm',
+    },
+    // not things a player can hold: wire signals, the rival's buildings, and the two hubs a landing puts down
+    NOT_HELD: new Set(['sig-a', 'sig-b', 'sig-c', 'sig-t', 'rival-hall', 'rival-outpost', 'rival-tower', 'rival-works', 'rival-wall', 'colony-hub', 'platform-helm']),
+    fresh(seed = SEED) {
+      window.__bench.seedRandom(seed); try { localStorage.clear(); } catch (e) { /* no storage */ }
+      newGame(seed); for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
+      window.KARDASHEV.cam.x = G.player.x; window.KARDASHEV.cam.y = G.player.y;
+      ST.sinks = []; ST.X0 = ST.Y0 = undefined; ST.P = G.planet;
+    },
+    // flat grass, no ore, no trees, no ruins, nothing built: x0, y0 absolute
+    ground(x0, y0, w, h, P = G.planet) {
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+        const k = P.idx(x, y); P.tile[k] = P.z < 0 ? 7 : T_GRASS; P.feat[k] = 0; P.ore[k] = 0; P.amt[k] = 0; P.changed.add(k);
+        const id = P.grid[k]; if (id) { const e = P.ents.get(id - 1); if (e) P.remove(e); }
+      }
+      P.dirty = true;
+    },
+    // the test field: w x h tiles, its top-left at ST.X0, ST.Y0
+    yard({ w = 40, h = 20, power = true } = {}) {
+      const P = G.planet, X0 = ST.X0 = Math.floor(G.player.x) + 6, Y0 = ST.Y0 = Math.floor(G.player.y) - 26;
+      const st = ruinState(); st.v++; st.sites = st.sites.filter(r => r.w !== G.player.w || Math.hypot(r.x - X0 - w / 2, r.y - Y0 - h / 2) > Math.max(w, h) + 20);
+      ST.ground(X0 - 8, Y0 - 5, w + 12, h + 9); ST.W = w; ST.H = h; ST.P = P;
+      if (power) { ST.reactor = P.place('fusion-reactor', X0 - 7, Y0 - 5, 0); ST.reactor.fuel = { item: 'fusion-cell', n: 100000 }; for (let x = X0 - 2; x <= X0 + w; x += 6) P.place('pole', x, Y0 - 2, 0); }
+      return ST;
+    },
+    put(type, x, y, dir = 0, set = {}) { const P = ST.P, e = BUILD[type].link ? P.placeLinked(type, ST.X0 + x, ST.Y0 + y, dir) : P.place(type, ST.X0 + x, ST.Y0 + y, dir); Object.assign(e, set); return e; },
+    // a pole on row y (rows up to 3 reach the bus above the yard)
+    pole(x, y = 2) { return ST.put('pole', x, y); },
+    // power these buildings: a pole on a free tile within reach of each, and a line of poles from it up to the bus.
+    // Call it after the layout stands, so the poles take only tiles nothing else wants.
+    power(...ents) {
+      const P = ST.P, free = (x, y) => P.inb(x, y) && !P.grid[P.idx(x, y)] && P.tile[P.idx(x, y)] !== 3;
+      const spot = (cx, cy, r) => { for (let d = 0; d <= r; d++) for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) if (Math.max(Math.abs(i), Math.abs(j)) === d && free(cx + i, cy + j)) return [cx + i, cy + j]; return null; };
+      for (const e of ents) {
+        let at = null;
+        for (let d = 1; d <= 2 && !at; d++) for (let y = e.y - d; y <= e.y + e.h - 1 + d && !at; y++) for (let x = e.x - d; x <= e.x + e.w - 1 + d; x++) if (free(x, y)) { at = [x, y]; break; }
+        if (!at) throw new Error('no free tile for a pole beside ' + e.type);
+        P.place('pole', at[0], at[1], 0);
+        while (at[1] > ST.Y0 + 3) { const nx = spot(at[0], at[1] - 5, 2); if (!nx) throw new Error('no room for the pole line'); P.place('pole', nx[0], nx[1], 0); at = nx; }
+      }
+      rebuildAll();
+    },
+    at(x, y) { return ST.P.entAt(ST.X0 + x, ST.Y0 + y); },
+    techs(...ids) { for (const t of ids) G.tech.done[t] = true; },
+    allTechs() { for (const t of TECHS) if (!t.repeat) G.tech.done[t.id] = true; G.tech.done['bounded-ai'] = false; delete G.tech.done['bounded-ai']; },
+    tick(n = 1) { for (let i = 0; i < n; i++) { tick(); for (const b of ST.sinks) b.items.length = 0; } },
+    run(s) { ST.tick(Math.round(s * 60)); },
+    // run until test() is true, at most s seconds; returns the seconds it took, or -1
+    until(test, s) { for (let i = 0, n = Math.round(s * 60); i < n; i++) { if (test()) return i / 60; ST.tick(); } return test() ? s : -1; },
+    // the end of a belt line: what reaches this tile goes away, as if a long belt carried it on
+    sink(x, y, dir) { const b = ST.put('belt', x, y, dir); ST.sinks.push(b); return b; },
+    sinks: [],
+    belts(x, y, dir, n, type = 'belt') { const out = [], d = [[0, -1], [1, 0], [0, 1], [-1, 0]][dir]; for (let i = 0; i < n; i++) out.push(ST.put(type, x + d[0] * i, y + d[1] * i, dir)); return out; },
+    // run s seconds, putting items on belt b's start in turn whenever its lane has room; returns how many went on
+    feed(s, b, seq, lane = 1) { let k = 0; for (let i = 0, n = Math.round(s * 60); i < n; i++) { if (beltInsert(b, seq[k % seq.length], 0, lane)) k++; ST.tick(); } return k; },
+    // how many of an item one building holds, wherever it holds it
+    count(e, it) { let n = 0; for (const k of ['inv', 'recv', 'cargo', 'store']) if (e[k] && e[k][it]) n += e[k][it]; for (const k of ['out', 'inp', 'fuel']) if (e[k] && e[k].item === it) n += e[k].n; if (e.items) for (const i of e.items) if (i.item === it) n++; if (e.hand === it) n += e.hn || 1; if (e.hold === it) n += 1 + (e.extra || 0); if (e.payload === it) n++; return n; },
+    // how many of an item exist in the whole game: pockets, every building on every world, trains, drones in flight
+    total(it) {
+      let n = G.inv[it] || 0;
+      for (const w of G.worlds) for (const L of w.layers) for (const e of L.ents.values()) n += ST.count(e, it);
+      for (const t of G.trains || []) for (const inv of t.invs) n += inv[it] || 0;
+      for (const d of G.drones || []) if (d.item === it) n += d.n || 0;
+      for (const s of G.shipments || []) n += (s.items && s.items[it]) || 0;
+      return n;
+    },
+    ents(type, P = ST.P) { return [...P.ents.values()].filter(e => e.type === type); },
+    kind(k, P = ST.P) { return [...P.ents.values()].filter(e => e.k === k); },
+    close(a, b, tol = 0.05) { return Math.abs(a - b) <= Math.abs(b) * tol + 1e-9; },
+    events(type) { return G.events.filter(e => e.type === type); },
+    // save, wipe and load the game through JSON, as a browser reload would
+    reload() { const d = JSON.parse(JSON.stringify(saveData())); const ok = loadGame(d); ST.P = G.planet; ST.sinks = []; return ok; },
+    // numbers gone wrong anywhere in the saved state: NaN or Infinity (JSON turns them to null) and negative stock
+    badNumbers() {
+      const out = [], seen = new Set();
+      const walk = (v, path, d) => {
+        if (out.length > 20 || d > 7) return;
+        if (typeof v === 'number') { if (!Number.isFinite(v)) out.push(path + '=' + v); return; }
+        if (!v || typeof v !== 'object' || seen.has(v) || ArrayBuffer.isView(v) || v instanceof Set || v instanceof Map) return; seen.add(v);
+        if (Array.isArray(v)) { for (let i = 0; i < Math.min(v.length, 400); i++) walk(v[i], path + '[' + i + ']', d + 1); return; }
+        for (const k in v) { if (k === 'pair' || k === 'next' || k === 'mate' || k === 'boiler' || k === 'engines' || k === 'fnets' || k === 'fnet' || k === 'outs' || k[0] === '_') continue; walk(v[k], path + '.' + k, d + 1); }
+      };
+      for (const k of ['inv', 'tech', 'stats', 'power', 'ai', 'dyson', 'people', 'rivals', 'galaxy', 'mega', 'eco', 'units', 'trains', 'drones', 'shipments', 'plats', 'ruins', 'traits', 'player']) walk(G[k], 'G.' + k, 0);
+      for (const w of G.worlds) { for (const k of ['climate', 'emit', 'remit']) if (w[k] !== undefined && !Number.isFinite(w[k])) out.push(w.id + '.' + k + '=' + w[k]); for (const L of w.layers) for (const e of L.ents.values()) { walk({ ...e, pair: 0 }, e.type + '@' + e.x + ',' + e.y, 1); for (const inv of [e.inv, e.recv, e.cargo, e.store]) if (inv) for (const it in inv) if (inv[it] < 0) out.push(`${e.type}@${e.x},${e.y} holds ${inv[it]} ${it}`); } }
+      for (const it in G.inv) if (G.inv[it] < 0) out.push('pockets hold ' + G.inv[it] + ' ' + it);
+      return out;
+    },
+  };
+}

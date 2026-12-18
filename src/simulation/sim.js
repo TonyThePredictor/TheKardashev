@@ -256,6 +256,7 @@ function tick() {
   tickFlow();
   updateCrafting();
   updatePlayer();
+  if (((G.time * 60) | 0) % (CLOSED_LOOP_EVERY * 60) === 0) closedLoopTick(); // supply-graph.js
   if (((G.time * 60) | 0) % 30 === 0) checkGoals();
 }
 function tickWorld(w) {

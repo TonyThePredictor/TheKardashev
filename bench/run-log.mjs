@@ -57,7 +57,8 @@ export const SCENARIOS = {
   //   a load keeps the smoke cloud and re-points drones, rockets and rivals at the right buildings
   // rules v19: kardashev_supply reads the factory as a supply graph (each machine's inputs and what brings them, broken
   //   links, self-fed back to the drills) and hand routes (what was carried from where to where, and its hand time) are
-  //   named in the hand-time and hand-fed reminders and state.progress.handRoutesLastHour
+  //   named in the hand-time and hand-fed reminders and state.progress.handRoutesLastHour; a Closed loop milestone
+  //   (48 in all) after Research hall: labs research 10 minutes on packs from a chain with no hand in it back to the drills
   'steam-sprint': { seed: 20261205, rules: 19, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget

@@ -621,6 +621,8 @@ const GOALS = [
     check: g => [g.stats.smelted['steel-plate'] || 0, 50], reward: { 'stone-furnace': 6 } },
   { id: 'labhall', name: 'Research hall',      hint: 'Six labs researching at once. Every lab works as fast as the others, so six finish a technology six times sooner. Keep them fed with brass and mechanism packs.',
     check: g => [Math.min(6, labsWorking()), 6], reward: { 'assembler': 2 } },
+  { id: 'loop',    name: 'Closed loop',        hint: 'Labs research for 10 minutes on packs that only belts and inserters brought, from machines fed the same way all the way back to the drills, fuel included: no hand in the chain (kardashev_supply, or a machine\'s panel, shows what feeds each one).',
+    check: g => [Math.min(600, g.stats.closedLoop || 0), 600], fmt: 'time', reward: { 'fast-inserter': 10 } },
   { id: 'indus',   name: 'Industrial Revolution', hint: 'Research Industrial Revolution, the last steam age technology.',
     check: g => [g.tech.done['industrial-revolution'] ? 1 : 0, 1], reward: { 'steel-plate': 20 } },
   { id: 'pistons', name: 'Pistons',            hint: 'Research Engines. Engine units take a steel plate, a gear and 2 iron plates: make 10 in assemblers.',

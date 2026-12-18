@@ -79,7 +79,7 @@ export const HAND = [
     const ev = ST.events('goal').map(e => e.goal.id).join(' '); ST.run(5); const again = ST.events('goal').length;
     return [g1 === 2 && plates === 18 && drills === 2 && G.goal === 6 && ev === 'hand drill smelt copper shop deep' && again === 6 && G.inv['stone-furnace'] === 3 && G.inv['copper-cable'] === 20, `after two met: milestone ${g1}, plates ${plates}, drills ${drills}; then four more at once: ${ev}; paid again later: ${again - 6}`];
   } },
-  // every milestone, when its count is reached, pays and passes on: all 47 in a row
+  // every milestone, when its count is reached, pays and passes on: all 48 in a row
   { name: 'milestones-all-reachable', run() {
     const bad = []; G.inv = {};
     // drive each check to its target through the state it reads, then let the game notice
@@ -89,7 +89,7 @@ export const HAND = [
       autosci: () => { G.stats.assembled['red-science'] = 50; }, handsoff: () => { G.stats.auto = { 'iron-gear': 100 }; }, haul: () => { G.stats.lifted = 100; }, split: () => { G.stats.built.splitter = 1; G.stats.built['belt-tunnel'] = 1; },
       green: () => { G.stats.assembled['green-science'] = 30; }, mw: () => { G.power.peak = 1e6; }, steelmade: () => { G.stats.smelted['steel-plate'] = 50; },
       labhall: () => { ST.yard(); for (let i = 0; i < 6; i++) { const l = ST.put('lab', i * 4, 4); l.inv['red-science'] = 20; l.inv['green-science'] = 20; ST.power(l); } G.tech.cur = 'automation-2'; G.tech.done['logistic-science'] = true; G.tech.done.steel = true; },
-      indus: () => { G.tech.done['industrial-revolution'] = true; }, pistons: () => { G.stats.assembled['engine-unit'] = 10; }, strike: () => { G.stats.fluids = { crude: 500 }; }, oil: () => { G.stats.fluids.naphtha = 1000; },
+      loop: () => { G.stats.closedLoop = 600; }, indus: () => { G.tech.done['industrial-revolution'] = true; }, pistons: () => { G.stats.assembled['engine-unit'] = 10; }, strike: () => { G.stats.fluids = { crude: 500 }; }, oil: () => { G.stats.fluids.naphtha = 1000; },
       plastic: () => { G.stats.assembled.plastic = 100; }, rails: () => { G.stats.built.rail = 40; }, train: () => { G.stats.built['freight-train'] = 1; }, sulfur: () => { G.stats.assembled.sulfur = 50; },
       relays: () => { G.stats.assembled['relay-board'] = 30; G.stats.assembled['engine-unit'] = 20; }, blue: () => { G.stats.assembled['blue-science'] = 50; }, computer: () => { G.tech.done.computing = true; },
       quartz: () => { G.stats.mined.quartz = 50; }, chips: () => { G.stats.assembled.processor = 30; }, space: () => { G.tech.done.rocketry = true; }, rocket: () => { G.stats.rocketParts = 100; }, survey: () => { G.sats = 1; },

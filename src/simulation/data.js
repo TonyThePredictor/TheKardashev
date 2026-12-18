@@ -587,10 +587,10 @@ const PLAYER_SLOTS = 60; // stacks the player can carry
 // Milestones guide the first hours and pay out small rewards.
 // check(g) returns [current, target].
 const GOALS = [
+  { id: 'drill',   name: 'First automation',   hint: 'Place a burner drill on iron ore and the stone furnace at its arrow, then give both coal or wood. With nothing at its arrow a drill stops after one ore.',
+    check: g => [g.stats.mined['iron-ore'] || 0, 10], reward: { 'burner-drill': 1 } },
   { id: 'hand',    name: 'Gather by hand',     hint: 'Hold right mouse on stone and coal.',
     check: g => [Math.min(5, g.stats.hand['stone'] || 0) + Math.min(5, g.stats.hand['coal'] || 0), 10], reward: { 'iron-plate': 10 } },
-  { id: 'drill',   name: 'First automation',   hint: 'Place a burner drill on iron ore. Click it and add coal.',
-    check: g => [g.stats.mined['iron-ore'] || 0, 10], reward: { 'burner-drill': 1 } },
   { id: 'smelt',   name: 'Iron from fire',     hint: 'Point a drill into a stone furnace: it feeds itself.',
     check: g => [g.stats.smelted['iron-plate'] || 0, 30], reward: { 'stone-furnace': 2 } },
   { id: 'copper',  name: 'Copper wire',        hint: 'Mine copper and smelt 20 copper plates.',
@@ -677,7 +677,7 @@ const GOALS = [
     check: g => [g.galaxy && g.galaxy.done ? Math.min(1, g.galaxy.done.length) : 0, 1], reward: {} },
 ];
 
-const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4 };
+const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4, 'coal': 5 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'workshop', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
   'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'long-inserter', 'sorting-inserter', 'iron-chest', 'assembler-2',

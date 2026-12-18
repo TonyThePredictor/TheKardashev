@@ -785,7 +785,7 @@ export const TESTS = [
       await a.wait(+m[1] + 1); await a.do('place', { item: 'chest', x: sp[0], y: sp[1] });
     },
     judge: () => [[...G.planet.ents.values()].some(e => e.type === 'chest'), 'chest placed'] },
-  { name: 'err-holdings', system: 'error: lacking an item a nearby chest holds; taking what a building does not hold', give: { items: { chest: 1, coal: 30, 'stone-furnace': 1 } },
+  { name: 'err-holdings', system: 'error: lacking an item a nearby chest holds; taking what a building does not hold', give: { items: { chest: 1, 'stone-furnace': 1 }, setup: () => { G.inv.coal = 30; } }, // exactly 30 coal, whatever the kit holds
     async play(a) {
       const lk = await a.look(8), sp = a.block(lk, 4, 2, OPEN, [a.me(lk)[0] + 3, a.me(lk)[1]]);
       await a.do('place', { item: 'chest', x: sp[0], y: sp[1] }); await a.do('insert', { x: sp[0], y: sp[1], item: 'coal', count: 30 });

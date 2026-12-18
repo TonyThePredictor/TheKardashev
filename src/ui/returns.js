@@ -4,7 +4,10 @@
 // Shift report: Continue after time away shows what the factory made
 // meanwhile, at half the pace of its last ten minutes (net output of
 // every item it was piling up), for up to 8 hours. The goods wait in a
-// shift crate: take what fits now, the rest later from the menu. Nothing
+// shift crate: take what fits now, the rest later from the menu. The card
+// also names the one thing that had stopped (the worst group of stuck
+// machines, with a Show button) and the next milestone. A break under 15
+// minutes gets no card: the goods go straight to the pockets. Nothing
 // is ever lost while away: no storms, raids or breakdowns are played
 // out, and a player who never comes back loses nothing.
 //
@@ -23,7 +26,7 @@ const plain = () => !/bench|gym|replay/.test(location.hash) && !ui.demo && !ui.g
 const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const put = (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); return true; } catch (e) { return false; } };
 const AWAY = { pace: 0.5, capH: 8, minS: 120 };
-const fmtDur = s => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`;
+const fmtDur = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
 
 // ---------- the clock of the autosave ----------
 setInterval(() => { if (ui.started && plain()) put('kardashev-save-at', String(Date.now())); }, 5000);
@@ -58,23 +61,66 @@ function pileRates() {
   const t = flowTable('10m', null); if (t.minutes < 1) return [];
   return t.rows.filter(r => !r.fluid && ITEMS[r.item] && r.made - r.used > 0.05).map(r => ({ item: r.item, per: r.made - r.used })).sort((a, b) => b.per - a.per);
 }
+// what stopped: machines that were stuck on two looks a second apart (a furnace between two loads of coal is not
+// stuck), grouped by type and cause, worst cause first. Only what needs the player: machines waiting for input or
+// with a full output are a busy factory finding its balance, not a stop. Read only.
+const STUCK = [['nofuel', 'no fuel'], ['nopower', 'no power'], ['lowpower', 'no power'], ['depleted', 'ore ran out']];
+function stuckNow() {
+  const m = new Map(); for (const L of curWorld().layers) for (const e of L.ents.values()) if (e.k !== 'rival' && STUCK.some(s => s[0] === e.status)) m.set(e.id, e.status);
+  return m;
+}
+function stuckGroup(before) {
+  const now = stuckNow(), groups = {}, p = G.player;
+  for (const L of curWorld().layers) for (const e of L.ents.values()) {
+    const st = now.get(e.id); if (!st || before.get(e.id) !== st) continue;
+    const r = STUCK.findIndex(s => s[0] === st), k = r + ':' + e.type, g = groups[k] || (groups[k] = { r, why: STUCK[r][1], type: e.type, n: 0, d: Infinity });
+    g.n++; const cx = e.x + (e.w || 1) / 2, cy = e.y + (e.h || 1) / 2, d = Math.hypot(cx - p.x, cy - p.y) + ((L.z || 0) !== (p.z || 0) ? 1e5 : 0);
+    if (d < g.d) { g.d = d; g.x = cx; g.y = cy; g.same = (L.z || 0) === (p.z || 0); }
+  }
+  return Object.values(groups).sort((a, b) => a.r - b.r || b.n - a.n)[0] || null;
+}
+const plural = (n, t) => { const s = nm(t).toLowerCase(); return n > 1 ? `${n} ${s}${/s$/.test(s) ? '' : 's'}` : `1 ${s}`; };
+const crateLine = r => !r.moved ? `Pockets full: ${r.left.toLocaleString()} items wait in the shift crate (Menu).`
+  : `+${r.moved.toLocaleString()} items to your pockets.${r.left ? ` ${r.left.toLocaleString()} wait in the shift crate (Menu).` : ''}`;
+const SHORT_S = 15 * 60; // a short break: no card, the goods go straight to the pockets
 function awayReport(secs) {
+  const before = stuckNow();
+  setTimeout(() => showReport(secs, before), 1000);
+}
+function showReport(secs, before) {
   const mins = Math.min(secs, AWAY.capH * 3600) / 60, got = {};
   for (const r of pileRates()) { const n = Math.min(Math.floor(r.per * mins * AWAY.pace), ITEMS[r.item].stack * 20); if (n > 0) got[r.item] = n; }
   const c = crate(); for (const k in got) c.items[k] = (c.items[k] || 0) + got[k]; saveCrate(c);
-  const keys = Object.keys(got).sort((a, b) => got[b] - got[a]), capped = secs > AWAY.capH * 3600;
-  const list = keys.slice(0, 8).map(k => `<span>${img(k, 30)}+${got[k].toLocaleString()} ${esc(nm(k))}</span>`).join('');
-  K.moment('goal shift', `<small>Shift report</small><b>You were away ${fmtDur(secs)}</b>${keys.length ? `<p>Your factory kept working at half its pace${capped ? ', for the first 8 hours' : ''}. Its output waits in the shift crate.</p><div class="rw">${list}</div>${keys.length > 8 ? `<p>and ${keys.length - 8} more kinds</p>` : ''}<div class="mb"><button class="btn sm primary" id="mCrate">Take what fits</button><button class="btn sm" id="mCrateL">Later</button></div>` : '<p>Nothing was piling up when you left: build a line whose output collects in a chest, and it keeps working while you are away.</p>'}`, keys.length ? 30000 : 9000);
-  const b = $('mCrate'), l = $('mCrateL');
-  if (b) b.onclick = () => { const r = takeCrate(); $('moment').hidden = true; K.toast(`<b>Shift crate</b> ${r.moved.toLocaleString()} items to your pockets${r.left ? `, ${r.left.toLocaleString()} still in the crate (Menu)` : ''}.`, 5000); K.sfx('pick'); };
-  if (l) l.onclick = () => { $('moment').hidden = true; };
+  const keys = Object.keys(got).sort((a, b) => got[b] - got[a]);
+  if (secs < SHORT_S) {
+    if (!keys.length) return;
+    const r = takeCrate();
+    K.toast(`<b>Back after ${fmtDur(secs)}</b> ${crateLine(r)}`, 4000); return;
+  }
+  const small = matchMedia('(max-width:700px),(max-height:500px)').matches, show = small ? 4 : 6;
+  const stuck = stuckGroup(before), goal = GOALS[G.goal];
+  const list = keys.slice(0, show).map(k => `<span title="${esc(nm(k))}">${img(k, small ? 24 : 28)}${got[k].toLocaleString()}${small ? '' : ` ${esc(nm(k))}`}</span>`).join('');
+  const lines = [
+    stuck ? `<li class="bad"><i>Stopped</i><span>${esc(plural(stuck.n, stuck.type))}: ${esc(stuck.why)}</span>${stuck.same ? ' <button class="btn sm" id="mStuck">Show</button>' : ''}</li>` : '',
+    goal ? `<li><i>Next</i><span>${esc(goal.name)}</span></li>` : '',
+  ].join('');
+  K.moment('goal shift', `<small>Away ${fmtDur(secs)}${secs > AWAY.capH * 3600 ? ' (8 h counted)' : ''}</small><b>Welcome back</b>${keys.length
+    ? `<p>Made at half pace while you were away:</p><div class="rw">${list}</div>${keys.length > show ? `<p class="mk">+${keys.length - show} more kinds</p>` : ''}`
+    : '<p>Nothing was filling a chest, so nothing was made.</p>'}${lines ? `<ul class="away">${lines}</ul>` : ''}<div class="mb">${keys.length ? '<button class="btn sm primary" id="mCrate">Take</button>' : ''}<button class="btn sm" id="mCrateL">${keys.length ? 'Later' : 'OK'}</button></div>`, 30000);
+  const m = $('moment'), close = () => { m.hidden = true; document.removeEventListener('keydown', esck, true); };
+  const esck = e => { if (e.key === 'Escape' && !m.hidden && m.classList.contains('shift')) { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', esck, true);
+  const b = $('mCrate'), l = $('mCrateL'), s = $('mStuck');
+  if (b) b.onclick = () => { const r = takeCrate(); close(); K.toast(`<b>Shift crate</b> ${crateLine(r)}`, 5000); K.sfx('pick'); };
+  if (l) l.onclick = close;
+  if (s) s.onclick = () => { close(); ui.pan = { x: stuck.x, y: stuck.y, until: performance.now() + 4000 }; };
 }
 PLUG.start.push(loaded => {
   if (!plain()) return;
   if (!loaded) { put('kardashev-crate', null); put('kardashev-save-at', String(Date.now())); return; }
   const at = +get('kardashev-save-at') || 0, secs = at ? (Date.now() - at) / 1000 : 0;
   put('kardashev-save-at', String(Date.now()));
-  if (secs >= AWAY.minS) setTimeout(() => awayReport(secs), 900);
+  if (secs >= AWAY.minS) setTimeout(() => awayReport(secs), 600);
 });
 
 // ---------- save slots, codes and files ----------
@@ -129,7 +175,7 @@ PLUG.acts.push(a => {
   if (act === 'save') { saveGame(); const d = saveData(); setMsg(put(slotKey(i), JSON.stringify({ at: Date.now(), d })) ? `Saved to slot ${i}.` : 'This browser would not store it: it may be full.'); K.sfx('place'); }
   else if (act === 'load') { const s = slotInfo(i); if (s) loadData(s.d); return true; }
   else if (act === 'del') { put(slotKey(i), null); setMsg(`Slot ${i} cleared.`); }
-  else if (act === 'take') { const r = takeCrate(); K.toast(`<b>Shift crate</b> ${r.moved.toLocaleString()} items to your pockets${r.left ? `, ${r.left.toLocaleString()} left` : ''}.`, 4000); K.sfx('pick'); }
+  else if (act === 'take') { const r = takeCrate(); K.toast(`<b>Shift crate</b> ${crateLine(r)}`, 4000); K.sfx('pick'); }
   else if (act === 'code') { saveGame(); toCode(saveData()).then(s => { code = s; let ok = false; try { if (navigator.clipboard) { navigator.clipboard.writeText(s).catch(() => {}); ok = true; } } catch (e) {} lastMsg = ok ? `Copied: ${Math.round(s.length / 1024)} KB of text. Paste it into "Load a save code" on another device.` : 'Select the code below and copy it.'; K.renderWin(true); const o = $('svOut'); if (o) { o.focus(); o.select(); } }); return true; }
   else if (act === 'file') { saveGame(); const blob = new Blob([JSON.stringify(saveData())], { type: 'application/json' }), u = URL.createObjectURL(blob), el = document.createElement('a');
     el.href = u; el.download = `kardashev-${AGE_NAME(G.age).toLowerCase().replace(/\s+/g, '-')}-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); setMsg('Downloaded.'); }

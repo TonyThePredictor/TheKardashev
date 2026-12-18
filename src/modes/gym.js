@@ -25,7 +25,7 @@ const SYSTEMS = [
   { id: 'workshop', name: 'Workshop (coal-fired basic parts)', files: ['sim.js', 'data.js'], tools: ['place', 'set_recipe', 'insert', 'collect'], builds: ['workshop'] },
   { id: 'assembly', name: 'Assemblers and fabricators', files: ['sim.js', 'data.js'], tools: ['set_recipe', 'insert', 'collect'], builds: ['assembler', 'assembler-2', 'fabricator'] },
   { id: 'inserters', name: 'Chests and inserters', files: ['sim.js'], tools: ['place', 'rotate', 'take', 'inspect', 'set_filter'], builds: ['chest', 'iron-chest', 'burner-inserter', 'inserter', 'fast-inserter', 'long-inserter', 'sorting-inserter'] },
-  { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js'], tools: ['place_line', 'rotate', 'splitter'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
+  { id: 'belts', name: 'Belts, splitters and belt tunnels', files: ['sim.js', 'supply.js'], tools: ['place_line', 'rotate', 'splitter', 'supply'], builds: ['belt', 'fast-belt', 'splitter', 'belt-tunnel'] },
   { id: 'research', name: 'Research and labs', files: ['sim.js', 'data.js'], tools: ['research', 'manual'], builds: ['lab'] },
   { id: 'layout', name: 'Layout plans and blueprints', files: ['stats.js', 'api.js'], tools: ['plan_row', 'build_planned', 'cancel_plans', 'blueprints', 'blueprint_capture', 'blueprint_place', 'blueprint_export', 'blueprint_import'], builds: [] },
   { id: 'production', name: 'Production statistics', files: ['stats.js'], tools: ['production', 'production_history'], builds: [] },

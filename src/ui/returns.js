@@ -157,7 +157,7 @@ if (acts && !/bench|gym|replay/.test(location.hash)) {
   acts.appendChild(b);
   const ask = document.createElement('div'); ask.id = 'weekAsk'; ask.hidden = true; ask.className = 'confirm'; ask.style.marginTop = '10px'; acts.after(ask);
   b.onclick = () => {
-    const start = () => { K.sfx('place'); K.startGame(false, WEEK.seed); K.toast(`<b>Weekly map ${esc(WEEK.id)}</b> Every player has this map until Monday. Each milestone shows your time against your best.`, 6000); };
+    const start = () => { K.sfx('place'); K.startGame(false, WEEK.seed); K.toast(`<b>Weekly map ${esc(WEEK.id)}</b> Same map for everyone until Monday.`, 6000); };
     if (!get('kardashev-save')) return start();
     ask.hidden = false;
     ask.innerHTML = `<span>The weekly map replaces your autosave.</span><button class="btn primary" id="wkSlot">Keep my game in a free slot, then start</button><button class="btn" id="wkGo">Start anyway</button><button class="btn" id="wkNo">Cancel</button>`;

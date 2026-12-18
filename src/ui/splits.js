@@ -38,7 +38,7 @@ function splitHTML(goal, t) {
   const best = weekly() ? (SP.week && SP.week.best[goal.id]) : SP.best[goal.id], ai = AI[goal.id] || [];
   let h = `<div class="split" style="margin-top:8px;font-size:14px;color:#e6d9bf"><b style="font-size:15px">${clock(t)}</b>`;
   if (best !== undefined) h += t <= best ? ` · <span style="color:#8fe08a">new best${best !== t ? ', ' + clock(best - t) + ' faster' : ''}</span>` : ` · best ${clock(best)}`;
-  if (ai.length >= 3) { const slower = ai.filter(x => x > t).length; h += `<br><span>Faster than ${slower} of ${ai.length} AI runs that reached it</span>${histSVG(ai, t)}`; }
+  if (ai.length >= 3) { const slower = ai.filter(x => x > t).length; h += `<br><span>Faster than ${slower} of ${ai.length} AI runs</span>${histSVG(ai, t)}`; }
   return h + '</div>';
 }
 PLUG.ev.push(ev => {
@@ -85,7 +85,7 @@ PLUG.frame.push(dt => {
   for (const f of FEATS) {
     if (GOT[f.id]) continue;
     let c, t; try { [c, t] = f.check(); } catch (e) { continue; }
-    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; store('kardashev-feats', GOT); K.toast(`<b>Feat: ${esc(f.name)}</b> ${esc(f.text)}. ${Object.keys(GOT).length} of ${FEATS.length} feats.`, 6000); K.sfx('research'); }
+    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; store('kardashev-feats', GOT); K.toast(`<b>Feat: ${esc(f.name)}</b> ${esc(f.text)}.`, 5000); K.sfx('research'); }
   }
 });
 PLUG.ev.push(ev => {

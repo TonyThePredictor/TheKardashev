@@ -82,7 +82,7 @@ function render() {
 function tick() {
   if (!ui.started || ui.demo || !G.player || G.flight) { if (list.length) { list = []; render(); } return; }
   list = scan(); render();
-  for (const a of list) if (!said[a.key] && a.key.startsWith('fuel:')) { said[a.key] = G.time; K.toast(`${a.text}, ${where(a.x, a.y, a.z)}. Click the warning at the top left to find it.`, 5000); K.sfx('deny'); }
+  for (const a of list) if (!said[a.key] && a.key.startsWith('fuel:')) { said[a.key] = G.time; K.toast(`${a.text}, ${where(a.x, a.y, a.z)}. ${document.body.classList.contains('touch') ? 'Tap' : 'Click'} the warning at the top to find it.`, 5000); K.sfx('deny'); }
   for (const k of Object.keys(said)) if (!list.some(a => a.key === k) && G.time - said[k] > 60) delete said[k];
 }
 // a replay runs the scan itself, once after each call, as the benchmark harness's clock did (replay.js)

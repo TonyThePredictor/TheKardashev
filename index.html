@@ -400,6 +400,14 @@ body.ns #tr p{color:#c2cbe2}
 body.ns{background:radial-gradient(ellipse at 50% 30%,#141c33 0,#070a16 60%,#03040a 100%)}
 #cut{position:fixed;left:0;top:0;display:none;pointer-events:none}
 canvas#world{will-change:transform}
+
+/* phones: less text over the map (milestone card without the AI comparison, one-row craft tabs) */
+@media (max-width:700px),(max-height:500px){
+  #moment.goal:not(.shift)>p,#moment .split br,#moment .split br+span,#moment .split svg{display:none!important}
+  #moment{padding:8px 16px 10px}#moment .split{margin-top:4px!important}
+  #win .ctabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#win .ctab{flex:none}
+  .ftab{font-size:12px}.ftab td,.ftab th{padding:3px 4px}.ftab td:first-child{white-space:normal}
+}
 </style>
 </head>
 <body>
@@ -460,15 +468,15 @@ canvas#world{will-change:transform}
 <div id="intro">
   <div class="card">
     <h1>The Kardashev</h1>
-    <p class="lede">One engineer, one planet, one burner drill. Build a factory that grows from steam power to rockets, a Dyson sphere and a galaxy of stars, until the last light in the universe goes out.</p>
+    <p class="lede">One engineer, one planet, one burner drill. Grow a factory from steam power to rockets, a Dyson sphere and the stars.</p>
     <ol class="ages" aria-label="The eight ages"><li>Steam</li><li>Industrial</li><li>Computer</li><li>Space</li><li>Solar System</li><li>Galactic</li><li>Beyond</li><li>Heat Death</li></ol>
     <div class="acts"><button class="btn primary big" id="bStart">Play</button><button class="btn primary big" id="bCont" hidden>Continue</button><button class="btn" id="bBots" title="The same world and seed the AI agents play, scored the same way">Beat the bots</button></div>
-    <p class="also">Or watch first: <button class="lnk" id="bDemo">Claude plays the Steam Age</button> · <button class="lnk" id="bDemo2">Claude reaches the stars</button></p>
+    <p class="also">Watch Claude play: <button class="lnk" id="bDemo">Steam Age</button> · <button class="lnk" id="bDemo2">to the stars</button></p>
     <details class="ctrl"><summary>Controls</summary>
     <dl class="touchkeys">
       <dt>Stick</dt><dd>Walk</dd>
-      <dt>Tap</dt><dd>Place the item in hand, or open a building</dd>
-      <dt>Press and hold</dt><dd>Mine ore, trees and rocks; on a building, pick it up. On a button: explain it</dd>
+      <dt>Tap</dt><dd>Place, or open a building</dd>
+      <dt>Press and hold</dt><dd>Mine, or pick up a building. On a button: explain it</dd>
       <dt>Pinch</dt><dd>Zoom</dd>
       <dt>Controller</dt><dd>Xbox and PlayStation pads work too</dd>
     </dl>
@@ -486,8 +494,7 @@ canvas#world{will-change:transform}
       <dt>Mouse wheel</dt><dd>Zoom</dd>
     </dl>
     </details>
-    <small class="agents">AI agents can play too: in Chrome through WebMCP, or from any MCP client through the MCP server in the <a href="https://github.com/TonyThePredictor/TheKardashev/tree/main/mcp" target="_blank" rel="noopener">source repository</a>. <a href="llms.txt" target="_blank" rel="noopener">Guide for agents</a>.</small>
-    <small>Free, no account. Progress saves in this browser. Keyboard and mouse, touch, or an Xbox / PlayStation controller.</small>
+    <small class="agents">Free, no account. Saves in this browser. AI agents can play too: <a href="llms.txt" target="_blank" rel="noopener">how</a>.</small>
   </div>
 </div>
 

@@ -71,8 +71,13 @@ function closeX(close) {
   x.addEventListener('pointerdown', e => e.stopPropagation()); x.onclick = e => { e.stopPropagation(); close(); };
   return x;
 }
+// a key in brackets for keyboard players only: touch and pad players have buttons for it
+const kh = k => inputMode(ui.pad) === 'mouse' ? ` (${k})` : '';
+const smallScreen = () => matchMedia('(max-width:700px),(max-height:500px)').matches;
 function toast(html, ms = 3600) {
   const d = document.createElement('div'); d.className = 'toast card'; d.innerHTML = html; d.appendChild(closeX(() => d.remove())); $('toasts').appendChild(d);
+  // a phone shows two at a time: the older ones stay in Messages
+  if (smallScreen()) { const all = $('toasts').children; while (all.length > 2) all[0].remove(); }
   setTimeout(() => d.remove(), ms);
   if (ms >= 2500) logNote(html);
 }
@@ -122,7 +127,7 @@ function updateHover() {
     const g = ghostPos(t);
     const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
-    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
+    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, onPlayer, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
   ui.over = overBuilding(t); if (ui.over && ui.cursor) ui.ghost = null; // over a building the click opens it: no ghost
   cv.style.cursor = ui.over ? 'pointer' : 'crosshair';
@@ -190,7 +195,9 @@ function primaryDown(x, y) {
     if (gh && (!ui.cursor || ui.cursor === gh.t)) { handBuildAt(t, false); ui.drag = { x: t.x, y: t.y, ghosts: true }; return; } }
   if (ui.cursor && !ui.over) {
     const placed = tryPlace();
-    if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}. Craft more with E.`, 1800); sfx('deny'); }
+    if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}.`, 1800); sfx('deny'); }
+    else if (!placed && ui.ghost && !ui.ghost.tile && !ui.ghost.ok) { const g = ui.ghost; // say why, once per tap, in a few words
+      if (!inReach(t.x, t.y)) tooFar('build there'); else { toast(g.onPlayer ? 'You are standing there.' : `Can't build here.${placeRule(g.type) ? ' ' + placeRule(g.type) : ''}`, 1800); sfx('deny'); } }
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
@@ -243,7 +250,7 @@ function wireClick(t) {
   if (!t.inReach) { toast('Out of reach.', 1200); sfx('deny'); return; }
   const port = portAt(e, t.x, t.y), end = e.k === 'combi' ? (port ? ' (front end: out)' : ' (back end: in)') : '';
   const a = ui.wireA && P.ents.get(ui.wireA.id);
-  if (!a) { ui.wireA = { id: e.id, port }; sfx('pick'); toast(`Wire from the ${esc(name(e.type).toLowerCase())}${end}. Now click what to join it to.`, 2400); return; }
+  if (!a) { ui.wireA = { id: e.id, port }; sfx('pick'); toast(`Wire from the ${esc(name(e.type).toLowerCase())}${end}. Now ${inputMode(ui.pad) === 'touch' ? 'tap' : 'click'} what to join it to.`, 2400); return; }
   const r = wireToggle(P, a, ui.wireA.port, e, port);
   if (!r.ok) { toast(esc(r.error), 2600); sfx('deny'); return; }
   sfx('place'); ui.wireA = r.cut ? null : { id: e.id, port };
@@ -436,7 +443,7 @@ function renderHotbar(force) {
   if (ui.bp) h.innerHTML = ui.bp.mode === 'capture' ? `<b>${ui.bp.copy ? 'Copy' : 'Capture'}</b>${ui.pad ? 'Hold A on one corner, let go on the other. B stops.' : touch ? 'Drag over the buildings to save. Hand stops.' : 'Drag over the buildings to save. Esc stops.'}`
     : `<b>${esc(bpIn ? bpIn.name : 'Blueprint')}</b>${ui.pad ? 'A stamps it · RT turns it · B stops' : touch ? 'Tap to stamp · Rotate turns it · Hand stops' : 'Click to stamp · R turns it · Esc stops'}`;
   else if (!h.hidden) { const B = BUILD[ui.cursor], two = touch && !ui.pad && !LINE_KINDS.has(B.kind);
-    h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))} <span class="hh">${ui.pad ? 'B puts it away' : two ? 'Tap to set it down, tap it again to place' : touch ? 'Put away stops' : 'Right click puts it away'}</span>`; }
+    h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}${ui.pad ? ' <span class="hh">B puts it away</span>' : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
   { const held = !!(ui.cursor || ui.bp), turns = !!(ui.bp ? ui.bp.mode === 'place' : ui.cursor && BUILD[ui.cursor] && BUILD[ui.cursor].rot);
     $('tHand').textContent = held ? 'Put away' : 'Hand'; $('tRot').style.visibility = !held || turns ? '' : 'hidden'; }
   $('hotbar').innerHTML = hotbarGrouped(list).map(([g, its]) => `<div class="grp"><i>${g}</i>${its.map(slot).join('')}</div>`).join('');
@@ -541,8 +548,8 @@ function renderWin(force) {
   if (w === 'inv') {
     title = 'Craft';
     const inv = Object.keys(G.inv).filter(k => G.inv[k] > 0).sort((a, b) => Object.keys(ITEMS).indexOf(a) - Object.keys(ITEMS).indexOf(b));
-    html = `<div class="cols"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || '<span style="color:var(--mute)">Empty. Hold right mouse on resources to gather.</span>'}</div>
-      <h4>Tip</h4><p style="margin:0;font-size:14px;color:#d4c6aa">${document.body.classList.contains('touch') ? 'Tap to craft one; press and hold to see what it is.' : 'Click to craft one, right-click for five, shift-click for as many as you can.'} Missing parts are crafted for you when you have the raw plates.</p></div><div>`;
+    html = `<div class="cols"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || `<span style="color:var(--mute)">Empty. ${HOW.mine[inputMode(ui.pad)]} on ore, trees or rocks to gather.</span>`}</div>
+      <p style="margin:8px 0 0;font-size:13px;color:var(--mute)">${document.body.classList.contains('touch') ? 'Tap to make. Hold to see what it is.' : 'Click: 1. Right-click: 5. Shift-click: all you can.'} Parts are made for you if you have the plates.</p></div><div>`;
     // a list with names: what it takes and how many you can make now; things locked by research stay out of the way
     const q = (ui.craftQ || '').trim().toLowerCase(), tab = ui.craftTab || 'All';
     const listed = new Set(GROUPS.flatMap(g => g[1])), rest = RECIPES.filter(r => !r.by && !listed.has(r.id) && ITEMS[Object.keys(r.out)[0]]).map(r => r.id);
@@ -556,9 +563,9 @@ function renderWin(force) {
     if (!q && tab === 'All' && !ui.demo) {
       const has = Object.keys(BUILD).some(k => BUILD[k].kind === 'assembler' && !BUILD[k].only && ((G.inv[k] || 0) > 0 || (G.stats.built && G.stats.built[k])));
       const shop = (G.inv.workshop || 0) > 0 || (G.stats.built && G.stats.built.workshop);
-      if (!shop && !G.tech.done['automation']) html += `<div class="fact">${img('workshop', 40)}<div><b>Your first factory: the workshop</b><small>A coal-fired <b>Workshop</b> (under Production) makes gears, copper cable, circuits and pipes on its own. Give it coal, pick what it makes, feed it plates with inserters. Assembling machines for everything else come with <b>Automation</b> research.</small></div></div>`;
-      else if (!G.tech.done['automation']) html += `<div class="fact">${img('assembler', 40)}<div><b>Bigger factories come with Automation</b><small>Workshops make basic parts. An assembling machine runs on power and makes anything you can craft, science packs included. Research <b>Automation</b>: 10 brass packs in a powered lab.</small></div><button class="btn sm" data-act="gotech">Research</button></div>`;
-      else if (!has) html += `<div class="fact">${img('assembler', 40)}<div><b>You can build factories now</b><small>Make an <b>Assembling machine</b> (under Production), place it on power, click it and pick what it makes. Inserters feed it from belts and chests.</small></div></div>`;
+      if (!shop && !G.tech.done['automation']) html += `<div class="fact">${img('workshop', 40)}<div><b>Your first factory: the workshop</b><small>Burns coal and makes gears, cable, circuits and pipes from plates. Under Production.</small></div></div>`;
+      else if (!G.tech.done['automation']) html += `<div class="fact">${img('assembler', 40)}<div><b>Research Automation for bigger factories</b><small>Assembling machines make anything you can craft. Automation takes 10 brass packs in a powered lab.</small></div><button class="btn sm" data-act="gotech">Research</button></div>`;
+      else if (!has) html += `<div class="fact">${img('assembler', 40)}<div><b>You can build factories now</b><small>Place an <b>Assembling machine</b> on power and pick what it makes. Inserters feed it.</small></div></div>`;
     }
     for (const [g, ids] of shown) {
       if (tab === 'All') html += `<h4>${esc(g)}${g === 'Intermediates' ? ` <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· by hand here, or in a machine: gears, cable, circuits and pipes in a workshop, the rest in an assembling machine${G.tech.done['automation'] ? '' : ' after Automation'}</span>` : ''}</h4>`;
@@ -576,10 +583,10 @@ function renderWin(force) {
     title = 'Research';
     const pick = TECHS.filter(t => techResearchable(t)).sort((a, b) => (G.tech.cur === b.id) - (G.tech.cur === a.id) || (!!b.age) - (!!a.age));
     const Q = (G.tech.queue || []).filter(id => TECH[id]), doing = TECHS.filter(t => t.trigger && !G.tech.done[t.id]);
-    html = `<p style="margin:0 0 12px;color:#d4c6aa">Pick what to research; labs with power and packs work on it. <span style="color:var(--copper)">Shortcuts</span> are faster but harm the climate; <span style="color:#8fc78a">clean paths</span> are slower and cost nothing. <button class="btn sm" data-act="climate">Climate and shortcuts</button></p>
-      ${Q.length ? `<h4>Queue: next when the current one is done</h4><div class="uns" style="margin-bottom:10px">${Q.map((id, i) => `<span class="un">${i + 1}. ${esc(TECH[id].name)}</span>`).join('')} <button class="btn sm" data-act="qclear">Clear queue</button></div>` : ''}
+    html = `<p style="margin:0 0 12px;color:#d4c6aa">Powered labs with packs research what you pick. <span style="color:var(--copper)">Shortcuts</span> are faster but harm the climate. <button class="btn sm" data-act="climate">Climate and shortcuts</button></p>
+      ${Q.length ? `<h4>Queue</h4><div class="uns" style="margin-bottom:10px">${Q.map((id, i) => `<span class="un">${i + 1}. ${esc(TECH[id].name)}</span>`).join('')} <button class="btn sm" data-act="qclear">Clear queue</button></div>` : ''}
       ${doing.length ? `<h4>Unlocked by doing, not in labs</h4><div class="uns" style="margin-bottom:10px">${doing.map(t => `<span class="un">${esc(t.name)}: ${esc(t.trigger.text)}${t.needs.some(n => !G.tech.done[n]) ? ` (after ${t.needs.map(n => esc(TECH[n].name)).join(', ')})` : ''} · ${triggerCount(t)} of ${t.trigger.n}</span>`).join('')}</div>` : ''}
-      <h4>Pick next: ${pick.length} you can start now <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--mute)">· Queue (or right-click) lines one up to start when the current one is done</span></h4><div class="tech">` + pick.map(t => {
+      <h4>Pick next: ${pick.length} you can start now</h4><div class="tech">` + pick.map(t => {
       const done = G.tech.done[t.id] && !t.repeat, av = techResearchable(t), cur = G.tech.cur === t.id, p = (G.tech.prog[t.id] || 0) / techUnits(t);
       const unlocks = RECIPES.filter(r => r.tech === t.id && ITEMS[Object.keys(r.out)[0]]).slice(0, 4).map(r => { const it = Object.keys(r.out)[0]; return `<span class="un">${img(it, 20)}${esc(name(it))}</span>`; }).join('');
       return `<div class="tc${cur ? ' cur' : ''}${done ? ' done' : ''}${!av && !done ? ' locked' : ''}" data-tech="${av ? t.id : ''}">
@@ -852,7 +859,7 @@ function entityHTML(e) {
   if (e.k === 'pump') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Pumps 1,200 water a second into the pipes it touches, or straight into a boiler that touches it.</p>`;
   // insertable items from the player
   const ins = Object.keys(G.inv).filter(it => G.inv[it] > 0 && (e.k === 'chest' || e.k === 'hub' ? true : e.k === 'inserter' ? isFuel(it) : accepts(e, it) || ((e.k === 'assembler' || e.k === 'chem') && e.recipe && RECIPE[e.recipe].in[it]) || (e.k === 'lab' && isPack(it))));
-  if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in from your inventory</h4>${e.k === 'chest' || e.k === 'hub' ? '' : `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">Each click puts in ${HAND_PUT}. Shift-click puts in a whole stack.</p>`}<div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
+  if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in</h4>${e.k === 'chest' || e.k === 'hub' ? '' : `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">${document.body.classList.contains('touch') ? `Tap to put in ${HAND_PUT}.` : `Click to put in ${HAND_PUT}, shift-click for a stack.`}</p>`}<div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
 // a row of items to pick a filter from: what it handles now, what you carry, and None
@@ -1186,7 +1193,7 @@ function renderHUD() {
   if (ui.gym) { renderGuide(null); ui.gym.hud(); } // #gym: the corner card shows the task, not the milestone (gym.js)
   else if (g) {
     const [c, t] = g.check(G);
-    $('gnum').textContent = `Milestone ${G.goal + 1} of ${GOALS.length}`; $('gname').textContent = g.name; $('ghint').textContent = g.hint;
+    $('gnum').textContent = `Milestone ${G.goal + 1} of ${GOALS.length}`; $('gname').textContent = g.name; $('ghint').textContent = goalTip(g);
     renderGuide(g);
     $('gbar').style.width = Math.min(100, c / t * 100) + '%';
     const rk = Object.keys(g.reward);
@@ -1205,17 +1212,17 @@ function drainEvents() {
   for (const ev of G.events) {
     for (const f of PLUG.ev) try { f(ev); } catch (x) { console.error(x); }
     if (ev.type === 'gain') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('mine'); }
-    else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> ${PLAYER_SLOTS} stacks is all you can carry. Put things in a chest, or build belts and let the factory carry them.`, 4500); sfx('deny'); }
+    else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> Put some things in a chest.`, 4500); sfx('deny'); }
     else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
     else if ((ev.type === 'goal' || ev.type === 'age') && ui.gym) continue; // #gym: no milestone or age cards
     else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward);
       if (ui.demo) { toast(`<b>Milestone</b> ${esc(ev.goal.name)}${rk.length ? ' · ' + rk.map(it => img(it, 26) + '×' + ev.goal.reward[it]).join(' ') : ''}`, 4200); sfx('goal'); }
       else { const gi = GOALS.indexOf(ev.goal), nx = GOALS[gi + 1];
-        moment('goal', `<small>Milestone ${gi + 1} of ${GOALS.length}</small><b>${esc(ev.goal.name)}</b>${rk.length ? `<div class="rw">${rk.map(it => `<span>${img(it, 30)}+${ev.goal.reward[it]} ${esc(name(it))}</span>`).join('')}</div>` : ''}${nx ? `<p>Next: ${esc(nx.name)}</p>` : ''}`, 4800);
+        moment('goal', `<small>Milestone ${gi + 1} of ${GOALS.length}</small><b>${esc(ev.goal.name)}</b>${rk.length ? `<div class="rw">${rk.map(it => `<span>${img(it, 30)}+${ev.goal.reward[it]} ${esc(name(it))}</span>`).join('')}</div>` : ''}${nx ? `<p>Next: ${esc(nx.name)}</p>` : ''}`, smallScreen() ? 3000 : 4800);
         sfx('win'); flash = Math.max(flash, 0.25); } }
     else if (ev.type === 'research') { const t = TECH[ev.id]; toast(`<b>Researched</b> ${esc(t.name)} ${RECIPES.filter(r => r.tech === ev.id && Object.keys(r.out).length).map(r => img(Object.keys(r.out)[0], 26)).join('')}`, 4500); sfx('research'); }
-    else if (ev.type === 'layer') { parts.length = 0; floats.length = 0; toast(`<b>${ev.z === 0 ? 'Surface' : 'Depth ' + -ev.z}</b>${ev.z === 0 ? 'Back in daylight.' : ev.z === -1 ? 'Dig rock with right mouse. Ore here is richer.' : 'Deeper still: richer seams.'}`, 2600); }
+    else if (ev.type === 'layer') { parts.length = 0; floats.length = 0; toast(`<b>${ev.z === 0 ? 'Surface' : 'Depth ' + -ev.z}</b>${ev.z === 0 ? 'Back in daylight.' : ev.z === -1 ? `${HOW.mine[inputMode(ui.pad)]} on rock to dig. Ore is richer here.` : 'Richer ore.'}`, 2600); }
     else if (ev.type === 'dig') { for (let i = 0; i < 6; i++) parts.push({ x: ev.x + 0.5, y: ev.y + 0.5, vx: (Math.random() - .5) * 1.5, vy: (Math.random() - .5) * 1.5, r: .08, life: .6, max: .6, col: 'rgba(150,130,110,A)', alpha: .8 }); sfx('mine'); }
     else if (ev.type === 'wet') { if (G.time - (warnAt['w' + ev.z] || -1e9) < 300) continue; warnAt['w' + ev.z] = G.time; toast(`<b>Water</b> is seeping into the mine at depth ${-ev.z}. Build a Newcomen pump down there before it floods.`, 6000); }
     else if (ev.type === 'creak') { if (G.time - (warnAt['c' + ev.z] || -1e9) < 60) continue; warnAt['c' + ev.z] = G.time; toast(`<b>The mine groans</b> at depth ${-ev.z}. Pump out the water and add timber props, or it will cave in.`, 6000); sfx('creak'); shake = Math.max(shake, 3); }
@@ -1233,20 +1240,20 @@ function drainEvents() {
     else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
     else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
     else if (ev.type === 'dronebuilt') { if (ev.z === G.player.z && ev.w === G.player.w) for (let i = 0; i < 6; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .12, life: .7, max: .7, col: 'rgba(140,200,255,A)', alpha: .8 }); }
-    else if (ev.type === 'contact') { const r = rivalOf(ev.id); toast(`<b>First contact: ${esc(r.name)}</b> ${ev.smoke ? `Their scouts followed your smoke to your works. Smoke angers them: gifts, a pact and clean power win them back.` : `Another people lives on ${esc(PLANET[ev.id].name)}, in the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}.`} Trade, treaties or war: press V.`, 10000); sfx('goal'); }
+    else if (ev.type === 'contact') { const r = rivalOf(ev.id); toast(`<b>First contact: ${esc(r.name)}</b> ${ev.smoke ? `Their scouts followed your smoke here. Smoke angers them; gifts and clean power help.` : `Another people lives on ${esc(PLANET[ev.id].name)}.`} Open Rivals${kh('V')} to trade, talk or fight.`, 10000); sfx('goal'); }
     else if (ev.type === 'rivalage') { const r = rivalOf(ev.id); if (r.contact) toast(`<b>${esc(r.name.replace(/^the /, 'The '))} reach the ${esc(AGES[Math.min(r.age, AGES.length - 1)].name)}</b>`, 5000); }
-    else if (ev.type === 'ultimatum') { const r = rivalOf(ev.id); toast(`<b>${esc(rivalCap(r))} turned hostile</b> Relations ${Math.round(ev.rel)}. Their first raid comes in ${ev.in} seconds unless relations climb above −40: a gift, a trade post, or fewer of your buildings in their land (V).`, 9000); sfx('deny'); }
+    else if (ev.type === 'ultimatum') { const r = rivalOf(ev.id); toast(`<b>${esc(rivalCap(r))} turned hostile</b> They raid in ${ev.in} s unless relations rise above −40. A gift or a trade post helps${kh('V')}.`, 9000); sfx('deny'); }
     else if (ev.type === 'ultimatum-off') { const r = rivalOf(ev.id); toast(`<b>${esc(rivalCap(r))} stood down</b> Relations are back above −40: no raid.`, 5000); }
     else if (ev.type === 'raidover') { const r = rivalOf(ev.id); toast(`<b>The raid is over</b> ${ev.razed} building${ev.razed === 1 ? '' : 's'} razed. ${ev.why === 'relations' ? `${esc(rivalCap(r))} turned back: relations are above −40.` : ev.why === 'budget' ? `${esc(rivalCap(r))} went home, point made. Another comes while relations stay below −40.` : 'The last raider fell.'}`, 7000); }
     else if (ev.type === 'raid') { const r = rivalOf(ev.id); toast(`<b>Raid!</b> ${ev.n} of ${esc(r.name)}'s fighters are coming${ev.cols > 1 ? ` in ${ev.cols} columns` : ''}${ev.id !== G.player.w ? ' on ' + esc(PLANET[ev.id].name) : ''}.${ev.weak === 'blackout' ? ' They saw your lights go out.' : ev.weak === 'storm' ? ' They came under cover of the storm.' : ''}${ev.budget ? ` They mean to raze about ${ev.budget} buildings, then go home; lift relations above −40 and they turn back.` : ''} The red arrow points to them.`, 6000); sfx('deny'); }
     else if (ev.type === 'war') { const r = rivalOf(ev.id); toast(ev.by === 'you' ? `<b>War with ${esc(r.name)}</b> ${ev.cause ? 'They broke the climate accord: the other peoples understand.' : 'Every other people takes note.'}` : `<b>${esc(r.name.replace(/^the /, 'The '))} declare war</b> Build walls and gun towers, train squads in barracks.`, 8000); sfx('cavein'); shake = Math.max(shake, 6); }
-    else if (ev.type === 'accord') { const r = rivalOf(ev.id); toast(`<b>Climate accord with ${esc(r.name)}</b> You keep your smoke under ${ev.cap} climate damage an hour; they start at the same cap and cut theirs below what the planet heals on its own within the hour. Your burners here get filters: half the smoke, a quarter more fuel. You have ${Math.round(ev.grace / 60)} minutes before the cap counts (V shows where you stand).`, 9000); sfx('goal'); }
-    else if (ev.type === 'accord-offer') { const r = rivalOf(ev.id); toast(`<b>${esc(rivalCap(r))} propose climate talks</b> Climate damage on ${esc(PLANET[ev.id].name)} is ${ev.climate}% and ${100 - ev.share}% of the smoke lately is theirs. An accord caps both sides' smoke (V).`, 9000); }
+    else if (ev.type === 'accord') { const r = rivalOf(ev.id); toast(`<b>Climate accord with ${esc(r.name)}</b> Both sides keep smoke under ${ev.cap} climate damage an hour. Your burners here make half the smoke and use a quarter more fuel. The cap counts in ${Math.round(ev.grace / 60)} min${kh('V')}.`, 9000); sfx('goal'); }
+    else if (ev.type === 'accord-offer') { const r = rivalOf(ev.id); toast(`<b>${esc(rivalCap(r))} propose climate talks</b> An accord would cap both sides' smoke on ${esc(PLANET[ev.id].name)}${kh('V')}.`, 9000); }
     else if (ev.type === 'accord-warn') { const r = rivalOf(ev.id); toast(`<b>Over the climate cap</b> Your smoke is ${ev.you} an hour, the accord allows ${ev.cap}. ${esc(rivalCap(r))} break it in about ${Math.ceil(ev.left / 60)} min unless it comes down: scrubbers, fewer burners, clean power.`, 9000); sfx('deny'); }
     else if (ev.type === 'accord-end') { const r = rivalOf(ev.id); toast(ev.why === 'them' ? `<b>${esc(rivalCap(r))} walked out of the climate accord</b> Their smoke runs unchecked again. For ${Math.round(ACCORD.cause / 60)} minutes a war on them costs you nothing with the other peoples.` : ev.why === 'breach' ? `<b>You broke the climate accord</b> Your smoke stayed over the cap. Relations ${ev.rel}, and no new talks for an hour.` : `<b>You left the climate accord</b> Relations ${ev.rel}. Your burners lose their filters; theirs too.`, 9000); sfx('deny'); }
     else if (ev.type === 'peace') toast(`<b>Peace with ${esc(rivalOf(ev.id).name)}</b>`, 5000);
     else if (ev.type === 'treaty') toast(`<b>${ev.kind === 'pact' ? 'Non-aggression pact' : 'Alliance'} with ${esc(rivalOf(ev.id).name)}</b>${ev.kind === 'alliance' ? ' At relations 90 you can propose a union.' : ''}`, 5000);
-    else if (ev.type === 'surrender') { toast(`<b>${esc(rivalOf(ev.id).name.replace(/^the /, 'The '))} surrender</b> Assimilate them or wipe them out: press V.`, 9000); sfx('goal'); }
+    else if (ev.type === 'surrender') { toast(`<b>${esc(rivalOf(ev.id).name.replace(/^the /, 'The '))} surrender</b> Open Rivals${kh('V')} to take them in or wipe them out.`, 9000); sfx('goal'); }
     else if (ev.type === 'assimilated') { const r = rivalOf(ev.id); toast(`<b>${esc(r.name.replace(/^the /, 'The '))} join you</b> ${ev.how === 'peace' ? 'A peaceful union.' : 'Assimilated.'} Their capital now ships goods to you${ev.techs.length ? `, and their scholars bring ${esc(ev.techs.join(', '))}` : ''}.`, 9000); sfx('goal'); }
     else if (ev.type === 'wiped') { toast(`<b>${esc(rivalOf(ev.id).name.replace(/^the /, 'The '))} are gone</b> Their land on ${esc(PLANET[ev.id].name)} is free.`, 7000); }
     else if (ev.type === 'attack') toast(`<b>${ev.n} squad${ev.n === 1 ? '' : 's'} march out</b>`, 3000);
@@ -1292,7 +1299,7 @@ function drainEvents() {
     else if (ev.type === 'thinice') { toast(`<b>The ice gave way</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) : ''}: a ${esc(name(ev.item).toLowerCase())} broke through the frozen sea. Climate damage is thinning the ice.`, 7000); if (ev.w === G.player.w) { shake = 6; sfx('cavein'); } }
     else if (ev.type === 'sagwarn') { if (!ui.demo || ev.w === G.player.w) toast(`<b>Decks sagging</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) : ''}: ${ev.n} deck tile${ev.n > 1 ? 's are' : ' is'} out of reach of a powered lift cell. They fall in ${HOST.sag} seconds.`, 6000); }
     else if (ev.type === 'deckfall') { toast(`<b>Decks lost</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) : ''}: ${ev.n} deck tile${ev.n > 1 ? 's' : ''} fell into the clouds${ev.lost ? `, taking ${ev.lost} building${ev.lost > 1 ? 's' : ''} with ${ev.lost > 1 ? 'them' : 'it'}` : ''}.`, 7000); if (ev.w === G.player.w) { shake = 5; sfx('cavein'); } }
-    else if (ev.type === 'colony') { toast(`<b>Colony founded</b> on ${esc(PLANET[ev.dest].name)}. The hub holds drills, furnaces, solar panels and belts. Press M to see the system.`, 9000); sfx('goal'); shake = 8; for (let i = 0; i < 40; i++) { const w = worldOf(ev.dest), L = w.land; parts.push({ x: L.x + 1.5 + (Math.random() - .5) * 2, y: L.y + 1.5 + (Math.random() - .5) * 2, vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, r: .3, life: 1.8, max: 1.8, col: 'rgba(200,190,170,A)', alpha: .7 }); } }
+    else if (ev.type === 'colony') { toast(`<b>Colony founded</b> on ${esc(PLANET[ev.dest].name)}. Its hub holds a starter kit${kh('M')}.`, 9000); sfx('goal'); shake = 8; for (let i = 0; i < 40; i++) { const w = worldOf(ev.dest), L = w.land; parts.push({ x: L.x + 1.5 + (Math.random() - .5) * 2, y: L.y + 1.5 + (Math.random() - .5) * 2, vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, r: .3, life: 1.8, max: 1.8, col: 'rgba(200,190,170,A)', alpha: .7 }); } }
   }
   // a system that opened (research, a new age, first contact, storms): a card names it once (disclosure.js)
   const KD = window.KARDASHEV;
@@ -1409,7 +1416,7 @@ function frame(now) {
   draw(G.time, ui);
   if (ui.started) for (const f of PLUG.draw) try { f(); } catch (x) { console.error(x); }
   if (ui.started && !ui.demo) {
-    if (!ui.guideRects || now - ui.guideRects.t > 500) { const rs = ['tl', 'tr', 'hotbar', 'menu', 'joy', 'tbtns'].map(id => $(id).getBoundingClientRect()).filter(r => r.width), tr = $('tr').getBoundingClientRect(), hb = $('hotbar').getBoundingClientRect(); ui.guideRects = { t: now, avoid: rs, top: Math.max(100, (tr.width ? tr.bottom : 0) + 34), bottom: Math.max(120, CH - (hb.width ? hb.top : CH) + 40) }; }
+    if (!ui.guideRects || now - ui.guideRects.t > 500) { const rs = ['tl', 'tr', 'hotbar', 'menu', 'joy', 'tbtns'].map(id => $(id).getBoundingClientRect()).filter(r => r.width), tr = $('tr').getBoundingClientRect(), hb = $('hotbar').getBoundingClientRect(), tb = $('tbtns').getBoundingClientRect(); ui.guideRects = { t: now, avoid: rs, top: Math.max(100, (tr.width ? tr.bottom : 0) + 34), bottom: Math.max(120, CH - Math.min(hb.width ? hb.top : CH, tb.width ? tb.top : CH) + 40) }; }
     if (window.drawAlertPing) window.drawAlertPing();
     drawGuide(GOALS[G.goal], { pad: ui.pad, alt: !!ui.alt, avoid: ui.guideRects.avoid, top: ui.guideRects.top, bottom: ui.guideRects.bottom });
   }

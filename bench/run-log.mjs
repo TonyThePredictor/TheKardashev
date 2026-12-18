@@ -63,7 +63,7 @@ export const SCENARIOS = {
   //   Thinking sand) ask for a closed loop on chemistry and logic pack research (50 milestones); state goal.closestLoop names
   //   the lab nearest to a closed loop and what breaks its chain; hand-time, hand-fed, idle and stalled-loop reminders name
   //   the first gap in the chain
-  'steam-sprint': { seed: 20261205, rules: 20, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  'steam-sprint': { seed: 20261205, rules: 21, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },

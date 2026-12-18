@@ -5,6 +5,10 @@
 
 const _n = (o, k) => (o && o[k]) || 0;
 const _ents = (type) => { let n = 0; for (const w of G.worlds) for (const L of w.layers) for (const e of L.ents.values()) if (e.type === type) n++; return n; };
+// a burner drill with a furnace at its arrow: 1, or 2 when both have fuel
+const _fedFurnace = () => { let best = 0; for (const w of G.worlds) for (const L of w.layers) for (const e of L.ents.values()) {
+  if (e.type !== 'burner-drill') continue; const f = outTarget(L, e); if (!f || BUILD[f.type].kind !== 'furnace') continue;
+  best = Math.max(best, e.fuel && e.fuel.n > 0 && f.fuel && f.fuel.n > 0 ? 2 : 1); } return best; };
 const _fuelled = (type) => { for (const w of G.worlds) for (const L of w.layers) for (const e of L.ents.values()) if (e.type === type && e.fuel && e.fuel.n > 0) return 1; return 0; };
 
 // how: words for each way of playing. mouse / touch / pad
@@ -22,17 +26,19 @@ const HOW = {
 // target: what the map marker points at. ore id (world.js ORE_ID), 'tree', 'water', or a building type
 const GUIDE = {
   hand: { steps: [
-      { it: 'stone', text: 'Mine stone', n: g => _n(g.stats.hand, 'stone'), of: 5, target: { ore: 'stone' }, how: 'mine', where: 'on stone' },
-      { it: 'coal', text: 'Mine coal', n: g => _n(g.stats.hand, 'coal'), of: 5, target: { ore: 'coal' }, how: 'mine', where: 'on coal' } ],
-    why: 'Stone makes furnaces. Coal is fuel.' },
+      { it: 'coal', text: 'Mine coal', n: g => _n(g.stats.hand, 'coal'), of: 5, target: { ore: 'coal' }, how: 'mine', where: 'on coal' },
+      { it: 'stone', text: 'Mine stone', n: g => _n(g.stats.hand, 'stone'), of: 5, target: { ore: 'stone' }, how: 'mine', where: 'on stone' } ],
+    why: 'Coal is fuel. Stone makes furnaces.' },
+  // the drill stops after one ore with nothing at its arrow, so the furnace you start with goes there now, not a milestone later
   drill: { steps: [
       { it: 'burner-drill', text: 'Place the drill on iron ore', n: g => Math.min(1, _ents('burner-drill')), of: 1, target: { ore: 'iron-ore' }, how: 'place', where: 'the drill in the hotbar, then the iron ore' },
-      { it: 'coal', text: 'Give it coal', n: g => _fuelled('burner-drill'), of: 1, target: { ent: 'burner-drill' }, how: 'open', where: 'and add coal' },
-      { it: 'iron-ore', text: 'Let it dig iron ore', n: g => _n(g.stats.mined, 'iron-ore'), of: 10, target: { ent: 'burner-drill' }, how: null, where: 'It runs while it has coal.' } ],
+      { it: 'stone-furnace', text: 'Put the furnace at its arrow', n: () => _fedFurnace() ? 1 : 0, of: 1, target: { ent: 'burner-drill' }, how: 'place', where: 'the furnace, then the tile the arrow points at' },
+      { it: 'coal', text: 'Give both fuel', n: () => _fedFurnace() === 2 ? 1 : 0, of: 1, target: { ent: 'burner-drill' }, how: 'open', where: 'each one and add coal or wood' },
+      { it: 'iron-ore', text: 'Let it dig iron ore', n: g => _n(g.stats.mined, 'iron-ore'), of: 10, target: { ent: 'burner-drill' }, how: null, where: 'It drops the ore into the furnace.' } ],
     why: '' },
   smelt: { steps: [
-      { it: 'stone-furnace', text: 'Place a furnace at the drill\'s arrow', n: g => Math.min(1, _ents('stone-furnace')), of: 1, target: { ent: 'burner-drill' }, how: 'place', where: 'so the ore drops in' },
-      { it: 'coal', text: 'Give the furnace coal', n: g => _fuelled('stone-furnace'), of: 1, target: { ent: 'stone-furnace' }, how: 'open', where: 'and add coal' },
+      { it: 'stone-furnace', text: 'Put a furnace at the drill\'s arrow', n: () => _fedFurnace() ? 1 : 0, of: 1, target: { ent: 'burner-drill' }, how: 'place', where: 'so the ore drops in' },
+      { it: 'coal', text: 'Keep the furnace fuelled', n: g => _fuelled('stone-furnace'), of: 1, target: { ent: 'stone-furnace' }, how: 'open', where: 'and add coal or wood' },
       { it: 'iron-plate', text: 'Smelt iron plates', n: g => _n(g.stats.smelted, 'iron-plate'), of: 30, target: { ent: 'stone-furnace' }, how: 'open', where: 'to take the plates' } ],
     why: 'Almost everything is made from plates.' },
   copper: { steps: [
@@ -67,8 +73,8 @@ const GUIDE = {
 // the milestone line on the card, for people: short, and in the words of the device in use. GOALS[].hint stays the
 // agents' text (it names their tools), so a goal missing here shows its hint, cut to the first two sentences.
 const GOAL_TIP = {
-  hand: m => `${HOW.mine[m]} on stone and coal.`,
-  drill: () => 'Place a burner drill on iron ore and give it coal.',
+  hand: m => `${HOW.mine[m]} on coal and stone.`,
+  drill: () => 'Put a burner drill on iron ore and the furnace at its arrow. Give both fuel.',
   smelt: () => 'Point a drill into a stone furnace.',
   shop: () => 'Craft a workshop, give it coal and plates, and make 20 parts.',
   deep: m => `Craft mine stairs, place them and go down (${HOW.stairs[m].toLowerCase()}).`,

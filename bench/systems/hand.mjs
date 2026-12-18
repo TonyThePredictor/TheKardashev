@@ -8,11 +8,11 @@ export const HAND = [
     G.player.mining = { x: px + 2, y: py, p: 0 }; ST.run(0.76 * 3 + 0.1); const ore = G.inv['iron-ore'] || 0, gone = P.ore[k] === 0, stopped = !G.player.mining;
     G.player.mining = { x: px + 3, y: py, p: 0 }; ST.run(1); const wood = G.inv.wood - 4;
     G.player.mining = { x: px + 4, y: py, p: 0 }; ST.run(1.7);
-    return [ore === 3 && gone && wood === 4 && G.inv.stone === 20 && G.inv.coal === 4 && G.stats.hand['iron-ore'] === 3 && !P.feat[P.idx(px + 3, py)], `3 ore in 2.4 s: ${ore}, the tile is spent: ${gone}; tree: ${wood} wood; boulder: ${G.inv.stone} stone, ${G.inv.coal} coal`];
+    return [ore === 3 && gone && wood === 4 && G.inv.stone === 20 && G.inv.coal - (STARTING_KIT.coal || 0) === 4 && G.stats.hand['iron-ore'] === 3 && !P.feat[P.idx(px + 3, py)], `3 ore in 2.4 s: ${ore}, the tile is spent: ${gone}; tree: ${wood} wood; boulder: ${G.inv.stone} stone, ${G.inv.coal - (STARTING_KIT.coal || 0)} coal`];
   } },
   // nothing is mined from further than the engineer reaches
   { name: 'hand-reach', run() {
-    ST.yard({ power: false }); const P = ST.P, px = Math.floor(G.player.x), py = Math.floor(G.player.y);
+    ST.yard({ power: false }); const P = ST.P, px = Math.floor(G.player.x), py = Math.floor(G.player.y); delete G.inv.coal;
     for (const d of [REACH - 1, REACH + 1]) { const k = P.idx(px + d, py); P.ore[k] = ORE_ID.coal; P.amt[k] = 5; P.feat[k] = 0; P.tile[k] = 0; }
     G.player.mining = { x: px + REACH - 1, y: py, p: 0 }; ST.run(1); const near = G.inv.coal || 0;
     G.player.mining = { x: px + REACH + 1, y: py, p: 0 }; ST.run(2); const far = (G.inv.coal || 0) - near;
@@ -73,11 +73,11 @@ export const HAND = [
   } },
   // the first milestones pay their rewards in order, each exactly once
   { name: 'milestones-pay-in-order', run() {
-    G.stats.hand.stone = 5; G.stats.hand.coal = 5; G.stats.mined['iron-ore'] = 10; G.stats.deepest = 1; // 1st, 2nd and 6th met; 3rd is not
+    G.stats.hand.stone = 5; G.stats.hand.coal = 5; G.stats.mined['iron-ore'] = 10; G.stats.deepest = 1; // 1st (drill), 2nd (hand) and 6th met; 3rd is not
     ST.run(1); const g1 = G.goal, plates = G.inv['iron-plate'], drills = G.inv['burner-drill'];
     G.stats.smelted['iron-plate'] = 30; G.stats.smelted['copper-plate'] = 20; G.stats.shop = 20; ST.run(1);
     const ev = ST.events('goal').map(e => e.goal.id).join(' '); ST.run(5); const again = ST.events('goal').length;
-    return [g1 === 2 && plates === 18 && drills === 2 && G.goal === 6 && ev === 'hand drill smelt copper shop deep' && again === 6 && G.inv['stone-furnace'] === 3 && G.inv['copper-cable'] === 20, `after two met: milestone ${g1}, plates ${plates}, drills ${drills}; then four more at once: ${ev}; paid again later: ${again - 6}`];
+    return [g1 === 2 && plates === 18 && drills === 2 && G.goal === 6 && ev === 'drill hand smelt copper shop deep' && again === 6 && G.inv['stone-furnace'] === 3 && G.inv['copper-cable'] === 20, `after two met: milestone ${g1}, plates ${plates}, drills ${drills}; then four more at once: ${ev}; paid again later: ${again - 6}`];
   } },
   // every milestone, when its count is reached, pays and passes on: all 50 in a row
   { name: 'milestones-all-reachable', run() {

@@ -178,7 +178,9 @@ export function headline(r) {
 
 // the budget in one line
 export const benchLine = ({ gameSeconds, clock, maxGameSeconds, milestones, calls, budgetLeft }) =>
-  `+${+(gameSeconds || 0).toFixed(1)} s · clock ${Math.round(clock)} of ${maxGameSeconds} s · ${budgetLeft.actions} actions and ${budgetLeft.gameSeconds} s left · ${milestones} milestones · call ${calls}`;
+  budgetLeft.stall || maxGameSeconds >= 1e7
+    ? `+${+(gameSeconds || 0).toFixed(1)} s · clock ${Math.round(clock)} s, no time limit · ${budgetLeft.gameSeconds} s left to reach the next milestone · ${milestones} milestones · call ${calls}`
+    : `+${+(gameSeconds || 0).toFixed(1)} s · clock ${Math.round(clock)} of ${maxGameSeconds} s · ${budgetLeft.actions} actions and ${budgetLeft.gameSeconds} s left · ${milestones} milestones · call ${calls}`;
 
 // result: the game's result; ctx: { tool, input, schema, bench (string or object), seen (per-run memory) }
 // returns { headline, body, map, text } where text is exactly what a terminal agent reads

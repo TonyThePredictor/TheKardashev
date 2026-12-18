@@ -26,6 +26,18 @@ const CASES = [
     const r = KARDASHEV.api.supply({ x: f.x, y: f.y });
     return [r.runsByItself === true && /belt from electric-drill/.test(r.inputs.join(' ')), JSON.stringify(r)];
   } },
+  // drill > belt > sorting inserter > second belt > inserter > furnace: an inserter lifting off one belt onto
+  // another carries the first line's items (its filter only, for a sorting inserter); a wrong filter breaks it
+  { name: 'belt-to-belt', run() {
+    const build = flt => {
+      Y.reset(); Y.ore(0, 0, 5, 3, 'iron-ore'); Y.put('electric-drill', 0, 0, S); for (let x = 1; x <= 6; x++) Y.put('belt', x, 3, E);
+      const si = Y.put('sorting-inserter', 6, 4, S); si.filter = flt; for (let x = 6; x <= 10; x++) Y.put('belt', x, 5, E);
+      const f = Y.put('electric-furnace', 8, 7); f.inp = { item: 'iron-ore', n: 1 }; Y.put('inserter', 9, 6, S); Y.pole(7, 6);
+      return KARDASHEV.api.supply({ x: f.x, y: f.y });
+    };
+    const a = build('iron-ore'), b = build('copper-ore');
+    return [a.runsByItself === true && b.runsByItself === false, JSON.stringify({ a, b })];
+  } },
   // a furnace that smelts iron loaded from a belt only copper ore reaches: a broken link
   { name: 'belt-wrong-item', run() {
     Y.reset(); Y.ore(0, 0, 5, 3, 'copper-ore'); Y.put('electric-drill', 0, 0, S); for (let x = 1; x <= 6; x++) Y.put('belt', x, 3, E);

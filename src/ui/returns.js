@@ -4,7 +4,8 @@
 // Shift report: Continue after time away shows what the factory made
 // meanwhile, at half the pace of its last ten minutes (net output of
 // every item it was piling up), for up to 8 hours. The goods wait in a
-// shift crate: take what fits now, the rest later from the menu. The card
+// shift crate and go straight to the pockets; what does not fit waits in
+// the crate (Menu). The card
 // also names the one thing that had stopped (the worst group of stuck
 // machines, with a Show button) and the next milestone. A break under 15
 // minutes gets no card: the goods go straight to the pockets. Nothing
@@ -92,10 +93,11 @@ function showReport(secs, before) {
   for (const r of pileRates()) { const n = Math.min(Math.floor(r.per * mins * AWAY.pace), ITEMS[r.item].stack * 20); if (n > 0) got[r.item] = n; }
   const c = crate(); for (const k in got) c.items[k] = (c.items[k] || 0) + got[k]; saveCrate(c);
   const keys = Object.keys(got).sort((a, b) => got[b] - got[a]);
+  // the goods go straight to the pockets; what does not fit waits in the crate (Menu)
+  const r = keys.length ? takeCrate() : { moved: 0, left: 0 };
   if (secs < SHORT_S) {
-    if (!keys.length) return;
-    const r = takeCrate();
-    K.toast(`<b>Back after ${fmtDur(secs)}</b> ${crateLine(r)}`, 4000); return;
+    if (keys.length) K.toast(`<b>Back after ${fmtDur(secs)}</b> ${crateLine(r)}`, 4000);
+    return;
   }
   const small = matchMedia('(max-width:700px),(max-height:500px)').matches, show = small ? 4 : 6;
   const stuck = stuckGroup(before), goal = GOALS[G.goal];
@@ -105,14 +107,13 @@ function showReport(secs, before) {
     goal ? `<li><i>Next</i><span>${esc(goal.name)}</span></li>` : '',
   ].join('');
   K.moment('goal shift', `<small>Away ${fmtDur(secs)}${secs > AWAY.capH * 3600 ? ' (8 h counted)' : ''}</small><b>Welcome back</b>${keys.length
-    ? `<p>Made at half pace while you were away:</p><div class="rw">${list}</div>${keys.length > show ? `<p class="mk">+${keys.length - show} more kinds</p>` : ''}`
-    : '<p>Nothing was filling a chest, so nothing was made.</p>'}${lines ? `<ul class="away">${lines}</ul>` : ''}<div class="mb">${keys.length ? '<button class="btn sm primary" id="mCrate">Take</button>' : ''}<button class="btn sm" id="mCrateL">${keys.length ? 'Later' : 'OK'}</button></div>`, 30000);
+    ? `<p>Made while you were away:</p><div class="rw">${list}</div>${keys.length > show ? `<p class="mk">+${keys.length - show} more kinds</p>` : ''}<p class="mk">${!r.left ? 'Added to your pockets.' : r.moved ? `Your pockets filled up: ${r.left.toLocaleString()} items wait in the shift crate (Menu).` : 'Your pockets are full: it all waits in the shift crate (Menu).'}</p>`
+    : '<p>Nothing was filling a chest, so nothing was made.</p>'}${lines ? `<ul class="away">${lines}</ul>` : ''}`, 20000);
   const m = $('moment'), close = () => { m.hidden = true; document.removeEventListener('keydown', esck, true); };
   const esck = e => { if (e.key === 'Escape' && !m.hidden && m.classList.contains('shift')) { e.stopPropagation(); close(); } };
   document.addEventListener('keydown', esck, true);
-  const b = $('mCrate'), l = $('mCrateL'), s = $('mStuck');
-  if (b) b.onclick = () => { const r = takeCrate(); close(); K.toast(`<b>Shift crate</b> ${crateLine(r)}`, 5000); K.sfx('pick'); };
-  if (l) l.onclick = close;
+  const s = $('mStuck');
+  if (r.moved) K.sfx('pick');
   if (s) s.onclick = () => { close(); ui.pan = { x: stuck.x, y: stuck.y, until: performance.now() + 4000 }; };
 }
 PLUG.start.push(loaded => {

@@ -1190,7 +1190,7 @@ function renderHUD() {
     renderGuide(g);
     $('gbar').style.width = Math.min(100, c / t * 100) + '%';
     const rk = Object.keys(g.reward);
-    $('grew').innerHTML = (g.fmt === 'power' ? `${fmtW(c)} of ${fmtW(t)}` : `${Math.floor(c)} of ${t}`) + (rk.length ? ' · reward ' + rk.map(it => img(it, 22) + '×' + g.reward[it]).join(' ') : '');
+    $('grew').innerHTML = (g.fmt === 'power' ? `${fmtW(c)} of ${fmtW(t)}` : g.fmt === 'time' ? `${Math.floor(c / 60)} of ${Math.round(t / 60)} min` : `${Math.floor(c)} of ${t}`) + (rk.length ? ' · reward ' + rk.map(it => img(it, 22) + '×' + g.reward[it]).join(' ') : '');
   } else { renderGuide(null); $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Two worlds are yours'; $('ghint').textContent = 'Build up your colony, or launch more pods. The Solar System Age is the next build of this prototype.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
   const tc = G.tech.cur && TECH[G.tech.cur];
   $('rname').textContent = tc ? tc.name : (TECHS.some(techAvailable) ? 'None selected' : 'All done');

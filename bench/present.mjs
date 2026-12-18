@@ -14,7 +14,7 @@ export const CAP = 2000;
 // tools whose whole point is long text the agent asked for: never cut
 const UNCAPPED = new Set(['kardashev_manual', 'kardashev_recipes', 'kardashev_guide', 'kardashev_blueprint_capture']);
 // the tools that make up nearly all play (13-14 tools made 95% of calls in round 3): listed first, with arguments
-export const CORE_TOOLS = ['state', 'look', 'walk', 'mine', 'craft', 'place', 'insert', 'take', 'collect', 'feed', 'inspect', 'research', 'set_recipe', 'wait', 'batch', 'plan_row', 'build_planned', 'manual'].map(t => 'kardashev_' + t);
+export const CORE_TOOLS = ['state', 'look', 'walk', 'mine', 'craft', 'place', 'insert', 'take', 'collect', 'feed', 'inspect', 'supply', 'research', 'set_recipe', 'wait', 'batch', 'plan_row', 'build_planned', 'manual'].map(t => 'kardashev_' + t);
 
 export const DETAIL_ARG = { type: 'boolean', description: 'optional: show the result in full (results are shortened by default)' };
 

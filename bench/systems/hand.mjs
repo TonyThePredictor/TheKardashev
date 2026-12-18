@@ -79,7 +79,7 @@ export const HAND = [
     const ev = ST.events('goal').map(e => e.goal.id).join(' '); ST.run(5); const again = ST.events('goal').length;
     return [g1 === 2 && plates === 18 && drills === 2 && G.goal === 6 && ev === 'hand drill smelt copper shop deep' && again === 6 && G.inv['stone-furnace'] === 3 && G.inv['copper-cable'] === 20, `after two met: milestone ${g1}, plates ${plates}, drills ${drills}; then four more at once: ${ev}; paid again later: ${again - 6}`];
   } },
-  // every milestone, when its count is reached, pays and passes on: all 48 in a row
+  // every milestone, when its count is reached, pays and passes on: all 50 in a row
   { name: 'milestones-all-reachable', run() {
     const bad = []; G.inv = {};
     // drive each check to its target through the state it reads, then let the game notice
@@ -91,8 +91,8 @@ export const HAND = [
       labhall: () => { ST.yard(); for (let i = 0; i < 6; i++) { const l = ST.put('lab', i * 4, 4); l.inv['red-science'] = 20; l.inv['green-science'] = 20; ST.power(l); } G.tech.cur = 'automation-2'; G.tech.done['logistic-science'] = true; G.tech.done.steel = true; },
       loop: () => { G.stats.closedLoop = 600; }, indus: () => { G.tech.done['industrial-revolution'] = true; }, pistons: () => { G.stats.assembled['engine-unit'] = 10; }, strike: () => { G.stats.fluids = { crude: 500 }; }, oil: () => { G.stats.fluids.naphtha = 1000; },
       plastic: () => { G.stats.assembled.plastic = 100; }, rails: () => { G.stats.built.rail = 40; }, train: () => { G.stats.built['freight-train'] = 1; }, sulfur: () => { G.stats.assembled.sulfur = 50; },
-      relays: () => { G.stats.assembled['relay-board'] = 30; G.stats.assembled['engine-unit'] = 20; }, blue: () => { G.stats.assembled['blue-science'] = 50; }, computer: () => { G.tech.done.computing = true; },
-      quartz: () => { G.stats.mined.quartz = 50; }, chips: () => { G.stats.assembled.processor = 30; }, space: () => { G.tech.done.rocketry = true; }, rocket: () => { G.stats.rocketParts = 100; }, survey: () => { G.sats = 1; },
+      relays: () => { G.stats.assembled['relay-board'] = 30; G.stats.assembled['engine-unit'] = 20; }, blue: () => { G.stats.assembled['blue-science'] = 50; }, loopchem: () => { G.stats.loopPacks = { 'blue-science': 600 }; }, computer: () => { G.tech.done.computing = true; },
+      quartz: () => { G.stats.mined.quartz = 50; }, chips: () => { G.stats.assembled.processor = 30; }, looplogic: () => { G.stats.loopPacks['purple-science'] = 600; }, space: () => { G.tech.done.rocketry = true; }, rocket: () => { G.stats.rocketParts = 100; }, survey: () => { G.sats = 1; },
       colony: () => { G.stats.colonies = 1; }, l16: () => { G.stats.launches = 16; }, trade: () => { G.stats.deliveries = 1; }, swarm: () => { G.dyson.swarm = 100; },
       sphere: () => { G.dyson.swarm = 5000; G.dyson.asteroids = 5e6; G.dyson.planets = ['ashen', 'velm', 'gorr', 'nix']; }, seed: () => { G.stats.seeded = 1; }, spread: () => { G.stats.seeded = 5; }, starsphere: () => { G.galaxy.done = ['x']; },
     };

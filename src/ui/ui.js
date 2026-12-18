@@ -435,10 +435,10 @@ function hotbarPick(it) {
 }
 let hbKey = '';
 function renderHotbar(force) {
-  const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor + (ui.bp ? ui.bp.mode + ui.bp.id : '');
+  const list = hotbarItems(), key = list.map(it => it + (G.inv[it] || 0)).join() + ui.cursor + (ui.bp ? ui.bp.mode + ui.bp.id : '') + inputMode(ui.pad);
   if (key === hbKey && !force) return; hbKey = key;
-  let i = 0;
-  const slot = it => { const n = i++; return `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${n < 10 ? ` data-key="${(n + 1) % 10}"` : ''}>${n < 10 ? `<span class="key">${(n + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`; };
+  let i = 0; const keys = inputMode(ui.pad) === 'mouse'; // slot numbers are keyboard keys: not shown on touch or pad
+  const slot = it => { const n = i++; return `<div class="slot${ui.cursor === it ? ' on' : ''}${G.inv[it] ? '' : ' zero'}" data-hb="${it}"${n < 10 ? ` data-key="${(n + 1) % 10}"` : ''}>${n < 10 && keys ? `<span class="key">${(n + 1) % 10}</span>` : ''}${img(it)}<span class="n">${G.inv[it] || ''}</span></div>`; };
   const h = $('hand'); h.hidden = !(ui.cursor && BUILD[ui.cursor]) && !ui.bp;
   const touch = document.body.classList.contains('touch'), bpIn = ui.bp && ui.bp.mode === 'place' && G.blueprints.find(b => b.id === ui.bp.id);
   if (ui.bp) h.innerHTML = ui.bp.mode === 'capture' ? `<b>${ui.bp.copy ? 'Copy' : 'Capture'}</b>${ui.pad ? 'Hold A on one corner, let go on the other. B stops.' : touch ? 'Drag over the buildings to save. Hand stops.' : 'Drag over the buildings to save. Esc stops.'}`

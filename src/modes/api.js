@@ -354,6 +354,8 @@ function progressFacts() {
   const ago = t => t === undefined ? null : Math.round(G.time - t);
   const out = { gameSeconds: Math.round(G.time), sinceLastMilestone: ago(G.goal ? G.goalAt : 0), sinceLastResearch: ago(G.techAt ?? (Object.keys(G.tech.done).length ? undefined : 0)) };
   if (RM && RM.spent && RM.spent.length) out.handSecondsLastHour = Math.round(handSince(G.time - 3600));
+  // what that hand time carried, from where to where (supply.js): the links the factory lacks
+  if (out.handSecondsLastHour && K.handRoutes) { const r = K.handRoutes(3600, 3); if (r.length) out.handRoutesLastHour = r.map(K.handRouteLine); }
   try {
     const t = flowTable('10m', null), r2 = v => v >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
     out.production10m = t.rows.slice(0, 12).map(r => ({ item: r.item, madePerMin: r2(r.made), usedPerMin: r2(r.used) }));
@@ -1138,9 +1140,12 @@ K.changes = (a, b) => {
 // player to look into why: no milestone or research for a long time, a machine that has stood still,
 // a building fed by hand over and over, the same failure again and again. Questions, never advice.
 // Worked out from the game state and the calls alone, so a run replays exactly; not saved.
+// the hand routes behind a reminder (supply.js): what was carried from where to where, and what it cost
+const handRoutesSay = () => { const r = K.handRoutes ? K.handRoutes(REMIND.handWin, 3) : []; return r.length ? ` Your busiest hand routes (each one is a link your factory lacks; kardashev_supply shows what feeds every machine): ${r.map(K.handRouteLine).join('; ')}.` : ''; };
+const handFrom = (e, item) => { const r = K.handRoutes ? K.handRoutes(REMIND.handWin, 20).find(x => x.item === item && new RegExp(`(^|[ (])${e.x},${e.y}([ )]|$)`).test(x.to)) : null; return r ? ` You carried it from ${r.from}${r.tilesApart !== undefined ? `, ${r.tilesApart} tiles away` : ''} (${r.items} items, ${r.handSeconds} s of hand time).` : ''; };
 const REMIND = { gap: 300, kindGap: 600, still: 1200, idle: 300, handN: 8, handWin: 1800, handShare: 0.3, failN: 3, waiting: 600, raidEta: 15 };
 // calls that only read or let time pass: 10 minutes of nothing else is 'only waiting'
-const RM_PASSIVE = new Set(['wait', 'state', 'look', 'inspect', 'manual', 'item_info', 'recipes', 'rivals', 'planets', 'galaxy', 'production', 'production_history', 'climate', 'people', 'blueprints', 'platforms', 'megaprojects', 'ruins'].map(n => 'kardashev_' + n));
+const RM_PASSIVE = new Set(['wait', 'state', 'look', 'inspect', 'manual', 'item_info', 'recipes', 'rivals', 'planets', 'galaxy', 'production', 'production_history', 'climate', 'people', 'blueprints', 'platforms', 'megaprojects', 'ruins', 'supply'].map(n => 'kardashev_' + n));
 let RM = null;
 const rmReset = () => { RM = { at: -1e9, kind: {}, hand: new Map(), idle: new Map(), fail: { sig: '', n: 0, said: 0 }, t: G.time, act: G.time, asked: new Map(), rp: [], spent: [] }; };
 // game seconds spent moving items by hand, over the last hour
@@ -1211,7 +1216,7 @@ const reminderFor = (ctx) => {
   // only waiting: nothing but waits and reads for a while (an agent only)
   if (ctx.tool && t - RM.act >= REMIND.waiting && can('only-waiting')) return say('only-waiting', `You have only waited and looked for the last ${mins(t - RM.act)} minutes. Why is nothing being built?`);
   // a big share of game time goes into carrying items by hand
-  { const sp = handSince(t - REMIND.handWin); if (t >= REMIND.handWin && sp >= REMIND.handShare * REMIND.handWin && can('hand-time')) return say('hand-time', `You spent ${mins(sp)} of the last ${mins(REMIND.handWin)} minutes of game time moving items by hand (feed, insert, take, collect). Hand-carrying grows with the factory; a line of belts and inserters, once built, runs on autopilot and moves items for no game time while you build the next thing. Which line will you automate first?`); }
+  { const sp = handSince(t - REMIND.handWin); if (t >= REMIND.handWin && sp >= REMIND.handShare * REMIND.handWin && can('hand-time')) return say('hand-time', `You spent ${mins(sp)} of the last ${mins(REMIND.handWin)} minutes of game time moving items by hand (feed, insert, take, collect). Hand-carrying grows with the factory; a line of belts and inserters, once built, runs on autopilot and moves items for no game time while you build the next thing.` + handRoutesSay() + ' Which of these will you link first?'); }
   // nothing moves
   const last = Math.max(G.goal ? (G.goalAt ?? 0) : 0, G.techAt ?? 0);
   const rr = researchRate(), soon = rr && rr.pct > 0 && G.tech.cur && (100 - 100 * (G.tech.prog[G.tech.cur] || 0) / techUnits(TECH[G.tech.cur])) / (rr.pct / rr.over) < 600;
@@ -1219,7 +1224,7 @@ const reminderFor = (ctx) => {
   // fed by hand over and over
   let hb = null; for (const [k, l] of RM.hand) { const r = l.filter(x => x >= t - REMIND.handWin).length, h = RM.handEnt.get(k); if (r >= REMIND.handN && G.planet.ents.has(h.e.id) && rmAsk('hand', k, t) && !(t < 600 && isFuel(h.item)) && (!hb || r > hb.n)) hb = { k, n: r }; }
   if (hb && can('hand-fed')) { const { e, item } = RM.handEnt.get(hb.k); RM.hand.delete(hb.k); rmAsked('hand', hb.k, t);
-    return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes.` + waitsFor(item, e) + ' Why is it not fed automatically? Hand-feeding does not scale: reworking the layout so inserters and belts carry this (picking up old buildings that are in the way; kardashev_plan_row lays out a linked row) would speed up production.' + (ctx.tool ? ' How: an inserter takes from the tile behind it and drops into the building it faces, so one between two machines moves the first one\'s output into the second. A drill drops what it mines on the tile it faces (a belt, a chest or a furnace); a belt carries items along, and an inserter beside it loads the machine next to it. kardashev_manual {"topic":"belts"} has the rest.' : '')); }
+    return say('hand-fed', `You have put ${nm(item)} into the ${where(e)} by hand ${hb.n} times in the last ${mins(REMIND.handWin)} minutes.` + waitsFor(item, e) + handFrom(e, item) + ' Why is it not fed automatically? Hand-feeding does not scale: reworking the layout so inserters and belts carry this (picking up old buildings that are in the way; kardashev_plan_row lays out a linked row) would speed up production.' + (ctx.tool ? ' How: an inserter takes from the tile behind it and drops into the building it faces, so one between two machines moves the first one\'s output into the second. A drill drops what it mines on the tile it faces (a belt, a chest or a furnace); a belt carries items along, and an inserter beside it loads the machine next to it. kardashev_manual {"topic":"belts"} has the rest.' : '')); }
   // a machine that has stood still
   let still = null; for (const e of G.planet.ents.values()) { const w = RM.idle.get(e.id); if (w && t - w.since >= REMIND.idle && rmAsk('idle', e.id, t) && (!still || w.since < still.w.since)) still = { e, w }; }
   if (still && can('not-producing')) { RM.idle.delete(still.e.id); rmAsked('idle', still.e.id, t); const e = still.e, w = still.w.why; let fact = '';

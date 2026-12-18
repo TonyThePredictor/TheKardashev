@@ -548,7 +548,7 @@ function renderWin(force) {
   if (w === 'inv') {
     title = 'Craft';
     const inv = Object.keys(G.inv).filter(k => G.inv[k] > 0).sort((a, b) => Object.keys(ITEMS).indexOf(a) - Object.keys(ITEMS).indexOf(b));
-    html = `<div class="cols"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || `<span style="color:var(--mute)">Empty. ${HOW.mine[inputMode(ui.pad)]} on ore, trees or rocks to gather.</span>`}</div>
+    html = `<div class="cols split"><div><h4>Inventory <span style="float:right;color:${stacks(G.inv) >= PLAYER_SLOTS ? 'var(--bad)' : 'var(--mute)'}">${stacks(G.inv)} / ${PLAYER_SLOTS} stacks</span></h4><div class="grid">${inv.map(it => `<div class="slot" data-inv="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('') || `<span style="color:var(--mute)">Empty. ${HOW.mine[inputMode(ui.pad)]} on ore, trees or rocks to gather.</span>`}</div>
       <p style="margin:8px 0 0;font-size:13px;color:var(--mute)">${document.body.classList.contains('touch') ? 'Tap to make. Hold to see what it is.' : 'Click: 1. Right-click: 5. Shift-click: all you can.'} Parts are made for you if you have the plates.</p></div><div>`;
     // a list with names: what it takes and how many you can make now; things locked by research stay out of the way
     const q = (ui.craftQ || '').trim().toLowerCase(), tab = ui.craftTab || 'All';
@@ -660,7 +660,10 @@ function renderWin(force) {
   if (!force && document.activeElement && document.activeElement.id === 'bpIn') return;
   const keepIn = $('bpIn') ? $('bpIn').value : '';
   const qf = document.activeElement && document.activeElement.id === 'craftQ' ? document.activeElement.selectionStart : -1;
-  lastWin = html; $('wt').textContent = title; $('wb').innerHTML = html;
+  // the craft window's two panes scroll on their own: keep where each one was across a redraw
+  const panes = [...$('wb').querySelectorAll('.split>div')].map(d => d.scrollTop);
+  lastWin = html; $('wt').textContent = title; $('wb').classList.toggle('splitwb', w === 'inv'); $('wb').innerHTML = html;
+  $('wb').querySelectorAll('.split>div').forEach((d, i) => { if (panes[i]) d.scrollTop = panes[i]; });
   if (qf >= 0 && $('craftQ')) { $('craftQ').focus(); $('craftQ').setSelectionRange(qf, qf); }
   if (keepIn && $('bpIn')) $('bpIn').value = keepIn;
 }

@@ -290,10 +290,11 @@ function undoPlace() {
   const what = name(en.type); pickUp(en); sfx('pick'); toast(`Took back the ${esc(what.toLowerCase())}.`, 1600); updateHover();
 }
 // a building picked up by hand can be put back: remember what is being lifted while the ring fills,
-// and offer the undo once it is gone from the map
+// and offer the undo once it is gone from the map. The finger or button may still be down then (the hold
+// goes on to mine the ground below), so a gone building counts whatever the hand does next.
 function watchPickUp() {
   const m = G.player.mining, P = G.planet, w = ui.lifting;
-  if (w && !P.ents.has(w.id)) { ui.lifting = null; if (!m && !/^#bench/.test(location.hash)) ui.undo = { back: w, at: performance.now() }; }
+  if (w && !P.ents.has(w.id)) { ui.lifting = null; if (!/^#bench/.test(location.hash)) ui.undo = { back: w, at: performance.now() }; }
   else if (w && !m) ui.lifting = null;
   const en = m && !m.noEnt && P.inb(m.x, m.y) && P.entAt(m.x, m.y);
   if (en && BUILD[en.type] && !BUILD[en.type].rival) ui.lifting = { id: en.id, type: en.type, x: en.x, y: en.y, dir: en.dir || 0, recipe: en.recipe || null };

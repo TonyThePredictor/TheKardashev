@@ -120,6 +120,12 @@ body.demo #moment{display:none!important}
 #wb{padding:14px 16px;overflow:auto}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px}
 @media(max-width:700px){.cols{grid-template-columns:1fr}#tr{display:none}}
+/* craft window: materials and recipes scroll on their own (phones: materials on top in a short box) */
+#wb.splitwb{display:flex;flex-direction:column;overflow:hidden;padding:0}
+#wb.splitwb>.cols{flex:1 1 auto;min-height:0;grid-template-rows:minmax(0,1fr);gap:0}
+#wb.splitwb>.cols>div{overflow:auto;overscroll-behavior:contain;padding:14px 16px;min-height:0}
+#wb.splitwb>.cols>div:first-child{border-right:1px solid var(--line)}
+@media(max-width:700px){#wb.splitwb>.cols{grid-template-rows:auto minmax(0,1fr)}#wb.splitwb>.cols>div:first-child{border-right:0;border-bottom:1px solid var(--line);max-height:32dvh;padding-bottom:10px}}
 h4{margin:0 0 8px;font:600 14px Barlow,sans-serif;color:var(--mute)}
 .grid{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
 .btn{font:600 15px Barlow,sans-serif;color:var(--ink);background:rgba(201,151,63,.16);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer;min-height:40px}

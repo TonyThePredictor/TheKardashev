@@ -725,7 +725,7 @@ export const TESTS = [
       await a.do('insert', { x: sp[0], y: sp[1], item: 'iron-ore', count: 10 });
       const w = await a.wait(240); need(!w.reminder, 'reminder too early: ' + w.reminder);
       const w2 = await a.wait(90);
-      need(w2.reminder && /has had no fuel for 5 minutes\. Its fuel slot is empty\. Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
+      need(w2.reminder && /has had no fuel for 5 minutes\. Its fuel slot is empty\. Its chain breaks at stone-furnace [0-9,]+ \(coal\): nothing brings it.* Why is it not producing\?/.test(w2.reminder), 'no idle reminder: ' + w2.reminder);
     },
     judge: () => [true, 'reminder'] },
   { name: 'reminder-failures', system: 'reminder: the same failure again and again', give: { items: {} },

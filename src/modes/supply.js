@@ -86,7 +86,7 @@ function inputWords(e, n, s) {
   const hand = s.hand ? `, HAND ${s.hand}x in 30 min` : '';
   switch (s.how) {
     case 'drill': return `${it}: drill ${s.from.x},${s.from.y}${s.auto ? '' : ' (drill not self-fed)'}`;
-    case 'machine': return `${it}: inserter from ${at(s.from)}${s.auto ? '' : ' (not self-fed)'}`;
+    case 'machine': return s.broken ? `${it}: BROKEN: inserter ${s.via.x},${s.via.y} takes from ${at(s.from)}, but ${s.broken}${hand}` : `${it}: inserter from ${at(s.from)}${s.auto ? '' : ' (not self-fed)'}`;
     case 'belt': return s.broken ? `${it}: BROKEN: inserter ${s.via.x},${s.via.y} takes from a belt where ${s.broken}${hand}` : `${it}: belt from ${s.srcs.slice(0, 2).map(at).join(', ')}${s.srcs.length > 2 ? ' ...' : ''}${s.auto ? '' : ' (not self-fed further up)'}`;
     case 'chest': return `${it}: chest ${s.from.x},${s.from.y}${s.byHand ? ' that only you fill (HAND)' : s.auto ? ' (filled by inserters)' : ' (filled from machines not self-fed)'}${hand}`;
     case 'hand': return `${it}: HAND (${s.hand}x in 30 min)`;
@@ -117,7 +117,7 @@ API.supply = ({ x, y, radius = 0, all = false } = {}) => {
   if (x !== undefined && y !== undefined && !(radius > 0)) {
     const e = P.entAt(x, y); if (!e || !SUPPLY_MACHINES.has(e.k)) return { ok: false, error: `no machine at ${x},${y}: give a furnace, assembler, lab, drill, boiler or chemical machine (or radius to see an area)` };
     const ns = supplyNeeds(e, Gr), auto = supplyRooted(Gr, e, memo);
-    return { ok: true, machine: `${nameOf(e)} ${e.x},${e.y}${supplyMakes(e) ? ' makes ' + supplyMakes(e) : ''}`, runsByItself: auto, inputs: ns.map(n => n.item ? inputWords(e, n, feedOf(Gr, e, n.item, memo)) : n.note), output: outputWords(Gr, e) };
+    return { ok: true, machine: `${nameOf(e)} ${e.x},${e.y}${supplyMakes(e) ? ' makes ' + supplyMakes(e) : ''}`, runsByItself: auto, inputs: ns.map(n => n.item ? inputWords(e, n, feedOf(Gr, e, n.item, memo)) : n.note), output: outputWords(Gr, e), ...(auto ? {} : { chainBreaks: supplyGaps(Gr, e, memo).slice(0, 6).map(gapLine) }) };
   }
   const ms = Gr.ents.filter(e => SUPPLY_MACHINES.has(e.k) && e.k !== 'mpump' && near(e) && !(e.k === 'drill' && !Gr.outOf.get(e)));
   const rows = [];

@@ -1,4 +1,4 @@
-/* global Y, N, E, S, KARDASHEV, G */
+/* global Y, N, E, S, KARDASHEV, G, closedLoopAdvice */
 // Supply checks (kardashev_supply, src/modes/supply.js): small factories built straight into the world,
 // then read back as a supply graph. Each case says what the view must call each input, and the
 // hand-route case moves items by hand through the real tools and checks the route is named.
@@ -57,6 +57,13 @@ const CASES = [
     const r = KARDASHEV.api.supply({ x: Y.X0 + 5, y: Y.Y0 + 2, radius: 12 });
     return [/3 machines within 12 tiles: 2 self-fed/.test(r.summary) && r.machines.length === 1 && /^assembler/.test(r.machines[0]), JSON.stringify(r)];
   } },
+  // labs in a row passing packs lab to lab: an inserter never takes out of a lab, so the second lab's link is broken
+  { name: 'lab-to-lab', run() {
+    Y.reset(); const a = Y.put('assembler', 0, 0); a.recipe = 'red-science'; Y.put('inserter', 3, 1, E); Y.put('lab', 4, 0); Y.put('inserter', 7, 1, E); const l2 = Y.put('lab', 8, 0);
+    G.tech.cur = 'logistic-science';
+    const r = KARDASHEV.api.supply({ x: l2.x, y: l2.y });
+    return [r.runsByItself === false && /BROKEN: inserter .* takes from lab .*never take out of a lab/.test(r.inputs[0]) && /never take out of a lab/.test(r.chainBreaks[0]), JSON.stringify(r)];
+  } },
   // the Closed loop milestone: ore to plates to gears to packs to a researching lab with no hand in the chain
   { name: 'closed-loop', run() {
     const build = copperByDrill => {
@@ -68,10 +75,11 @@ const CASES = [
       if (copperByDrill) { Y.ore(11, 7, 5, 5, 'copper-ore'); Y.put('electric-drill', 12, 8, N); } else cf.out = { item: 'copper-plate', n: 100 };
       for (const [x, y] of [[3, 0], [7, 0], [10, 0], [15, 0], [11, 6]]) Y.pole(x, y);
       G.tech.cur = 'logistic-science'; G.stats.closedLoop = 0;
-      Y.run(900); return { lab, loop: G.stats.closedLoop, prog: G.tech.prog['logistic-science'] || 0 };
+      G.stats.loopPacks = {}; Y.run(900); return { lab, loop: G.stats.closedLoop, packs: G.stats.loopPacks['red-science'] || 0, prog: G.tech.prog['logistic-science'] || 0, advice: closedLoopAdvice() };
     };
     const a = build(true), b = build(false);
-    return [a.loop >= 300 && a.prog > 0 && b.loop === 0 && b.prog > 0, `drill-fed copper: ${a.loop} s counted, ${a.prog} units; copper stocked by hand: ${b.loop} s counted, ${b.prog} units`];
+    const ok = a.loop >= 300 && a.packs === a.loop && a.prog > 0 && a.advice.selfFed && b.loop === 0 && b.prog > 0 && !b.advice.selfFed && /electric-furnace .*copper-ore.*nothing brings it/.test(b.advice.gaps[0] || '');
+    return [ok, `drill-fed copper: ${a.loop} s counted (${a.packs} s on brass research), ${a.prog} units; copper stocked by hand: ${b.loop} s counted, ${b.prog} units, nearest loop ${JSON.stringify(b.advice)}`];
   } },
 ];
 

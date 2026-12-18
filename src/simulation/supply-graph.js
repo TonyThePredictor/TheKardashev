@@ -101,6 +101,8 @@ function supplyOf(Gr, e, item, memo, depth) {
       else if (has || s.k === 'chest') found.push({ how: 'chest', from: s, auto: s.k === 'lift' || s.k === 'wagon' || s.k === 'pad', byHand: s.k === 'chest' || s.k === 'hub' });
       continue;
     }
+    // an inserter never takes out of a lab: a lab-to-lab row passes nothing on
+    if (s.k === 'lab') { if (isPack(item)) found.push({ how: 'machine', from: s, via: ins, auto: false, broken: 'inserters never take out of a lab: feed each lab from a belt or an assembler' }); continue; }
     if (supplyGives(s).includes(item)) found.push({ how: 'machine', from: s, via: ins, auto: supplyRooted(Gr, s, memo, depth + 1) });
   }
   if (!found.length) {
@@ -123,8 +125,50 @@ function supplyRooted(Gr, e, memo, depth = 0) {
   memo.set(e, ok); return ok;
 }
 
-// Closed loop milestone: every 5 s of game time, if a lab on this world is researching and is
-// self-fed, 5 s count towards G.stats.closedLoop
+// What keeps a building from being self-fed: walks up its chain and names each gap, the
+// furthest up first (fix those and the ones below start to run): [{ e, item, why }]
+function supplyGaps(Gr, e, memo, out = [], seen = new Set(), depth = 0) {
+  if (seen.has(e) || depth > 30 || out.length >= 12) return out;
+  seen.add(e);
+  const ins = e.k === 'drill' ? (supplyFuel(e) ? [{ item: (e.fuel && e.fuel.item) || 'coal', fuel: true }] : []) : supplyNeeds(e, Gr).filter(n => n.item);
+  const mine = [];
+  for (const n of ins) {
+    const s = supplyOf(Gr, e, n.item, memo, 0);
+    if (s.auto) continue;
+    if (s.broken) { mine.push({ e, item: n.item, why: 'BROKEN: ' + s.broken }); continue; }
+    if (s.how === 'none') { mine.push({ e, item: n.item, why: 'nothing brings it (an inserter from a machine that makes it, or from a belt that carries it)' }); continue; }
+    if (s.how === 'chest' && s.byHand) { mine.push({ e, item: n.item, why: `it comes from chest ${s.from.x},${s.from.y}, which only a hand fills` }); continue; }
+    // linked to something that is not self-fed itself: the gap is further up
+    const up = s.how === 'belt' ? (s.srcs || []) : [s.from];
+    for (const u of up) supplyGaps(Gr, u, memo, out, seen, depth + 1);
+  }
+  if (handRecent(e) && !mine.length) mine.push({ e, item: null, why: 'fed by hand in the last 2 minutes' });
+  out.push(...mine);
+  return out;
+}
+const gapLine = g => `${g.e.type} ${g.e.x},${g.e.y}${g.item ? ` (${g.item})` : ''}: ${g.why}`;
+// the lab nearest to a closed loop on this world (fewest gaps) and what still breaks its chain
+function closedLoopAdvice() {
+  let best = null;
+  const t = G.tech.cur && TECH[G.tech.cur];
+  for (const P of G.layers) {
+    const labs = [...new Set(P.ents.values())].filter(e => e.k === 'lab');
+    if (!labs.length) continue;
+    const Gr = supplyGraph(P), memo = new Map();
+    for (const l of labs) {
+      if (supplyRooted(Gr, l, memo)) return { lab: `lab ${l.x},${l.y}`, selfFed: true, gaps: [], packs: t ? Object.keys(t.cost || {}) : [] };
+      // a pack nothing brings to the lab itself needs a whole chain built: it weighs as much as five gaps further up
+      const gaps = supplyGaps(Gr, l, memo), cost = gaps.reduce((a, g) => a + (g.e === l && g.item ? 5 : 1), 0);
+      if (!best || cost < best.cost || (cost === best.cost && l.working && !best.l.working)) best = { l, gaps, cost };
+    }
+  }
+  if (!best) return null;
+  return { lab: `lab ${best.l.x},${best.l.y}`, selfFed: false, packs: t ? Object.keys(t.cost || {}) : [], gaps: best.gaps.map(gapLine) };
+}
+
+// Closed loop milestones: every 5 s of game time, if a lab on this world is researching and is
+// self-fed, 5 s count towards G.stats.closedLoop, and towards G.stats.loopPacks for each pack
+// the current research uses (the later loops ask for chemistry and logic packs)
 const CLOSED_LOOP_EVERY = 5;
 function closedLoopTick() {
   let ok = false;
@@ -135,5 +179,8 @@ function closedLoopTick() {
     const Gr = supplyGraph(P), memo = new Map();
     if (labs.some(e => supplyRooted(Gr, e, memo))) { ok = true; break; }
   }
-  if (ok) G.stats.closedLoop = (G.stats.closedLoop || 0) + CLOSED_LOOP_EVERY;
+  if (!ok) return;
+  G.stats.closedLoop = (G.stats.closedLoop || 0) + CLOSED_LOOP_EVERY;
+  const t = G.tech.cur && TECH[G.tech.cur], lp = G.stats.loopPacks || (G.stats.loopPacks = {});
+  if (t) for (const p in t.cost || {}) lp[p] = (lp[p] || 0) + CLOSED_LOOP_EVERY;
 }

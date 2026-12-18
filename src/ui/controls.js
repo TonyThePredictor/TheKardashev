@@ -75,6 +75,7 @@ function sections(mode, pad) {
     ]],
     ['Windows', [
       [['Buttons at the top'], 'Craft, and the rest behind ☰'],
+      [['Stuck'], 'Show which machines are stuck, and why'],
       [['Press and hold a button'], 'Explain it'],
       [['×'], 'Close a window'],
     ]],
@@ -111,12 +112,12 @@ function sections(mode, pad) {
       ['Windows', [
         [[p.Start], 'Crafting and inventory'],
         [[p.Back], 'Research'],
-        [['D-pad →'], 'Production'],
+        [['D-pad →'], 'Production. Its top button shows which machines are stuck, and why'],
         [['D-pad', 'Left stick'], 'Move between buttons'],
         [[p.A], 'Press the button'],
         [[p.X], 'Craft five, or add the research to the queue'],
         [[p.LB, p.RB], 'Step along the production chart'],
-        [[p.B], 'Close the window'],
+        [[p.B], 'Close the window, or the stuck machines view'],
         [[p.R3], 'This list'],
       ]],
       ['Maps', [
@@ -152,6 +153,7 @@ function sections(mode, pad) {
       [['E'], 'Crafting and inventory'],
       [['T'], 'Research'],
       [['O'], 'Production'],
+      [['N'], 'Show which machines are stuck, and why'],
       [['P'], 'People'],
       [['J'], 'Ruins'],
       [['V'], 'Rivals, once you have met them'],

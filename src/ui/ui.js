@@ -627,7 +627,7 @@ function renderWin(force) {
       <h4 style="margin-top:14px">Paste a blueprint string</h4><textarea id="bpIn" class="bpstr" rows="2" placeholder="${BP_PREFIX}…" autocomplete="off" spellcheck="false"></textarea><div class="confirm" style="margin-top:6px"><button class="btn" data-act="bpimp">Import</button><button class="btn" data-act="bpclip">Paste from clipboard</button><span id="bpmsg" style="color:var(--bad);font-size:13px"></span></div>`;
   } else if (w === 'stats') {
     title = 'Production';
-    html = statsWinHTML(esc, img);
+    html = (PLUG.statsTop ? PLUG.statsTop() : '') + statsWinHTML(esc, img);
   } else if (w === 'rivals') {
     title = 'Rivals';
     const list = Object.values(G.rivals || {}).filter(r => r.contact || r.state === 'assimilated');

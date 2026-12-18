@@ -18,7 +18,7 @@ const img = (it, s = 38) => `<img src="${iconURL(it)}" width="${s}" height="${s}
 let AC = null;
 // the one audio context: sound.js plays the factory's sound bed and the music on it too, and owns the volume (PLUG.out)
 function audio() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); return AC; }
-function sfx(kind) {
+function sfx(kind, arg) {
   try {
     if (PLUG.sfxOff && PLUG.sfxOff()) return;
     audio();
@@ -26,6 +26,8 @@ function sfx(kind) {
     // on when sounds play (the warnings scan runs on the wall clock). Runs logged before this fix drew one
     // roll per sound; replays of them set window.__sfxLegacy to draw it again (bench/replay-check.mjs, replay.js).
     const wob = window.__sfxLegacy ? Math.random() : (AC.currentTime * 7.31) % 1;
+    // sound.js plays the real sounds; the beeps below are left for when it is not loaded
+    if (PLUG.play) { PLUG.play(kind, arg); return; }
     const t = AC.currentTime, notes = { place: [[180, .06, 'square', .05]], pick: [[420, .05, 'triangle', .06]], mine: [[300 + wob * 80, .03, 'triangle', .035]], craft: [[660, .05, 'sine', .05]],
       creak: [[70, .5, 'sawtooth', .03], [55, .7, 'sawtooth', .025, .3]], cavein: [[45, 1.2, 'sawtooth', .09], [38, 1.4, 'square', .05, .1], [90, .3, 'triangle', .06, .05]],
       launch: [[48, 2.6, 'sawtooth', .07], [72, 2.2, 'square', .03, .2], [110, 1.6, 'triangle', .05, .5]], goal: [[523, .12, 'triangle', .07], [659, .12, 'triangle', .07, .1], [784, .25, 'triangle', .07, .2]], research: [[392, .1, 'sine', .07], [523, .1, 'sine', .07, .09], [659, .1, 'sine', .07, .18], [1046, .35, 'sine', .06, .27]], deny: [[110, .08, 'sawtooth', .04]],
@@ -302,8 +304,8 @@ function watchPickUp() {
 }
 function rotateAction(back) {
   if (ui.bp && ui.bp.mode === 'place') { ui.bp.rot = ((ui.bp.rot || 0) + (back ? 3 : 1)) & 3; return; }
-  if (ui.cursor) { ui.dir = (ui.dir + (back ? 3 : 1)) & 3; updateHover(); if (ui.tapGhost && ui.ghost) { const d = G.planet.dims(ui.ghost.type, ui.ghost.dir); Object.assign(ui.tapGhost, { x: ui.ghost.x, y: ui.ghost.y, w: d[0], h: d[1] }); } }
-  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('place'); } }
+  if (ui.cursor) { ui.dir = (ui.dir + (back ? 3 : 1)) & 3; sfx('rotate'); updateHover(); if (ui.tapGhost && ui.ghost) { const d = G.planet.dims(ui.ghost.type, ui.ghost.dir); Object.assign(ui.tapGhost, { x: ui.ghost.x, y: ui.ghost.y, w: d[0], h: d[1] }); } }
+  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('rotate'); } }
 }
 function handAction() {
   if (ui.bp) { ui.bp = null; renderHotbar(true); return; }
@@ -1212,9 +1214,9 @@ function renderHUD() {
 function drainEvents() {
   for (const ev of G.events) {
     for (const f of PLUG.ev) try { f(ev); } catch (x) { console.error(x); }
-    if (ev.type === 'gain') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('mine'); }
+    if (ev.type === 'gain') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('mine', ev.item); }
     else if (ev.type === 'full') { if (G.time - (warnAt.full || -1e9) < 8) continue; warnAt.full = G.time; toast(`<b>Pockets full</b> Put some things in a chest.`, 4500); sfx('deny'); }
-    else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('craft'); }
+    else if (ev.type === 'crafted') { floats.push({ item: ev.item, text: `+${ev.n} ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('made', ev.item); }
     else if (ev.type === 'pickup') { floats.push({ item: ev.item, text: `+1 ${name(ev.item)}`, x: G.player.x + 0.3, y: G.player.y - 0.6, life: 1.3, max: 1.3 }); sfx('pick'); }
     else if ((ev.type === 'goal' || ev.type === 'age') && ui.gym) continue; // #gym: no milestone or age cards
     else if (ev.type === 'goal') { const rk = Object.keys(ev.goal.reward);
@@ -1237,7 +1239,7 @@ function drainEvents() {
     else if (ev.type === 'shortcut') toast(`<b>${esc(TECH[ev.id].name)}</b> ${ev.id === 'planet-breaking' ? (ev.on ? 'at full speed' : 'inside a debris shield') : ev.on ? 'switched on' : 'switched off'} on ${esc(PLANET[ev.w].name)}.`, 3500);
     else if (ev.type === 'sapling') { if (ev.w === G.player.w && G.player.z === 0) for (let i = 0; i < 4; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 1.2, vy: -Math.random() * 1.2, r: .08, life: .8, max: .8, col: 'rgba(140,210,110,A)', alpha: .9 }); }
     else if (ev.type === 'stormhit') { stormLost[ev.w] = (stormLost[ev.w] || 0) + 1; if (ev.w === G.player.w) for (let i = 0; i < 8; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, r: .15, life: 1, max: 1, col: 'rgba(90,80,70,A)', alpha: .8 }); }
-    else if (ev.type === 'strike') { if (ev.w === G.player.w && G.player.z === 0) { addBolt(G.layers[0], ev.x, ev.y, ev.field); sfx('cavein'); shake = Math.max(shake, 4); } }
+    else if (ev.type === 'strike') { if (ev.w === G.player.w && G.player.z === 0) { addBolt(G.layers[0], ev.x, ev.y, ev.field); sfx('thunder'); shake = Math.max(shake, 4); } }
     else if (ev.type === 'overheat') toast(`<b>Reactor overheating</b> A fission reactor has no cooling water. Pipe water to it, or it melts down.`, 7000);
     else if (ev.type === 'meltdown') { toast(`<b>Meltdown!</b> A fission reactor blew apart and took everything within 10 tiles with it.`, 9000); sfx('cavein'); shake = 20; flash = 1; }
     else if (ev.type === 'dronebuilt') { if (ev.z === G.player.z && ev.w === G.player.w) for (let i = 0; i < 6; i++) parts.push({ x: ev.x, y: ev.y, vx: (Math.random() - .5) * 2, vy: (Math.random() - .5) * 2, r: .12, life: .7, max: .7, col: 'rgba(140,200,255,A)', alpha: .8 }); }

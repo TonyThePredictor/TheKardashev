@@ -75,6 +75,9 @@ function closeX(close) {
 }
 // a key in brackets for keyboard players only: touch and pad players have buttons for it
 const kh = k => inputMode(ui.pad) === 'mouse' ? ` (${k})` : '';
+// text with keyboard steps in it ("Stand next to them and press F."), told to a touch or pad player without them
+const KEY_STEP = /[^.!?]*\b(press [A-Z]\b|[Rr]ight mouse|[Ll]eft mouse|right[- ]click|[Kk]ey \d)[^.!?]*[.!?]?\s*/g;
+const noKeys = t => inputMode(ui.pad) === 'mouse' ? t : String(t).replace(/\s*\((press|key) [A-Z0-9]\)/gi, '').replace(KEY_STEP, '').trim();
 const smallScreen = () => matchMedia('(max-width:700px),(max-height:500px)').matches;
 // A phone is for playing, not reading: body.lean hides the explaining text in windows (the i button in a window's
 // header shows it again) and news toasts keep only their headline (tap one to read the rest; Messages keeps it all).
@@ -788,11 +791,11 @@ function logicAction(e, act) {
   sfx('pick'); return true;
 }
 // a machine's fix: the first sentence says it; the rest is detail that phones hide behind the i button
-function fixHTML(t) { const m = String(t).match(/^(.+?[.!?])\s+(.+)$/s); return m ? `${esc(m[1])}<span class="dtl"> ${esc(m[2])}</span>` : esc(t); }
+function fixHTML(t) { t = noKeys(t); const m = String(t).match(/^(.+?[.!?])(?:\s+(.+))?$/s); if (!m || m[1].length > 26) return `<span class="dtl">${esc(t)}</span>`; return m[2] ? `${esc(m[1])}<span class="dtl"> ${esc(m[2])}</span>` : esc(m[1]); }
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
   const sf = statusFix(e, stTxt, stCls);
-  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${esc(sf.title)}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
+  let h = `${DESC[e.type] && noKeys(DESC[e.type]) ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(noKeys(DESC[e.type]))}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${esc(noKeys(sf.title))}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
   if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
@@ -864,7 +867,7 @@ function entityHTML(e) {
     if (e.k === 'engine') h += `<p style="color:var(--mute);font-size:13px;margin:4px 0 0">One steam engine makes up to 900 kW. One boiler feeds ${shortcutOn('forced-draught') ? 'three engines (forced draught)' : 'two engines'}. Chain: offshore pump → boiler → engines, all touching.</p>`;
   }
   if (e.k === 'sema') { const P = G.layers[-e.z], st = semaState(P, e);
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'} Press R over it to turn it toward another rail.</p>`; }
+    h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'}${kh('R') ? ' Press R over it to turn it toward another rail.' : ''}</p>`; }
   if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += logicHTML(e);
   if (e.k === 'wheel') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.net >= 0 ? `Turning: ${fmtW(BUILD[e.type].out)} of clean power, for ever.` : 'Not connected: put a power pole within reach.'} No fuel, no smoke.</p>`;
   h += peopleEntHTML(e, esc, img);
@@ -873,8 +876,8 @@ function entityHTML(e) {
   h += ruinEntInfo(e); // still engines, weather wards, listening dishes
   if (e.k === 'reclaimer') { const sc = ecoState().scar[G.player.w]; h += `<p style="font-size:13px;margin:4px 0 0">Barren ground on ${esc(PLANET[G.player.w].name)}: ${sc ? Object.keys(sc).length : 0} tiles. Heals one within 10 tiles every ${ECO.reclaimEvery} s and plants trees on it.</p>`; }
   if (e.k === 'breaker' && G.tech.done['shielded-breaking']) h += `<button class="btn" data-act="climate" style="margin-top:8px">${shortcutOn('planet-breaking', curWorld()) ? 'Breaking fast: debris storms. Change in the climate panel' : 'Shielded: half speed, no debris. Change in the climate panel'}</button>`;
-  if (e.k === 'inserter') h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Moves items from the tile behind it (dashed) to the tile in front (green). Press R over it to turn it.</p>`;
-  if (e.k === 'stairs') h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 10px">${e.down ? `Leads down to depth ${-(e.z - 1)}.` : `Leads up to ${e.z + 1 === 0 ? 'the surface' : 'depth ' + -(e.z + 1)}.`} Stand next to it and press F, or use the button.</p><button class="btn primary" data-act="stairs">${e.down ? 'Go down' : 'Go up'}</button>`;
+  if (e.k === 'inserter') h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Moves items from the tile behind it (dashed) to the tile in front (green).${kh('R') ? ' Press R over it to turn it.' : ''}</p>`;
+  if (e.k === 'stairs') h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 10px">${e.down ? `Leads down to depth ${-(e.z - 1)}.` : `Leads up to ${e.z + 1 === 0 ? 'the surface' : 'depth ' + -(e.z + 1)}.`} ${kh('F') ? 'Stand next to it and press F, or use the button.' : ''}</p><button class="btn primary" data-act="stairs">${e.down ? 'Go down' : 'Go up'}</button>`;
   if (e.k === 'lift') {
     h += `<div class="mach"><div><h4>Sending ${e.down ? 'down' : 'up'}</h4><div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div></div>
       <div><h4>Arrived from ${e.down ? 'below' : 'above'}</h4><div class="grid">${Object.keys(e.recv).map(it => slot(it, e.recv[it], 'recv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div></div></div>
@@ -1016,14 +1019,15 @@ function chartHover(ev) {
 }
 $('wb').addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch') chartHover(ev); });
 $('wb').addEventListener('mouseleave', () => { if (flowUI.hover !== null && ui.win === 'stats') { flowUI.hover = null; renderWin(true); } });
-$('wb').addEventListener('mousemove', ev => {
+$('wb').addEventListener('pointermove', ev => {
+  if (ev.pointerType !== 'mouse') return;
   if (ui.win === 'stats' && chartHover(ev)) return;
   const t = ev.target.closest('[data-tip]'), tip = $('tip');
   if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
   const [kind, id] = t.dataset.tip.split(':');
   showTip(tipHTML(kind, id), ev.clientX, ev.clientY, t);
 });
-const descHTML = id => DESC[id] ? `<p class="desc">${esc(DESC[id])}</p>` : '';
+const descHTML = id => DESC[id] && noKeys(DESC[id]) ? `<p class="desc">${esc(noKeys(DESC[id]))}</p>` : '';
 // ratios: how fast one machine makes a recipe, and how many machines it takes to feed it
 const ORE_IDS = new Set(Object.values(ORE).filter(Boolean));
 function perMin(r, speed) { return 60 / (r.t / speed); }
@@ -1050,6 +1054,7 @@ function tipHTML(kind, id) {
     const flu = (o, w) => Object.keys(o || {}).map(f => `<div style="display:flex;gap:6px;align-items:center">${img('fl-' + f, 20)} ${w} ${o[f]} ${esc(FLUIDS[f].name)}</div>`).join('');
     if (r.fin || r.fout || !out) return `<b>${esc(r.name || name(out))}${out && r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${out ? descHTML(out) : ''}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))}</div>`).join('')}${flu(r.fin, 'takes')}${flu(r.fout, 'makes')}<div style="color:var(--mute)">${r.t}s in ${r.by === 'distiller' ? 'an oil distiller' : 'a reactor vat'}${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${out ? ratioHTML(r, 1, 'One machine') : ''}`;
     return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
+  if (document.body.classList.contains('lean')) return `<b>${esc(name(id))}</b>${DESC[id] && noKeys(DESC[id]) ? `<p class="desc keep" style="display:block">${esc(noKeys(DESC[id]).split(/(?<=[.!?])\s/)[0])}</p>` : ''}`;
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }
 // A tooltip for a thing in a panel (a craft row, a slot, a hotbar button) never sits on a control: it goes beside
@@ -1085,7 +1090,7 @@ function showTip(h, x, y, el) {
   tipAt = el ? { el, h, inner: tip.innerHTML } : null;
 }
 // hotbar tooltips: hover with a mouse, press and hold on touch
-$('hotbar').addEventListener('mousemove', ev => { const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150, s); } else $('tip').style.display = 'none'; });
+$('hotbar').addEventListener('pointermove', ev => { if (ev.pointerType !== 'mouse') return; const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150, s); } else $('tip').style.display = 'none'; });
 $('hotbar').addEventListener('mouseenter', () => { ui.overUI = true; });
 $('hotbar').addEventListener('mouseleave', () => { ui.overUI = false; $('tip').style.display = 'none'; });
 $('wb').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });

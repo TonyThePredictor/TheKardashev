@@ -248,7 +248,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
   body.touch #joy i{width:48px;height:48px;margin:-24px 0 0 -24px}
   body.touch #tbtns{right:10px;bottom:72px;grid-template-columns:repeat(2,56px);gap:6px}
   body.touch #tbtns .btn{min-height:46px}
-  body.touch #queue{left:136px;bottom:72px}
+  body.touch #queue{left:136px;bottom:72px;max-width:calc(100vw - 272px);overflow:hidden}
   body.touch #stairs{bottom:192px}
 }
 /* phones held sideways: little height, so the menu goes in two columns */
@@ -475,7 +475,7 @@ canvas#world{will-change:transform}
 <div id="menu"><button class="btn" id="bInv">Craft<span class="kh"> (E)</span></button><button class="btn" id="bTech">Research<span class="kh"> (T)</span></button><button class="btn locked" id="bRiv">Rivals<span class="kh"> (V)</span></button><button class="btn locked" id="bRuin">Ruins<span class="kh"> (J)</span></button><button class="btn locked" id="bBp">Blueprints<span class="kh"> (B)</span></button><button class="btn locked" id="bStat">Production<span class="kh"> (O)</span></button><button class="btn locked" id="bLog">Messages<span class="kh"> (L)</span></button><button class="btn" id="bSys">System<span class="kh"> (M)</span></button><button class="btn locked" id="bGal">Galaxy<span class="kh"> (G)</span></button><button class="btn" id="bMenu">Menu</button><button class="btn" id="bMore" aria-label="More" aria-expanded="false">☰</button></div>
 
 <canvas id="space" aria-label="3D view of the home system"></canvas>
-<div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
+<div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close<span class="kh"> (Esc)</span></button><div id="spaceInfo" class="card"></div></div>
 <div id="flash"></div>
 <div id="win" class="card" role="dialog" aria-modal="false">
   <header><h2 id="wt">Window</h2><button class="x" id="wi" type="button" hidden aria-label="Show details" aria-pressed="false">i</button><button class="x" id="wx" aria-label="Close">×</button></header>

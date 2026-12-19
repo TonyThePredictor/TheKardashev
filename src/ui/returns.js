@@ -160,14 +160,14 @@ PLUG.menu.push(() => { const n = plain() ? crateN(crate()) : 0; return `<button 
 PLUG.wins.saves = () => {
   const rows = SLOTS.map(i => { const s = slotInfo(i);
     return `<div class="bprow"><div class="bpinfo"><b>Slot ${i}</b><span>${s ? esc(meta(s.d)) + ' · saved ' + esc(new Date(s.at).toLocaleString()) : 'Empty'}</span></div><div class="bpbtns"><button class="btn" data-act="sv:save:${i}">Save here</button>${s ? `<button class="btn primary" data-act="sv:load:${i}">Load</button><button class="btn" data-act="sv:del:${i}">Clear</button>` : ''}</div></div>`; }).join('');
-  return { title: 'Saves', html: `<p style="margin:0 0 10px;color:#d4c6aa">The game autosaves every 20 seconds. Slots keep other moments to go back to. A save code or file moves a factory to another browser or device.</p>${rows}
+  return { title: 'Saves', html: `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">The game autosaves every 20 seconds. Slots keep other moments to go back to. A save code or file moves a factory to another browser or device.</p>${rows}
     <h4 style="margin-top:14px">Move a save</h4><div class="confirm"><button class="btn" data-act="sv:code">Copy save code</button><button class="btn" data-act="sv:file">Download save file</button><label class="btn" style="cursor:pointer">Open save file<input id="svFile" type="file" accept=".json,.txt,application/json" hidden></label></div>
     ${code ? `<textarea id="svOut" class="bpstr" rows="2" readonly>${esc(code)}</textarea>` : ''}
     <h4 style="margin-top:12px">Load a save code</h4><textarea id="svIn" class="bpstr" rows="2" placeholder="KDSAVE1.…" autocomplete="off" spellcheck="false"></textarea>
     <div class="confirm" style="margin-top:6px"><button class="btn" data-act="sv:in">Load this code</button><span id="svmsg" style="color:var(--mute);font-size:13px">${esc(lastMsg)}</span></div>` };
 };
 PLUG.wins.crate = () => { const c = crate(), ks = Object.keys(c.items);
-  return { title: 'Shift crate', html: ks.length ? `<p style="margin:0 0 10px;color:#d4c6aa">What your factory made while you were away.</p><div class="uns">${ks.map(k => `<span class="un">${img(k, 22)} ${c.items[k].toLocaleString()} ${esc(nm(k))}</span>`).join('')}</div><div class="confirm"><button class="btn primary" data-act="sv:take">Take what fits</button></div>` : '<p>The crate is empty.</p>' }; };
+  return { title: 'Shift crate', html: ks.length ? `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">What your factory made while you were away.</p><div class="uns">${ks.map(k => `<span class="un">${img(k, 22)} ${c.items[k].toLocaleString()} ${esc(nm(k))}</span>`).join('')}</div><div class="confirm"><button class="btn primary" data-act="sv:take">Take what fits</button></div>` : '<p>The crate is empty.</p>' }; };
 PLUG.acts.push(a => {
   if (a === 'saves') { code = ''; lastMsg = ''; K.openWin('saves'); return true; }
   if (a === 'crate') { K.openWin('crate'); return true; }

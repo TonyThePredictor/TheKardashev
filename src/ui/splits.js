@@ -94,7 +94,7 @@ PLUG.ev.push(ev => {
   if (hit) { RUN.lost++; store('kardashev-feat-run', RUN); }
 });
 PLUG.menu.push(() => plain() ? `<button class="btn" data-act="feats">Feats ${Object.keys(GOT).length}/${FEATS.length}</button><button class="btn" data-act="splits">Best times</button>` : '');
-PLUG.wins.feats = () => ({ title: 'Feats', html: `<p style="margin:0 0 10px;color:#d4c6aa">Side goals beside the milestones. They pay nothing: they are there to aim at. Kept in this browser across games.</p>${FEATS.map(f => {
+PLUG.wins.feats = () => ({ title: 'Feats', html: `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">Side goals beside the milestones. They pay nothing: they are there to aim at. Kept in this browser across games.</p>${FEATS.map(f => {
   let c = 0, t = 1; try { [c, t] = f.check(); } catch (e) {}
   const got = GOT[f.id], p = got ? 1 : Math.max(0, Math.min(1, c / t));
   return `<div class="fact" style="${got ? '' : 'background:rgba(255,255,255,.03);border-color:rgba(201,151,63,.35)'}"><div style="font:700 20px/1 var(--fc);color:${got ? 'var(--brass2)' : 'var(--mute)'};text-align:center">${got ? '✓' : Math.round(p * 100) + '%'}</div><div><b>${esc(f.name)}</b><small>${esc(f.text)}${got ? ' · done ' + esc(new Date(got.at).toLocaleDateString()) : ''}</small></div></div>`; }).join('')}` });
@@ -102,7 +102,7 @@ PLUG.wins.splits = () => {
   const wk = SP.week && K.week && SP.week.id === K.week.id ? SP.week.best : {};
   const rows = GOALS.filter(g => SP.best[g.id] !== undefined || AI[g.id]).map(g => { const ai = AI[g.id] || [], b = SP.best[g.id];
     return `<tr><td>${esc(g.name)}</td><td>${b !== undefined ? clock(b) : ''}</td><td>${wk[g.id] !== undefined ? clock(wk[g.id]) : ''}</td><td>${ai.length ? clock(ai[Math.floor(ai.length / 2)]) : ''}</td></tr>`; }).join('');
-  return { title: 'Best times', html: `<p style="margin:0 0 10px;color:#d4c6aa">Game time to each milestone. Weekly map ${esc(K.week ? K.week.id : '')} is the same map for every player this week. AI median: the middle time of ${Object.values(AI).reduce((a, b) => Math.max(a, b.length), 0)} benchmark runs by AI agents on the benchmark map.</p><div style="overflow-x:auto"><table class="ftab"><thead><tr><th>Milestone</th><th>Your best</th><th>This week</th><th>AI median</th></tr></thead><tbody>${rows}</tbody></table></div>` };
+  return { title: 'Best times', html: `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">Game time to each milestone. Weekly map ${esc(K.week ? K.week.id : '')} is the same map for every player this week. AI median: the middle time of ${Object.values(AI).reduce((a, b) => Math.max(a, b.length), 0)} benchmark runs by AI agents on the benchmark map.</p><div style="overflow-x:auto"><table class="ftab"><thead><tr><th>Milestone</th><th>Your best</th><th>This week</th><th>AI median</th></tr></thead><tbody>${rows}</tbody></table></div>` };
 };
 PLUG.acts.push(a => { if (a === 'feats' || a === 'splits') { K.openWin(a); return true; } return false; });
 K.feats = { FEATS, GOT, SP };

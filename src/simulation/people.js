@@ -338,7 +338,7 @@ function pplRivalLine(w, m, esc) {
 }
 function peopleWinHTML(esc) {
   const worlds = G.worlds.filter(w => homesOf(w).length);
-  let h = `<p style="margin:0 0 10px;color:#d4c6aa;font-size:14px">People live in homes. Fed and content, they move in and speed up the machines near their homes (up to +${PEOPLE.maxBoost * 100}%). Hungry, they leave; miserable, they strike and slow those machines down. A colony pod carries ${PEOPLE.colonists} of them to a new world.</p>`;
+  let h = `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa;font-size:14px">People live in homes. Fed and content, they move in and speed up the machines near their homes (up to +${PEOPLE.maxBoost * 100}%). Hungry, they leave; miserable, they strike and slow those machines down. A colony pod carries ${PEOPLE.colonists} of them to a new world.</p>`;
   if (!worlds.length) return h + `<p class="keep" style="color:var(--mute);font-size:14px">${G.tech.done.housing ? 'No homes yet. Craft a cottage and a farm (People group in the crafting menu).' : 'Research Housing to build cottages, farms, market halls and taverns.'}</p>`;
   for (const w of worlds) {
     const m = moraleOf(w), homes = homesOf(w), cap = homes.reduce((s, e) => s + homeCap(e), 0);

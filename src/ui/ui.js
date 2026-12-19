@@ -89,9 +89,13 @@ function toastHead(html) {
   if (plain(html).length <= 60) return html;
   const m = html.match(/^[^<]*?[.!?](?=\s)/); return m ? m[0] : html;
 }
-function toast(html, ms = 3600) {
-  const d = document.createElement('div'); d.className = 'toast card';
-  const head = ms >= 2500 && document.body.classList.contains('lean') ? toastHead(html) : html;
+let inNews = false; // true while the sim's own news is told (not an answer to something you did)
+function toast(html, ms = 3600, news = inNews) {
+  const d = document.createElement('div'); d.className = 'toast card' + (news ? ' news' : '');
+  const lean = document.body.classList.contains('lean');
+  // a phone mid-build: news waits in Messages, so only what answers your tap shows
+  if (lean && news && document.body.classList.contains('holding')) { if (ms >= 2500) logNote(html); return; }
+  const head = ms >= 2500 && lean ? toastHead(html) : html;
   d.innerHTML = head;
   if (head !== html) { d.classList.add('cut'); d.onclick = () => { d.classList.remove('cut'); d.onclick = null; d.innerHTML = html; d.appendChild(closeX(() => d.remove())); }; ms = Math.min(ms, 4500); }
   d.appendChild(closeX(() => d.remove())); $('toasts').appendChild(d);
@@ -463,8 +467,16 @@ function renderHotbar(force) {
   if (ui.bp) h.innerHTML = ui.bp.mode === 'capture' ? `<b>${ui.bp.copy ? 'Copy' : 'Capture'}</b>${ui.pad ? 'Hold A on one corner, let go on the other. B stops.' : touch ? 'Drag over the buildings to save. Hand stops.' : 'Drag over the buildings to save. Esc stops.'}`
     : `<b>${esc(bpIn ? bpIn.name : 'Blueprint')}</b>${ui.pad ? 'A stamps it · RT turns it · B stops' : touch ? 'Tap to stamp · Rotate turns it · Hand stops' : 'Click to stamp · R turns it · Esc stops'}`;
   else if (!h.hidden) { const B = BUILD[ui.cursor], two = touch && !ui.pad && !LINE_KINDS.has(B.kind);
-    const known = document.body.classList.contains('lean') && G.stats.built && G.stats.built[ui.cursor]; // a phone tells how to use a building until you have built one
-    h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${known ? '' : esc(handHint(ui.cursor))}${ui.pad ? ' <span class="hh">B puts it away</span>' : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
+    if (document.body.classList.contains('lean')) {
+      // a phone: the lit hotbar slot already says what you hold, so only a building you have never placed gets a line, and only how to place it
+      const line = LINE_KINDS.has(B.kind);
+      if (G.stats.built && G.stats.built[ui.cursor]) h.hidden = true;
+      else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${ui.pad ? 'A places it' : line ? 'Drag to lay a line' : 'Tap twice to place'}`;
+    } else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}${ui.pad ? ' <span class="hh">B puts it away</span>' : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
+  const holding = !!(ui.cursor || ui.bp);
+  // picking up a building on a phone clears the news off the map; it stays in Messages
+  if (holding && !document.body.classList.contains('holding') && document.body.classList.contains('lean')) $('toasts').querySelectorAll('.toast.news').forEach(t => t.remove());
+  document.body.classList.toggle('holding', holding);
   { const held = !!(ui.cursor || ui.bp), turns = !!(ui.bp ? ui.bp.mode === 'place' : ui.cursor && BUILD[ui.cursor] && BUILD[ui.cursor].rot);
     $('tHand').textContent = held ? 'Put away' : 'Hand'; $('tRot').style.visibility = !held || turns ? '' : 'hidden'; }
   $('hotbar').innerHTML = hotbarGrouped(list).map(([g, its]) => `<div class="grp"><i>${g}</i>${its.map(slot).join('')}</div>`).join('');
@@ -601,7 +613,7 @@ function renderWin(force) {
     if (!shown.length) html += `<p class="keep" style="color:var(--mute)">Nothing you can make matches “${esc(q)}”.</p>`;
     // one step ahead, as silhouettes: what research you can start now would let you make (its shape, and the research's name)
     const soon = !q && tab === 'All' ? nextItemIds().filter(it => RECIPES.some(r => r.out[it] && !r.by)).slice(0, 12) : [];
-    if (soon.length) html += `<h4>Next, with research</h4><div class="sils">${soon.map(it => `<span class="sil" data-tip="next:${it}"><img src="${iconURL(it)}" width="34" height="34" alt=""><small>${esc(TECH[itemNext(it)].name)}</small></span>`).join('')}</div>`;
+    if (soon.length) html += `<h4 class="dtl">Next, with research</h4><div class="sils dtl">${soon.map(it => `<span class="sil" data-tip="next:${it}"><img src="${iconURL(it)}" width="34" height="34" alt=""><small>${esc(TECH[itemNext(it)].name)}</small></span>`).join('')}</div>`;
     if (locked > soon.length && !q) html += `<div class="more dtl">${locked - soon.length} more things unlock with research further on. They appear here when you can make them.</div>`;
     html += '</div></div>';
   } else if (w === 'tech') {
@@ -1246,7 +1258,8 @@ function gainFloat(item, n) {
   const g = f || floats[floats.length - 1]; g.text = `+${g.n}${document.body.classList.contains('lean') ? '' : ' ' + name(item)}`;
 }
 // ---------- events from the sim ----------
-function drainEvents() {
+function drainEvents() { inNews = true; try { drainSim(); } finally { inNews = false; } }
+function drainSim() {
   for (const ev of G.events) {
     for (const f of PLUG.ev) try { f(ev); } catch (x) { console.error(x); }
     if (ev.type === 'gain') { gainFloat(ev.item, ev.n); sfx('mine', ev.item); }

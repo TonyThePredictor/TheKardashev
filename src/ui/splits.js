@@ -85,7 +85,7 @@ PLUG.frame.push(dt => {
   for (const f of FEATS) {
     if (GOT[f.id]) continue;
     let c, t; try { [c, t] = f.check(); } catch (e) { continue; }
-    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; store('kardashev-feats', GOT); K.toast(`<b>Feat: ${esc(f.name)}</b> ${esc(f.text)}.`, 5000); K.sfx('research'); }
+    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; store('kardashev-feats', GOT); K.toast(`<b>Feat: ${esc(f.name)}</b> ${esc(f.text)}.`, 5000, true); K.sfx('research'); }
   }
 });
 PLUG.ev.push(ev => {

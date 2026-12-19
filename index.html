@@ -125,7 +125,8 @@ body.demo #moment{display:none!important}
 #win #wi{margin-left:auto;margin-right:8px;font:italic 700 19px Georgia,serif;color:var(--mute)}body.details #win #wi{color:var(--brass2);border-color:var(--brass)}
 /* phones (body.lean): windows hide the explaining text until the i button is on; news toasts show their headline */
 body.lean:not(.details) #wb .dtl,body.lean:not(.details) #wb p[style*="--mute"]:not(.keep),body.lean:not(.details) #wb .desc,body.lean:not(.details) .tc p,body.lean:not(.details) .ladder span,body.lean:not(.details) .fact small,body.lean:not(.details) #wb .why{display:none}
-body.lean #tr .why{display:none}
+body.lean #tr .why,body.lean #hotbar .grp>i{display:none}body.lean #hotbar .grp{padding-top:0}
+body.lean.holding #hand:not([hidden])~#toasts,body.lean.holding #toasts{bottom:250px}
 .toast.cut{pointer-events:auto;cursor:pointer}.toast.cut::after{content:' …';color:var(--mute)}
 body.lean #pulse .ph,body.lean #pulse .pr svg{display:none}body.lean #tl:not(.min) #pulse:not([hidden]){display:flex;flex-wrap:wrap;gap:2px 12px}body.lean #pulse .pr{display:flex;gap:4px;margin:0}
 #wb{padding:14px 16px;overflow:auto}

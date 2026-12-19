@@ -85,28 +85,71 @@ function trace(item) {
 }
 
 // ---------- window ----------
+// One answer first (what holds the item back, and what to do), then the
+// chain from raw to finished as small steps, the limiting one marked.
 let cur = null;
+const KIND_WORD = { working: 'working', starved: 'waiting', blocked: 'full', power: 'no power' };
+const tcss = document.createElement('style');
+tcss.textContent = `.tr-ans{display:grid;grid-template-columns:44px 1fr;gap:12px;align-items:center;padding:12px 14px;border-radius:10px;background:rgba(240,176,64,.12);border:1px solid #f0b040}
+.tr-ans.ok{background:rgba(124,207,106,.1);border-color:#7ccf6a}.tr-ans.bad{background:rgba(255,90,74,.1);border-color:#ff5a4a}
+.tr-ans b{display:block;font-size:18px;line-height:1.25;color:var(--ink)}.tr-ans p{margin:2px 0 0;color:#d4c6aa}
+.tr-chain{display:flex;align-items:stretch;gap:6px;margin:14px 0 8px}
+.tr-step{flex:1 1 0;min-width:0;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.tr-step.lim{border-color:#f0b040;box-shadow:0 0 0 1px #f0b040 inset}
+.tr-step .tr-n{display:flex;gap:7px;align-items:center;font-weight:600}.tr-step .tr-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-step small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
+.tr-bar{display:flex;height:6px;border-radius:3px;overflow:hidden;margin:6px 0 2px;background:rgba(255,255,255,.08)}
+.tr-arr{align-self:center;color:var(--mute);font-size:18px}
+.tr-key{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute)}.tr-key i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+@media(max-width:700px){.tr-chain{flex-direction:column;gap:0}.tr-arr{transform:rotate(90deg);font-size:13px;line-height:14px}.tr-step{padding:7px 10px}.tr-ans b{font-size:16px}}`;
+document.head.appendChild(tcss);
+// the one thing to tell: what holds the item back, what to do, and where to look
+function answer(t) {
+  const L = t.chain[t.chain.length - 1], P = t.chain[t.chain.length - 2], it = lower(L.item), m = L.makers.length, by = L.by;
+  const makers = m ? plural(m, lower(L.type)) : '', users = P ? plural(2, lower(P.type)) : '';
+  if (!m) return { kind: 'bad', title: `Nothing makes ${it}`, fix: P ? `Your ${users} need it. Build something that makes it.` : 'Build something that makes it.', at: P ? near(P.by.starved.length ? P.by.starved : P.makers) : null };
+  if (by.power.length > m / 2 || (by.power.length && !by.working.length)) {
+    const fuel = by.power.some(e => e.status === 'nofuel');
+    return { kind: 'bad', title: `${by.power.length} of ${m} ${makers} have no ${fuel ? 'fuel' : 'power'}`, fix: fuel ? 'Feed them coal with inserters from a belt, or by hand.' : 'Put a power pole in reach, linked to your engines.', at: near(by.power) };
+  }
+  if (L.more) return { kind: 'warn', title: `Too few ${makers}`, fix: `All ${m} are busy. Build about ${L.more} more.`, at: near(by.working) };
+  if (P && (by.blocked.length || by.working.length)) return { kind: 'warn', title: `${cap(it)} does not reach the ${users}`, fix: 'Enough is made. Link them with belts and inserters.', at: near(by.blocked.length ? by.blocked : P.by.starved.length ? P.by.starved : L.makers) };
+  if (by.blocked.length > m / 2) return { kind: 'ok', title: `${by.blocked.length} of ${m} ${makers} are full`, fix: `Nothing takes the ${it} away. That is fine if you need no more.`, at: near(by.blocked) };
+  if (by.starved.length) return { kind: 'warn', title: `${by.starved.length} of ${m} ${makers} wait for input`, fix: 'Check what feeds them.', at: near(by.starved) };
+  return { kind: 'ok', title: `Nothing holds ${it} back`, fix: `${by.working.length} of ${m} ${makers} are working.`, at: near(L.makers) };
+}
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function stepLine(L) {
+  const m = L.makers.length; if (!m) return 'none built';
+  const top = ['power', 'starved', 'blocked'].find(k => L.by[k].length);
+  if (!top) return L.by.working.length === m ? 'all working' : `${L.by.working.length} of ${m} working`;
+  const fuel = top === 'power' && L.by.power.some(e => e.status === 'nofuel');
+  return `${L.by[top].length} of ${m} ${fuel ? 'no fuel' : KIND_WORD[top]}`;
+}
 PLUG.wins.trace = () => {
-  if (!cur) return { title: 'Bottleneck', html: '<p>Pick an item in Production (O) and press Trace.</p>' };
+  if (!cur) return { title: 'Why so slow?', html: '<p>Pick an item in Production (O) and press Trace.</p>' };
   cur = trace(cur.item); // fresh numbers every refresh
-  const last = cur.chain[cur.chain.length - 1];
-  const chip = (k, n) => n ? `<span class="un" style="border-color:${COLOR[k]}"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLOR[k]};margin-right:5px"></i>${n} ${k === 'working' ? 'working' : k === 'starved' ? 'waiting for input' : k === 'blocked' ? 'full' : k === 'power' ? 'no fuel or power' : 'other'}</span>` : '';
-  const rows = cur.chain.map((L, i) => `<div class="fact" style="${L === last ? 'border:1px solid var(--copper);border-radius:8px;padding:8px' : ''}">${img(L.item, 34)}<div><b>${i ? '↑ ' : ''}${esc(nm(L.item))}</b>
-    <small>${L.makers.length ? `${L.makers.length} ${esc(nm(L.type).toLowerCase())}${L.makers.length > 1 ? 's' : ''} · made ${fmt(L.made)}/min · used ${fmt(L.used)}/min · full speed ${fmt(L.cap)}/min` : ''}</small>
-    <div class="uns" style="margin:4px 0">${Object.keys(L.by).map(k => chip(k, L.by[k].length)).join('')}</div>
-    <small style="color:${L === last ? 'var(--ink, #f3e6c8)' : 'var(--mute)'}">${esc(L.verdict)}</small></div></div>`).join('');
-  return { title: `Why ${nm(cur.item).toLowerCase()}?`, html: `<p style="margin:0 0 10px;color:#d4c6aa">From ${esc(nm(cur.item).toLowerCase())} up its chain to the link that holds it back. The machines are ringed on the map: green working, amber waiting for input, blue full, red without fuel or power.</p>${rows}
-    <div class="confirm" style="margin-top:10px">${last.makers.length ? '<button class="btn primary" data-act="tracego">Show me the limit</button>' : ''}<button class="btn" data-act="traceoff">Clear the rings</button></div>` };
+  const last = cur.chain[cur.chain.length - 1], A = answer(cur); cur.ans = A;
+  const steps = cur.chain.slice().reverse().map(L => { const m = L.makers.length;
+    const bar = m ? Object.keys(L.by).filter(k => k !== 'other' && L.by[k].length).map(k => `<i style="flex:${L.by[k].length};background:${COLOR[k]}"></i>`).join('') : '';
+    return `<div class="tr-step${L === last && A.kind !== 'ok' ? ' lim' : ''}"><div class="tr-n">${img(L.item, 24)}<span>${esc(nm(L.item))}</span></div>
+      <div class="tr-bar">${bar}</div><small>${m ? `${m} ${esc(plural(m, lower(L.type)))} · ` : ''}${esc(stepLine(L))}</small></div>`; }).join('<span class="tr-arr">→</span>');
+  const kinds = new Set(); for (const L of cur.chain) for (const k in L.by) if (k !== 'other' && L.by[k].length) kinds.add(k);
+  const key = [...kinds].map(k => `<span><i style="background:${COLOR[k]}"></i>${KIND_WORD[k]}</span>`).join('');
+  const rings = performance.now() - cur.at < 30000;
+  return { title: `Why so slow? ${nm(cur.item)}`, html: `<div class="tr-ans ${A.kind === 'ok' ? 'ok' : A.kind === 'bad' ? 'bad' : ''}">${img(last.item, 40)}<div><b>${esc(A.title)}</b><p>${esc(A.fix)}</p></div></div>
+    <div class="tr-chain">${steps}</div>${key ? `<div class="tr-key">${key}</div>` : ''}
+    <div class="confirm" style="margin-top:12px">${A.at ? '<button class="btn primary" data-act="tracego">Show on map</button>' : ''}${rings ? '<button class="btn" data-act="traceoff">Hide rings</button>' : ''}</div>` };
 };
 PLUG.acts.push((a, e) => {
   if (a.startsWith('trace:')) { cur = trace(a.slice(6)); K.openWin('trace'); return true; }
-  if (a === 'tracego' && cur) { const L = cur.chain[cur.chain.length - 1], m = L.makers[0]; if (m) { K.closeWin(); K.ui.pan = { x: m.x + (m.w || 1) / 2, y: m.y + (m.h || 1) / 2, until: performance.now() + 4000 }; cur.at = performance.now(); } return true; }
+  if (a === 'tracego' && cur) { const m = (cur.ans && cur.ans.at) || cur.chain[cur.chain.length - 1].makers[0]; if (m) { K.closeWin(); K.ui.pan = { x: m.x + (m.w || 1) / 2, y: m.y + (m.h || 1) / 2, until: performance.now() + 4000 }; cur.at = performance.now(); } return true; }
   if (a === 'traceoff') { cur = null; K.closeWin(); return true; }
   return false;
 });
 // a machine's own panel: trace what it makes
 PLUG.entx = PLUG.entx || [];
-PLUG.entx.push(e => { const m = makes(e); return m ? `<div class="confirm" style="margin-top:8px"><button class="btn sm" data-act="trace:${esc(m.item)}">Why so slow? Trace ${esc(nm(m.item).toLowerCase())}</button></div>` : ''; });
+PLUG.entx.push(e => { const m = makes(e); return m ? `<div class="confirm" style="margin-top:8px"><button class="btn sm" data-act="trace:${esc(m.item)}">Why so slow?</button></div>` : ''; });
 
 // ---------- rings on the map ----------
 PLUG.draw = PLUG.draw || [];

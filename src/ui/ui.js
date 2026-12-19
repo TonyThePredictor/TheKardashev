@@ -131,9 +131,25 @@ const HAND = /^#bench/.test(location.hash) ? { mine: REACH, build: REACH } : { m
 function inReach(x, y, r = HAND.build) { return Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) <= r; }
 let farAt = 0;
 function tooFar(what) { const now = performance.now(); if (now - farAt < 1500) return; farAt = now; toast(`Too far to ${what}: walk next to it.`, 1500); sfx('deny'); }
-function ghostPos(t) {
-  const [w, h] = G.planet.dims(ui.cursor, ui.dir);
-  return { x: t.x - ((w - 1) >> 1), y: t.y - ((h - 1) >> 1) };
+function ghostPos(t, dir = ui.dir) {
+  const [w, h] = G.planet.dims(ui.cursor, dir);
+  return { x: t.x - ((w - 1) >> 1), y: t.y - ((h - 1) >> 1), dir };
+}
+// Pumps, water wheels, magma taps and gas skimmers only work facing water, lava or cloud. When the way they are held
+// does not fit the spot, turn them to a way that does, so a tap on the shore just works with no rotating (phones).
+// A tap on the water itself steps the pump onto the bank beside it, facing the tapped tile.
+const FACES = new Set(['pump', 'wheel', 'magma', 'skimmer']);
+function fitFacing(t) {
+  const P = G.planet, type = ui.cursor, fits = g => P.canPlace(type, g.x, g.y, g.dir);
+  const g = ghostPos(t); if (!FACES.has(BUILD[type].kind) || fits(g)) return g;
+  for (const k of [1, 3, 2]) { const c = ghostPos(t, (ui.dir + k) & 3); if (fits(c)) return c; }
+  if (BUILD[type].w === 1 && BUILD[type].h === 1) {
+    let best = null;
+    for (let d = 0; d < 4; d++) { const [dx, dy] = DIRS[d], c = { x: t.x - dx, y: t.y - dy, dir: d }; // stand on the bank, face the tap
+      if (fits(c)) { const far = Math.hypot(c.x + 0.5 - G.player.x, c.y + 0.5 - G.player.y); if (!best || far < best.far) best = { ...c, far }; } }
+    if (best) return { x: best.x, y: best.y, dir: best.dir };
+  }
+  return g;
 }
 // A click on a building opens it, whatever is in the hand. The exceptions: the wire tool, a blueprint, a spot
 // where the held thing fits (a train on a rail), and a line piece over its own kind (belt on belt), which lays on.
@@ -157,10 +173,10 @@ function updateHover() {
     const P = G.planet;
     ui.ghost = { tile: true, type: ui.cursor, x: t.x, y: t.y, dir: 0, ok: !tileItemCheck(P, ui.cursor, t.x, t.y) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 && !(Math.floor(G.player.x) === t.x && Math.floor(G.player.y) === t.y) };
   } else if (ui.cursor) {
-    const g = ghostPos(t);
-    const [gw, gh] = G.planet.dims(ui.cursor, ui.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
+    const g = fitFacing(t);
+    const [gw, gh] = G.planet.dims(ui.cursor, g.dir), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole'].includes(BUILD[ui.cursor].kind);
     const onPlayer = solid && p.x + 0.3 > g.x && p.x - 0.3 < g.x + gw && p.y + 0.3 > g.y && p.y - 0.2 < g.y + gh;
-    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: ui.dir, onPlayer, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, ui.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
+    ui.ghost = { type: ui.cursor, x: g.x, y: g.y, dir: g.dir, onPlayer, ok: (ITEMS[ui.cursor].train ? !!railAt(G.planet, g.x, g.y) && !trainOnTile(G.planet, g.x, g.y) : !onPlayer && G.planet.canPlace(ui.cursor, g.x, g.y, g.dir)) && inReach(t.x, t.y) && (G.inv[ui.cursor] || 0) > 0 };
   } else ui.ghost = null;
   ui.over = overBuilding(t); if (ui.over && ui.cursor) ui.ghost = null; // over a building the click opens it: no ghost
   cv.style.cursor = ui.over ? 'pointer' : 'crosshair';
@@ -369,7 +385,7 @@ cv.addEventListener('touchstart', e => {
     // a single building is set down in two taps: the first shows where it will go (drag to move it), a tap on that
     // spot places it. Line pieces paint as the finger drags, and a tap on a building opens it.
     const B = ui.cursor && BUILD[ui.cursor], g0 = ui.tapGhost, tt = tileAt(x, y);
-    if (g0 && tt.x >= g0.x && tt.x < g0.x + g0.w && tt.y >= g0.y && tt.y < g0.y + g0.h) { ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(g0.mx, g0.my); return; }
+    if (g0 && ((tt.x >= g0.x && tt.x < g0.x + g0.w && tt.y >= g0.y && tt.y < g0.y + g0.h) || (tt.x === g0.tx && tt.y === g0.ty))) { ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(g0.mx, g0.my); return; }
     aimAt(x, y);
     if (!ui.bp && B && !dragLine(B) && !ITEMS[ui.cursor].wire && !ITEMS[ui.cursor].tile && !ui.over) { tGesture = { mode: 'aim' }; return; }
     ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(x, y); return;
@@ -393,7 +409,7 @@ function touchEnd(e) {
   if (g.mode === 'wait') { clearTimeout(g.timer); primaryDown(g.x, g.y); primaryUp(); }
   else if (g.mode === 'mine') secondaryUp();
   else if (g.mode === 'place') primaryUp();
-  else if (g.mode === 'aim') { const gh = ui.ghost; ui.tapGhost = gh && !gh.tile ? { x: gh.x, y: gh.y, w: G.planet.dims(gh.type, gh.dir)[0], h: G.planet.dims(gh.type, gh.dir)[1], mx: ui.mouse.x, my: ui.mouse.y } : null; }
+  else if (g.mode === 'aim') { const gh = ui.ghost; ui.tapGhost = gh && !gh.tile ? { x: gh.x, y: gh.y, w: G.planet.dims(gh.type, gh.dir)[0], h: G.planet.dims(gh.type, gh.dir)[1], mx: ui.mouse.x, my: ui.mouse.y, tx: ui.hover.x, ty: ui.hover.y } : null; }
 }
 cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
 

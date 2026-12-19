@@ -453,7 +453,7 @@ function ruinsWinHTML(esc) {
   const known = st.sites.filter(s => s.seen);
   const worlds = [...new Set(known.map(s => s.w))].sort((a, b) => (b === here) - (a === here));
   h += '<h4>Ruins you know of</h4>';
-  if (!known.length) h += `<p style="color:var(--mute);margin:0">None yet. Walk out from your base: they show as rings of grey standing stones.${G.tech.done['thren-glyphs'] ? '' : ' Thren glyphs mark every ruin on your worlds.'}</p>`;
+  if (!known.length) h += `<p class="keep" style="color:var(--mute);margin:0">None yet. Walk out from your base: they show as rings of grey standing stones.${G.tech.done['thren-glyphs'] ? '' : ' Thren glyphs mark every ruin on your worlds.'}</p>`;
   for (const wid of worlds) {
     h += `<div style="font-size:13px;color:var(--mute);margin:8px 0 2px">${esc(PLANET[wid].name)}${wid === here ? ' (here)' : ''}</div>`;
     for (const s of known.filter(q => q.w === wid)) {
@@ -469,7 +469,7 @@ function ruinsWinHTML(esc) {
   if (rv.length) h += `<p style="font-size:13px;margin:8px 0 0;color:#d4c6aa">${rv.map(r => `${esc(rivalCap(r))} hold ${r.relics}`).join(' · ')}. Assimilate a people and its relics are yours.</p>`;
   h += '<h4 style="margin-top:14px">Thren research</h4><div style="font-size:13px">' + TECHS.filter(t => t.thren).map(t => `<div style="padding:2px 0">${G.tech.done[t.id] ? '✓' : techAvailable(t) ? '○' : '·'} <b>${esc(t.name)}</b> <span style="color:var(--mute)">${t.units} relic${t.units > 1 ? 's' : ''}${Object.keys(t.cost).length > 1 ? ' and packs' : ''}</span></div>`).join('') + '</div>';
   h += '<h4 style="margin-top:14px">The Call</h4>';
-  if (!c.heardAt) h += `<p style="color:var(--mute);margin:0">${spireUp() ? 'The spire on Ember is silent. It points at an empty patch of sky.' : 'Nothing yet.'}</p>`;
+  if (!c.heardAt) h += `<p class="keep" style="color:var(--mute);margin:0">${spireUp() ? 'The spire on Ember is silent. It points at an empty patch of sky.' : 'Nothing yet.'}</p>`;
   else {
     h += `<p style="margin:0 0 6px">From Vigil, ${THREN.vigil.ly} light-years out. ${c.decoded >= THREN.decode ? 'Read in full.' : `${Math.floor(callFrac() * 100)}% read. ${!G.tech.done['deep-listening'] ? 'Research Deep listening for listening dishes.' : !spireUp() ? 'Uncover the spire on Ember: it points the dishes.' : 'Listening dishes read it.'}`}</p><div class="bar"><i style="width:${callFrac() * 100}%"></i></div>`;
     for (let i = 0; i < c.frags; i++) h += `<p style="font-size:14px;margin:6px 0 0;color:#e8dcc0;font-style:italic">${esc(FRAGMENTS[i])}</p>`;

@@ -163,6 +163,7 @@ function traitCanPlace(P, type, x, y, dir) {
 }
 function placeRule(type) { // a line for the tooltip when a placement fails
   const b = BUILD[type]; if (!b) return '';
+  if (b.kind === 'pump' || b.kind === 'wheel') return 'Put it on land next to water.';
   if (b.kind === 'magma') return 'Face it against lava on Ashen.';
   if (b.kind === 'skimmer') return 'Put it on a deck edge on Moru, facing the clouds.';
   return '';

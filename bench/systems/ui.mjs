@@ -66,6 +66,19 @@ export const UI = [
     K.setCursor(null); const t = G.time; ST.run(2);
     return [placed.length > 80 && G.time > t + 1.9, `${clicks} clicks on ${placed.length} kinds of building with ${hands.length} different things in hand, ${held} placeable things each taken in hand and clicked on open ground: nothing broke`];
   } },
+  // an offshore pump held facing the wrong way still goes down on a shore: it turns to face the water. A tap on the
+  // water puts it on the bank beside the tap. Away from water a tap says why in a few words, and places nothing.
+  { name: 'pump-faces-water', run() {
+    ST.yard({ w: 10, h: 10 }); const K = KARDASHEV, P = G.planet, gx = ST.X0 + 20, gy = ST.Y0 + 30, cx = innerWidth / 2, cy = innerHeight / 2; ST.ground(gx - 8, gy - 6, 16, 14);
+    for (let y = gy - 3; y <= gy + 5; y++) for (let x = gx + 1; x <= gx + 3; x++) { const k = P.idx(x, y); P.tile[k] = T_WATER; P.feat[k] = 0; P.ore[k] = 0; P.changed.add(k); }
+    G.inv['offshore-pump'] = 5; const tap = (x, y) => { K.cam.x = x + 0.5; K.cam.y = y + 0.5; G.player.x = gx - 1.5; G.player.y = gy + 0.5; K.setCursor('offshore-pump'); K.ui.dir = N; K.aimAt(cx, cy); K.primaryDown(cx, cy); K.primaryUp(); ST.tick(1); };
+    const toast = () => [...document.querySelectorAll('.toast')].map(t => t.innerText).join(' | ');
+    tap(gx, gy); const a = P.entAt(gx, gy);
+    tap(gx + 1, gy + 2); const b = P.entAt(gx, gy + 2);
+    tap(gx - 5, gy); const c = P.entAt(gx - 5, gy), said = toast(); K.setCursor(null); ST.run(2);
+    const wet = e => e && e.k === 'pump' && e.dir === E && e.status === 'working';
+    return [wet(a) && wet(b) && !c && /next to water/.test(said), `held facing north on an east shore: ${a ? 'placed facing ' + 'NESW'[a.dir] + ', ' + a.status : 'not placed'}; a tap on the water: ${b ? 'on the bank facing ' + 'NESW'[b.dir] + ', ' + b.status : 'not placed'}; away from water: ${c ? 'placed' : 'nothing placed'}, says "${said.replace(/\s+/g, ' ').slice(0, 80)}"`];
+  } },
   // the picture: every building drawn at every zoom, by day and night, in every storm, underground, on every world, in space and on the galaxy map
   { name: 'draws-everything', run() {
     ST.yard({ w: 70, h: 60 }); ST.allTechs(); const K = KARDASHEV, types = Object.keys(BUILD).filter(t => !['wagon', 'train'].includes(BUILD[t].kind)); let col = 0, row = 0, tall = 0, frames = 0;

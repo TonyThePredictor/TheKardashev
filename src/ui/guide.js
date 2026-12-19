@@ -226,6 +226,7 @@ function hotbarGrouped(list) {
 function handHint(it) {
   const b = BUILD[it] || {}, k = b.kind;
   const H = { drill: b.burner ? 'Place on ore. Needs coal.' : 'Place on ore.', furnace: b.burner ? 'Ore in, plates out. Needs coal.' : 'Ore in, plates out.', belt: 'Drag to lay a line.', inserter: 'Moves items from back to front.', chest: 'Stores items.', pole: 'Powers machines in its square.', pump: 'Place on the shore, facing water.', boiler: 'Water and coal in, steam out.', engine: 'Steam in, power out.', lab: 'Needs power and research packs.', assembler: 'Pick a recipe, then feed it.', stairs: 'Go down from here.', splitter: 'Splits or joins belts.', rail: 'Drag to lay track.' };
+  if (b.tunnel) return `Two facing the same way, up to ${b.tunnel - 1} apart.`;
   if (H[k]) return H[k];
   const d = DESC[it] ? DESC[it].split('. ')[0].replace(/\.$/, '') + '.' : '';
   return d.length <= 70 ? d : ''; // a long description belongs in the tooltip, not over the map

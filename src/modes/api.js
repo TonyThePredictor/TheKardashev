@@ -87,6 +87,7 @@ function entInfo(e) {
   if (e.k === 'stairs') o.leads = e.down ? 'down' : 'up';
   if (e.k === 'inserter') { const en = inserterEnds(e); o.takesFrom = [en.sx, en.sy]; o.dropsOn = [en.tx, en.ty]; if (BUILD[e.type].sort) o.filter = e.filter || null; if (e.hand) o.holding = { item: e.hand, n: e.hn || 1 }; const g = gripOf(BUILD[e.type]); if (g > 1) o.carriesPerSwing = g; }
   if (e.k === 'splitter') { o.favours = e.prio || null; o.filter = e.filter || null; }
+  if (e.k === 'belt' && BUILD[e.type].tunnel) { o.tunnel = tunnelText(e); if (e.role === 'in') o.underground = e.items.filter(i => i.pos > 1).length; }
   if (e.k === 'drill') { const A = drillArea(e); o.minesArea = { from: A[0], to: A[A.length - 1] }; if (e.extra) o.extraHeld = e.extra; }
   if (e.k === 'lift') o.carries = e.down
     ? 'Top end. Items put in here ride DOWN to the layer below. Items sent up from below wait here under arrived: take them, or let an inserter empty it. The top needs power. "Up the shaft" counts only items carried up, so feed the bottom end.'
@@ -215,7 +216,7 @@ const seenItem = k => !!ITEMS[k] && ((G.inv[k] || 0) > 0 || itemKnown(k));
 const seenId = k => seenItem(k) || (!!RECIPE[k] && (recipeUnlocked(RECIPE[k]) || techShown(TECH[RECIPE[k].tech]))) || (!!TECH[k] && techShown(TECH[k]));
 const unmet = (item, pool) => { const t = ITEMS[item] && itemNext(item); return t ? `${item} is not open yet: research ${TECH[t].name} (${t}) brings it` : `unknown item ${item}` + idHint(item, pool); };
 function idHint(id, ids) {
-  ids = ids.filter(seenId);
+  ids = ids.filter(k => k !== id && seenId(k));
   const w = String(id || '').toLowerCase().split(/[^a-z0-9]+/).filter(x => x.length > 2);
   const m = ids.filter(k => w.some(x => k.includes(x) || x.includes(k))).slice(0, 6);
   return m.length ? `; did you mean ${m.join(', ')}?` : '';
@@ -529,14 +530,17 @@ const API = {
       for (const dd of [d, (d + 2) & 3]) for (let k = 1; !t && k <= 6; k++) { const tx = x + DIRS[dd][0] * k, ty = y + DIRS[dd][1] * k; if (!railAt(P, tx, ty)) break; t = placeTrain(P, tx, ty, dd === d ? d : (d + 2) & 3); }
       if (!t) t = placeTrain(P, x, y, (d + 2) & 3);
       if (!t) { let n = 0; const seen = new Set(), st = [[x, y]]; while (st.length && n < 50) { const [cx, cy] = st.pop(), k = cx + ',' + cy; if (seen.has(k) || !railAt(P, cx, cy)) continue; seen.add(k); n++; for (const nb of railNbrs(P, cx, cy)) st.push(nb); } return fail(`a train needs 5 rail tiles in a row (a locomotive at each end and 2 wagons): the rail at ${x},${y} joins ${n} rail tile${n === 1 ? '' : 's'}`); } invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place'); return { ok: true, train: t.id, on: `${t.trail[0].join(',')} to ${t.trail[t.trail.length - 1].join(',')}` }; }
+    const tun = BUILD[item].tunnel && BUILD[item].kind === 'belt';
     const e = BUILD[item].link ? P.placeLinked(item, x, y, d) : P.place(item, x, y, d);
     invTake(G.inv, item); bump(G.stats.built, item); K.sfx('place');
+    // pair it now, so the answer can say which end it is; a pair it breaks gives what was under the ground to the pockets
+    if (tun) tunnelRepair();
     const j = beltAutoJoin(P, e, end);
     const rv = rivalHere(), live = rv && rv.contact && rivalAlive(rv) && rv.state !== 'assimilated' && worldOf(rv.w) && worldOf(rv.w).layers[0] === P;
     const land = live ? rv.claim - Math.hypot(e.x - rv.hx, e.y - rv.hy) : null, vey = live ? (/^the /i.test(rv.name) ? '' : 'the ') + rv.name : '';
     const theirLand = land === null ? null : land > 0 ? `${e.x},${e.y} is ${Math.ceil(land)} tiles inside ${vey}'s land (${Math.round(rv.claim)} tiles round their capital at ${rv.hx},${rv.hy}; it grows with their industry, up to 42): each building you put down there lowers relations 0.6 a minute`
       : rv.claim - land < 42 ? `${e.x},${e.y} is ${Math.ceil(-land)} tiles outside ${vey}'s land, which grows with their industry up to 42 tiles round their capital at ${rv.hx},${rv.hy}` + (() => { const s = landSoon(rv).list.find(x => x.e === e); return s ? `: it reaches here in about ${Math.max(1, Math.round(s.inSeconds / 60))} minutes (then 0.18 a minute)` : ''; })() : null;
-    return { ok: true, building: entInfo(e), entity: e, ...(theirLand ? { theirLand } : {}), ...(j ? { joined: `turned the belt at ${j.turned.x},${j.turned.y} to face ${['north', 'east', 'south', 'west'][j.dir]} so the belts meet in a corner` } : {}) };
+    return { ok: true, building: entInfo(e), entity: e, ...(theirLand ? { theirLand } : {}), ...(j ? { joined: `turned the belt at ${j.turned.x},${j.turned.y} to face ${['north', 'east', 'south', 'west'][j.dir]} so the belts meet in a corner` } : {}), ...(tun ? { tunnel: tunnelText(e) } : {}) };
   },
   // everything the game's tooltips tell a person about an item or building
   itemInfo(item) {
@@ -568,7 +572,7 @@ const API = {
     }
     return placed ? { ok: true, placed, dir: d, ...(joined.length ? { joined } : {}), ...(skipped.length ? { skipped: skipped.slice(0, 8) } : {}), left: G.inv[item] || 0 } : fail(skipped.length ? skipped[0].why : 'nothing placed');
   },
-  rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; return { ok: true, building: entInfo(e) }; },
+  rotate(x, y) { need(); const e = G.planet.entAt(x, y); if (!e || !BUILD[e.type].rot || e.w !== e.h) return fail('nothing rotatable there'); tunnelEmpty(e); e.dir = (e.dir + 1) & 3; G.planet.dirty = true; if (BUILD[e.type].tunnel && e.k === 'belt') tunnelRepair(); return { ok: true, building: entInfo(e) }; },
   craft(recipe, count = 1) {
     need(); const r = RECIPE[recipe]; if (!r || !seenId(recipe)) return fail(`unknown recipe ${recipe}` + idHint(recipe, RECIPES.map(q => q.id)) + ' (kardashev_recipes lists the unlocked ones)');
     if (r.by) return fail(r.by === 'silo' ? 'rocket parts are built inside a rocket silo' : 'smelted in a furnace, not crafted by hand');

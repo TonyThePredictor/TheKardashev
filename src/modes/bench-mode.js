@@ -40,7 +40,7 @@ if (/bench/.test(location.hash) && !/^#replay/.test(location.hash)) {
   const rec = { lines: [], bytes: 0, prev: null, next: 0, every: 60, path: [], last: null, goal: 0, tech: 0 };
   const put = o => { const l = JSON.stringify(o); rec.lines.push(l); rec.bytes += l.length + 1; };
   const runId = new Date().toISOString().replace(/[:.]/g, '-') + '_' + SCENARIO.id + '_human';
-  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 22, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
+  put({ type: 'start', id: runId, scenario: SCENARIO.id, player: 'You', kind: 'human', rng: 2, recording: 'snapshots', config: { seed: SCENARIO.seed, rules: 23, maxGameSeconds: SCENARIO.maxGameSeconds }, at: new Date().toISOString() });
   function snapNow() {
     if (!window.KSNAP) return;
     try {

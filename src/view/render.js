@@ -271,7 +271,7 @@ function drawItem(g, item, x, y, s) {
 }
 
 // ---------- entity drawing ----------
-const BELT_COL = { 'belt': '#c99a2e', 'fast-belt': '#c2473a', 'belt-tunnel': '#c99a2e', 'splitter': '#c2473a' };
+const BELT_COL = { 'belt': '#c99a2e', 'fast-belt': '#c2473a', 'belt-tunnel': '#c99a2e', 'fast-belt-tunnel': '#c2473a', 'splitter': '#c2473a' };
 function beltPath(e, px, py, S) {
   // quadratic path from entry edge midpoint, via centre, to exit edge midpoint
   const cx = px + S / 2, cy = py + S / 2, [dx, dy] = DIRS[e.dir];
@@ -331,6 +331,27 @@ function drawBeltJoin(c, e, px, py, S) {
     c.fillStyle = BELT_COL[e.type]; c.fillRect(-S * 0.45, -S * 0.005, S * 0.9, S * 0.075);
     c.restore();
   }
+}
+// a belt tunnel in hand: the end it would pair with (a dashed line under the ground), or, alone, the tiles
+// ahead where its way out may go; an end whose pair it would break is marked red
+function drawTunnelPreview(c, gh, dir, pv, ox, oy, S) {
+  const [dx, dy] = DIRS[dir], cx = ox + (gh.x + 0.5) * S, cy = oy + (gh.y + 0.5) * S, r = BUILD[gh.type].tunnel;
+  c.save(); c.lineWidth = Math.max(1.5, S * 0.07); c.setLineDash([S * 0.18, S * 0.14]);
+  if (pv.mate) {
+    c.strokeStyle = 'rgba(120,230,140,.9)'; c.beginPath(); c.moveTo(cx, cy); c.lineTo(ox + (pv.mate.x + 0.5) * S, oy + (pv.mate.y + 0.5) * S); c.stroke();
+    c.setLineDash([]); c.strokeRect(ox + pv.mate.x * S + 2, oy + pv.mate.y * S + 2, S - 4, S - 4);
+  } else {
+    c.strokeStyle = 'rgba(242,210,122,.75)';
+    for (let k = 1; k <= r; k++) c.strokeRect(ox + (gh.x + dx * k) * S + 3, oy + (gh.y + dy * k) * S + 3, S - 6, S - 6);
+  }
+  if (pv.lost) { c.setLineDash([]); c.strokeStyle = 'rgba(240,70,60,.9)'; const lx = ox + pv.lost.x * S, ly = oy + pv.lost.y * S; c.beginPath(); c.moveTo(lx + S * 0.2, ly + S * 0.2); c.lineTo(lx + S * 0.8, ly + S * 0.8); c.moveTo(lx + S * 0.8, ly + S * 0.2); c.lineTo(lx + S * 0.2, ly + S * 0.8); c.stroke(); }
+  c.restore();
+}
+// paired tunnel ends: a dashed line where the belt runs under the ground (shown while a tunnel is in hand or pointed at)
+function drawTunnelLinks(c, vis, ox, oy, S, only) {
+  c.save(); c.lineWidth = Math.max(1.5, S * 0.06); c.setLineDash([S * 0.18, S * 0.14]); c.strokeStyle = 'rgba(242,210,122,.7)';
+  for (const e of vis) if (e.role === 'in' && e.mate && (!only || e === only || e.mate === only)) { c.beginPath(); c.moveTo(ox + (e.x + 0.5) * S, oy + (e.y + 0.5) * S); c.lineTo(ox + (e.mate.x + 0.5) * S, oy + (e.mate.y + 0.5) * S); c.stroke(); }
+  c.restore();
 }
 // a hood over the half of the tile where items go under (way in) or come up (way out)
 function drawTunnelHood(c, e, px, py, S) {
@@ -1384,6 +1405,7 @@ function draw(time, ui) {
   for (const e of vis) if (e.k === 'drill' && e.status === 'notarget') dropMark(ctx, e, ox, oy, S, 0.7 + 0.3 * Math.sin(time / 300));
   if (ui.hover) {
     const h = ui.hover;
+    { const cb = ui.cursor && BUILD[ui.cursor], he = !cb && P.entAt(h.x, h.y); if (cb && cb.tunnel && cb.kind === 'belt') drawTunnelLinks(ctx, vis, ox, oy, S); else if (he && he.k === 'belt' && he.role) drawTunnelLinks(ctx, [he.role === 'in' ? he : he.mate], ox, oy, S); }
     if (ui.ghost) {
       const gh = ui.ghost;
       if (gh.tile) { ctx.fillStyle = gh.ok ? 'rgba(120,90,60,.75)' : 'rgba(240,70,60,.3)'; ctx.fillRect(ox + gh.x * S, oy + gh.y * S, S, S); }
@@ -1391,7 +1413,9 @@ function draw(time, ui) {
       const [w, hh] = P.dims(gh.type, gh.dir), gx = ox + gh.x * S, gy = oy + gh.y * S;
       ctx.globalAlpha = 0.6;
       const fake = { type: gh.type, k: BUILD[gh.type].kind, w, h: hh, dir: BUILD[gh.type].rot ? gh.dir : 0, anim: 0, items: [], inFrom: -1, phase: 0, t: 0, load: 0 };
+      const tpv = BUILD[gh.type].tunnel && fake.k === 'belt' ? tunnelPreview(P, gh.type, gh.x, gh.y, fake.dir) : null; if (tpv) fake.role = tpv.role;
       drawEntity(ctx, fake, gx, gy, S, time); if (fake.k === 'inserter') drawInserterArm(ctx, fake, gx, gy, S);
+      if (tpv) drawTunnelPreview(ctx, gh, fake.dir, tpv, ox, oy, S);
       // a drill that mines wider than it stands: the square it will mine
       if (BUILD[gh.type].area) { const A = BUILD[gh.type].area, ax = gx + Math.floor((w - A) / 2) * S, ay = gy + Math.floor((hh - A) / 2) * S; ctx.save(); ctx.globalAlpha = 0.8; ctx.setLineDash([S * 0.2, S * 0.15]); ctx.strokeStyle = '#7fd0ff'; ctx.lineWidth = Math.max(1, S * 0.05); ctx.strokeRect(ax, ay, A * S, A * S); ctx.restore(); }
       // a long-arm inserter: where it takes from and drops to

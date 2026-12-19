@@ -128,6 +128,7 @@ const ITEMS = {
   'storage-tank':    { name: 'Storage tank',       stack: 20,  place: 'storage-tank' },
   'splitter':        { name: 'Splitter',           stack: 50,  place: 'splitter' },
   'belt-tunnel':     { name: 'Belt tunnel',        stack: 50,  place: 'belt-tunnel' },
+  'fast-belt-tunnel': { name: 'Fast belt tunnel',  stack: 50,  place: 'fast-belt-tunnel' },
   'burner-inserter': { name: 'Burner inserter',    stack: 50,  place: 'burner-inserter' },
   'inserter':        { name: 'Inserter',           stack: 50,  place: 'inserter' },
   'fast-inserter':   { name: 'Fast inserter',      stack: 50,  place: 'fast-inserter' },
@@ -166,6 +167,7 @@ const BUILD = {
   'splitter':        { kind: 'splitter', w: 2, h: 1, speed: 3.75,  rot: true },
   // place two facing the same way, up to 4 tiles apart: items go under whatever is between
   'belt-tunnel':     { kind: 'belt',     w: 1, h: 1, speed: 1.875, rot: true, tunnel: 5 },
+  'fast-belt-tunnel': { kind: 'belt',    w: 1, h: 1, speed: 3.75,  rot: true, tunnel: 5 },
   'burner-inserter': { kind: 'inserter', w: 1, h: 1, rate: 0.6,  burner: true, power: 94e3, rot: true, color: '#5b4a3a' },
   'inserter':        { kind: 'inserter', w: 1, h: 1, rate: 0.83, elec: true, power: 13e3, rot: true, color: '#d9a62e' },
   'fast-inserter':   { kind: 'inserter', w: 1, h: 1, rate: 2.3,  elec: true, power: 46e3, rot: true, color: '#3f7fc4' },
@@ -270,6 +272,7 @@ const RECIPES = [
   { id: 'storage-tank',   out: { 'storage-tank': 1 },   in: { 'iron-plate': 20, 'steel-plate': 5 }, t: 3, tech: 'steel' },
   { id: 'splitter',       out: { 'splitter': 1 },       in: { 'circuit': 5, 'iron-plate': 5, 'belt': 4 }, t: 1, tech: 'logistics' },
   { id: 'belt-tunnel',    out: { 'belt-tunnel': 2 },    in: { 'iron-plate': 10, 'belt': 5 }, t: 1, tech: 'logistics' },
+  { id: 'fast-belt-tunnel', out: { 'fast-belt-tunnel': 2 }, in: { 'iron-gear': 20, 'belt-tunnel': 2 }, t: 1, tech: 'logistics' },
   { id: 'long-inserter',  out: { 'long-inserter': 1 },  in: { 'inserter': 1, 'iron-gear': 1, 'iron-plate': 1 }, t: 0.5, tech: 'long-inserters' },
   { id: 'sorting-inserter', out: { 'sorting-inserter': 1 }, in: { 'inserter': 1, 'circuit': 4 }, t: 0.5, tech: 'sorting-inserters' },
   { id: 'fast-inserter',  out: { 'fast-inserter': 1 },  in: { 'circuit': 2, 'inserter': 1, 'iron-plate': 2 }, t: 0.5, tech: 'fast-inserter' },
@@ -680,7 +683,7 @@ const GOALS = [
 const STARTING_KIT = { 'burner-drill': 1, 'stone-furnace': 1, 'iron-plate': 8, 'wood': 4, 'coal': 5 };
 // What the hotbar offers, in order. Keys 1..0.
 const HOTBAR = ['belt', 'burner-inserter', 'inserter', 'burner-drill', 'electric-drill', 'stone-furnace', 'workshop', 'mine-stairs', 'chest', 'pole', 'assembler', 'lab',
-  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'long-inserter', 'sorting-inserter', 'iron-chest', 'assembler-2',
+  'mine-lift', 'newcomen-pump', 'landing-pad', 'beam-receiver', 'planet-breaker', 'star-forge', 'fabricator', 'electric-furnace', 'booster-tower', 'drone-dock', 'provider-chest', 'requester-chest', 'rail', 'road', 'train-stop', 'freight-train', 'semaphore', 'junction-semaphore', 'signal-wire', 'dial-box', 'comparator', 'reckoner', 'signal-lamp', 'battery-bank', 'oil-well', 'distiller', 'reactor-vat', 'timber-prop', 'landfill', 'offshore-pump', 'boiler', 'steam-engine', 'fast-belt', 'splitter', 'belt-tunnel', 'fast-belt-tunnel', 'pipe', 'pipe-tunnel', 'storage-tank', 'fast-inserter', 'long-inserter', 'sorting-inserter', 'iron-chest', 'assembler-2',
   'steel-furnace', 'solar-panel', 'rocket-silo', 'lightning-rod', 'force-field', 'scrubber', 'centrifuge', 'fission-reactor', 'fusion-reactor', 'compute-farm', 'oversight-center', 'trade-post', 'stone-wall', 'gun-tower', 'laser-tower', 'barracks'];
 
 // What each thing is and what it is for (tooltips, windows, agent tools).
@@ -707,7 +710,8 @@ const DESC = {
   'pipe-tunnel': 'Place two facing the same way, up to 9 tiles apart, to run a pipe under belts and buildings.',
   'storage-tank': 'Holds 25,000 units of one fluid. Buffers oil and water between machines.',
   'splitter': 'Two tiles wide. Takes items from the belts behind it and shares them between the belts in front, lane by lane. If one side is blocked, everything goes to the other. Click it to favour one output (it fills that side first) and, if you like, send one item only to that side and everything else to the other.',
-  'belt-tunnel': 'Place two facing the same way, up to 4 tiles apart. The first takes items under the ground, the second brings them back up. Use it to cross other belts.',
+  'belt-tunnel': 'Place two facing the same way, up to 4 tiles apart. Items go under at the first and come up at the second. Use it to cross belts or pass under buildings.',
+  'fast-belt-tunnel': 'A belt tunnel at fast-belt speed. Pairs only with another fast belt tunnel.',
   'burner-inserter': 'Grabs items from the tile behind it and drops them in front. Burns coal: give it a few by hand, and it feeds itself from any fuel it handles.',
   'inserter': 'Grabs items from the tile behind it and drops them in front. Runs on electricity.',
   'long-inserter': 'Reaches two tiles: grabs from two tiles behind it and drops two tiles in front, over a belt or a gap. Runs on electricity.',

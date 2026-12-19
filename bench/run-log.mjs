@@ -63,10 +63,18 @@ export const SCENARIOS = {
   //   Thinking sand) ask for a closed loop on chemistry and logic pack research (50 milestones); state goal.closestLoop names
   //   the lab nearest to a closed loop and what breaks its chain; hand-time, hand-fed, idle and stalled-loop reminders name
   //   the first gap in the chain
-  'steam-sprint': { seed: 20261205, rules: 21, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  // rules v21: the drill is milestone 1 and the starting kit has 5 coal
+  // rules v22: the loop check follows an inserter (or sorting inserter) lifting items off one belt onto another, and
+  //   chests filled by a self-fed chain; a chemical machine stopped by a full output fluid gets an idle reminder
+  //   that names the fluid
+  'steam-sprint': { seed: 20261205, rules: 22, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
+  // the benchmark map with no time limit (Nuno 2026-12-18: runs have no time limit from now on): no budget of
+  // actions or game time; the run ends only when no milestone has come for 8 hours of game time (a stall)
+  'open-climb': { seed: 20261205, rules: 22, maxActions: 1e6, maxGameSeconds: 1e7, stallSeconds: 8 * 3600,
+    about: 'New game on seed 20261205 with no time limit. Climb as many milestones as you can; the run ends only when 8 hours of game time pass with no new milestone. A kardashev_batch of up to 20 steps counts as one action.' },
   // free play on the benchmark map: no real budget, not for the leaderboard
   'sandbox': { seed: 20261205, maxActions: 1e6, maxGameSeconds: 1e7, about: 'Free play on seed 20261205, no budget. Not scored on the leaderboard.' },
   // a short smoke test for harness changes
@@ -140,7 +148,14 @@ export class RunLog {
   }
   budgetLeft(metrics) {
     const c = SCENARIOS[this.scenario];
-    return { actions: c.maxActions - this.actions, gameSeconds: Math.round(c.maxGameSeconds - metrics.gameSeconds) };
+    const left = { actions: c.maxActions - this.actions, gameSeconds: Math.round(c.maxGameSeconds - metrics.gameSeconds) };
+    if (c.stallSeconds) {
+      // game time since the current milestone count was first reached: the run ends after stallSeconds of it
+      const since = (this.curve.find(e => e.milestones === metrics.milestones) || { t: 0 }).t;
+      const stall = Math.round(c.stallSeconds - (metrics.gameSeconds - since));
+      if (stall < left.gameSeconds) { left.gameSeconds = stall; left.stall = true; }
+    }
+    return left;
   }
 }
 
@@ -165,7 +180,7 @@ export async function act(game, log, tool, input = {}, why) {
   // needAction: this step takes an action from the budget (false for later steps of a batch)
   const one = async (name, inp, needAction, step) => {
     const m0 = await game.metrics(), left = log.budgetLeft(m0);
-    if (spent(left, needAction, m0)) return { result: { ok: false, error: m0.lost ? 'the game is over (your civilization was absorbed in a lost war): the run is over, call finish' : left.gameSeconds <= 0 ? 'game time spent: the run is over' : 'budget spent: the run is over', budgetSpent: true }, gameSeconds: 0, m: m0 };
+    if (spent(left, needAction, m0)) return { result: { ok: false, error: m0.lost ? 'the game is over (your civilization was absorbed in a lost war): the run is over, call finish' : left.gameSeconds <= 0 ? (left.stall ? 'no milestone for 8 hours of game time: the run is over' : 'game time spent: the run is over') : 'budget spent: the run is over', budgetSpent: true }, gameSeconds: 0, m: m0 };
     // a wait never runs past the end of the game-time budget
     if (name === 'kardashev_wait' && inp && inp.seconds > left.gameSeconds) inp = { ...inp, seconds: Math.max(1, left.gameSeconds) };
     const out = await game.call(name, inp);

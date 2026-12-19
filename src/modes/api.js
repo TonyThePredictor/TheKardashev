@@ -1164,7 +1164,7 @@ K.onHandFed = (e, item) => {
   l.push(G.time); while (l.length && l[0] < G.time - REMIND.handWin) l.shift();
   RM.hand.set(key, l); RM.handEnt = RM.handEnt || new Map(); RM.handEnt.set(key, { e, item });
 };
-const IDLE_WHY = { noinput: 'has had no input', blocked: 'has had its output full', nopower: 'has had no power', nofuel: 'has had no fuel', norecipe: 'has had no recipe' };
+const IDLE_WHY = { noinput: 'has had no input', blocked: 'has had its output full', nopower: 'has had no power', nofuel: 'has had no fuel', norecipe: 'has had no recipe', fullpipe: 'has stopped with an output fluid that has nowhere to go' };
 // sample machines that stand still (call this often: every call, and every 10 s of a wait)
 K.remindSample = () => {
   if (!RM || G.time < RM.t) rmReset(); RM.t = G.time;
@@ -1235,6 +1235,10 @@ const reminderFor = (ctx) => {
     if (w === 'blocked' && e.out) fact = ` ${Math.floor(e.out.n)} ${nm(e.out.item)} wait in it and nothing takes them out.`;
     else if (w === 'noinput' && e.recipe && RECIPE[e.recipe]) { const miss = Object.keys(RECIPE[e.recipe].in).filter(k => (e.inv[k] || 0) < RECIPE[e.recipe].in[k]); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')}.` + [...new Set(miss.slice(0, 2).map(k => waitsFor(k, e)))].join(''); }
     else if (w === 'nofuel') fact = ' Its fuel slot is empty.';
+    else if (w === 'fullpipe' && e.recipe && RECIPE[e.recipe] && RECIPE[e.recipe].fout) {
+      // name each output fluid with no room: a batch waits until every one of them fits
+      const fout = RECIPE[e.recipe].fout, full = Object.keys(fout).filter(f => (e.fnets || []).filter(n => n.fluid === f).reduce((a, n) => a + n.cap - n.amt, 0) < fout[f]);
+      fact = ` It makes ${Object.keys(fout).join(', ')} and waits until every one of them fits; no room for ${full.join(', ') || 'one of them'}. Each output fluid needs its own pipe to a storage tank or to a machine that uses it, and a full tank stops the whole machine: use it up (a vat recipe that takes it) or add tanks.`; }
     else if (w === 'noinput' && e.k === 'lab' && G.tech.cur) { const miss = Object.keys(TECH[G.tech.cur].cost).filter(k => !(e.inv[k] > 0)); if (miss.length) fact = ` It lacks ${miss.map(nm).join(', ')} for ${TECH[G.tech.cur].name}.` + [...new Set(miss.slice(0, 2).map(k => waitsFor(k, e)))].join(''); }
     return say('not-producing', `The ${where(e)} ${IDLE_WHY[w]} for ${mins(t - still.w.since)} minutes.${fact}` + gapOf(e) + ' Why is it not producing?'); }
   return null;

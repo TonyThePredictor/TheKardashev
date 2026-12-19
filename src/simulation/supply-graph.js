@@ -62,10 +62,18 @@ function supplyLine(Gr, b, dir) {
   return seen;
 }
 // what puts items onto a belt line: drills and inserters dropping onto any belt of it, with the item
-function supplyBeltSources(Gr, b) {
-  const out = [];
-  for (const s of supplyLine(Gr, b, 'up')) for (const f of Gr.into.get(s) || []) {
-    if (f.from.k === 'belt' || f.from.k === 'splitter') continue;
+// (an inserter lifting off another belt line counts too: what that line carries, or only its filter for a sorting inserter)
+function supplyBeltSources(Gr, b, seen = new Set()) {
+  const out = [], line = supplyLine(Gr, b, 'up');
+  for (const s of line) seen.add(s);
+  for (const s of line) for (const f of Gr.into.get(s) || []) {
+    if (f.from.k === 'belt' || f.from.k === 'splitter') {
+      if (!f.via || seen.has(f.from)) continue;
+      const flt = BUILD[f.via.type].sort && f.via.filter;
+      const items = [...new Set(supplyBeltSources(Gr, f.from, seen).flatMap(x => x.items))].filter(it => !flt || it === flt);
+      if (items.length) out.push({ from: f.from, items });
+      continue;
+    }
     const items = supplyGives(f.from); out.push({ from: f.from, items });
   }
   return out;
@@ -121,7 +129,9 @@ function supplyRooted(Gr, e, memo, depth = 0) {
   let ok = !handRecent(e); // a hand that fed it in the last 2 minutes is in the chain (as for Hands off)
   if (e.k === 'drill') ok = !supplyFuel(e) || supplyOf(Gr, e, (e.fuel && e.fuel.item) || 'coal', memo, depth).auto;
   else if (SUPPLY_MACHINES.has(e.k)) { for (const n of supplyNeeds(e, Gr)) if (n.item && !supplyOf(Gr, e, n.item, memo, depth).auto) { ok = false; break; } }
-  else if (e.k === 'chest' || e.k === 'hub') ok = false;
+  // a chest or a belt line runs by itself when no hand touched it lately and something that does fills it
+  else if (e.k === 'chest' || e.k === 'hub') ok = ok && (Gr.into.get(e) || []).some(x => supplyRooted(Gr, x.from, memo, depth + 1));
+  else if (e.k === 'belt' || e.k === 'splitter') ok = supplyBeltSources(Gr, e).some(x => supplyRooted(Gr, x.from, memo, depth + 1));
   memo.set(e, ok); return ok;
 }
 

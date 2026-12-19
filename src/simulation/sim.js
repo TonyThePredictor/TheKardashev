@@ -147,7 +147,7 @@ function provides(e) {
     case 'lift': case 'tradepost': return Object.keys(e.recv);
     case 'rival': { const r = rivalOf(e.rid); return r && r.state === 'assimilated' && e.inv ? Object.keys(e.inv) : []; }
     case 'furnace': case 'assembler': case 'chem': case 'reactor': return e.out ? [e.out.item] : [];
-    case 'belt': case 'splitter': return [...new Set(e.items.map(i => i.item))];
+    case 'belt': case 'splitter': return [...new Set(e.items.filter(i => atMouth(e, i)).map(i => i.item))];
   }
   return [];
 }
@@ -160,7 +160,7 @@ function takeFrom(e, item) {
     case 'lift': case 'tradepost': return invTake(e.recv, item);
     case 'rival': return !!e.inv && invTake(e.inv, item);
     case 'furnace': case 'assembler': case 'chem': case 'reactor': if (e.out && e.out.item === item) { if (--e.out.n <= 0) e.out = null; return true; } return false;
-    case 'belt': case 'splitter': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item) { e.items.splice(i, 1); return true; } return false; }
+    case 'belt': case 'splitter': { for (let i = 0; i < e.items.length; i++) if (e.items[i].item === item && atMouth(e, e.items[i])) { e.items.splice(i, 1); return true; } return false; }
   }
   return false;
 }
@@ -197,8 +197,32 @@ function beltLen(b) { return b.len || 1; }
 //    there running away from it: e turns into that belt. Carrying the line straight on undoes it.
 // The rules read only tiles and directions, so a replay of the same calls joins the same belts.
 const plainBelt = b => b && b.k === 'belt' && !BUILD[b.type].tunnel;
+// Belt tunnels (rules v23). A way in carries its items under the ground (pos past 1) to its way out; only
+// what is on its own tile (the mouth) can be reached by an inserter.
+const atMouth = (b, it) => b.role !== 'in' || it.pos <= 1 + 1e-9;
+// breaking a pair by hand (picking up, turning, a new end in the gap): what is under the ground goes to the pockets
+function tunnelEmpty(e, keep = 1) {
+  const t = e && e.role === 'in' ? e : e && e.role === 'out' ? e.mate : null; if (!t) return 0;
+  let n = 0; t.items = t.items.filter(it => { if (it.pos <= keep + 1e-9) return true; invAdd(G.inv, it.item, 1); n++; return false; }); return n;
+}
+// re-pair tunnels now after a change by hand: any pair it breaks gives what was under the ground to the pockets
+function tunnelRepair() { World.spill = it => invAdd(G.inv, it, 1); try { rebuildAll(); } finally { World.spill = null; } }
+// what one tunnel end is, in words, for the agent tools and the place answer
+function tunnelText(e) {
+  if (!e || !BUILD[e.type] || !BUILD[e.type].tunnel || e.k !== 'belt') return null;
+  const dn = ['north', 'east', 'south', 'west'][e.dir], r = BUILD[e.type].tunnel - 1, m = e.mate;
+  if (e.role === 'in' && m) return `way in: items go under the ground here and come up at the way out at ${m.x},${m.y} (${e.len - 1} tiles between)`;
+  if (e.role === 'out' && m) return `way out: items come up here from the way in at ${m.x},${m.y}`;
+  return `alone, so it is a plain belt tile for now: place another ${ITEMS[e.type].name.toLowerCase()} facing ${dn} up to ${r} tiles ahead (the way out) or behind (the way in)`;
+}
 function beltDeadEnd(P, b) { const [dx, dy] = DIRS[b.dir], f = P.entAt(b.x + dx, b.y + dy); return !f || (f.k !== 'belt' && f.k !== 'splitter'); }
 function beltAutoJoin(P, e, end = true) {
+  // a tunnel's way in (or a lone end) takes the dead-end belt behind it like any belt; a way out never does: its back is shut
+  if (e && e.k === 'belt' && BUILD[e.type].tunnel && e.role !== 'out') {
+    G._beltTurn = null; const [dx, dy] = DIRS[e.dir], back = P.entAt(e.x - dx, e.y - dy);
+    if (plainBelt(back) && (back.dir & 1) !== (e.dir & 1) && beltDeadEnd(P, back)) { back.dir = e.dir; P.dirty = true; return { turned: back, dir: e.dir }; }
+    return null;
+  }
   if (!plainBelt(e)) return null;
   const t = G._beltTurn; G._beltTurn = null;
   if (t && P.ents.has(t.e.id) && t.e.dir !== t.d && e.dir === t.d && e.x === t.e.x + DIRS[t.d][0] && e.y === t.e.y + DIRS[t.d][1]) { t.e.dir = t.d; P.dirty = true; }
@@ -1032,6 +1056,7 @@ function walkable(P, x, y) {
 }
 function pickUp(e, partner) {
   const P = G.layers[-e.z], give = (it, n) => { if (n > 0) invAdd(G.inv, it, n); };
+  if (e.role === 'out') tunnelEmpty(e); // the way in keeps only what is on its own tile
   if (!partner) give(e.type, 1);
   if (e.recv) for (const k in e.recv) give(k, e.recv[k]);
   if (e.fuel) give(e.fuel.item, e.fuel.n);

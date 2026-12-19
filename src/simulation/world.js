@@ -26,6 +26,31 @@ function vnoise(x, y, s) {
 }
 function fbm(x, y, s, oct = 4) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0; i < oct; i++) { t += vnoise(x * f, y * f, s + i * 17) * a; n += a; a *= 0.5; f *= 2; } return t / n; }
 
+// Belt tunnels of one kind and facing pair along their line: taken upstream first, each end that has no
+// role yet pairs with the first end of its kind facing its way up to `tunnel` tiles ahead (anything else in
+// between is passed under). Returns end -> { role: 'in' | 'out' | null, mate, len }. Pure, so the placing
+// preview can ask what an end not yet built would pair with.
+function pairTunnels(ends) {
+  const at = new Map(), out = new Map();
+  for (const t of ends) { at.set(t.x + ',' + t.y, t); out.set(t, { role: null, mate: null, len: 1 }); }
+  const line = t => t.x * DIRS[t.dir][0] + t.y * DIRS[t.dir][1];
+  for (const t of [...ends].sort((a, b) => line(a) - line(b))) {
+    const r = out.get(t); if (r.role) continue;
+    const [dx, dy] = DIRS[t.dir];
+    for (let k = 1; k <= BUILD[t.type].tunnel; k++) {
+      const o = at.get((t.x + dx * k) + ',' + (t.y + dy * k));
+      if (o && o.type === t.type && o.dir === t.dir) { const q = out.get(o); if (!q.role) { r.role = 'in'; q.role = 'out'; r.mate = o; q.mate = t; r.len = k; } break; }
+    }
+  }
+  return out;
+}
+// what a belt tunnel placed at x,y facing dir would be: { role, mate } (mate: the end it pairs with, and the end that pair leaves alone)
+function tunnelPreview(P, type, x, y, dir) {
+  const fake = { type, x, y, dir }, ends = [fake];
+  for (const e of P.ents.values()) if (e.type === type && e.dir === dir && (dir & 1 ? e.y === y : e.x === x) && !(e.x === x && e.y === y)) ends.push(e);
+  const all = pairTunnels(ends), r = all.get(fake), lost = ends.find(e => e !== fake && e.role && !all.get(e).role) || null;
+  return { role: r.role, mate: r.mate, lost };
+}
 class Planet {
   constructor(id, seed, z = 0, W = 220, H = 220) {
     this.id = id; this.seed = seed; this.z = z; this.W = W; this.H = H;
@@ -244,15 +269,13 @@ class Planet {
     for (const e of ents) if (e.k === 'belt') { belts.push(e); for (const it of e.items) if (it.lane === undefined) it.lane = 1; }
     // belt tunnels pair up: the upstream one of two facing the same way, close enough, is the way in
     const tunnels = belts.filter(b => BUILD[b.type].tunnel);
-    for (const t of tunnels) { t.role = null; t.len = 1; t.mate = null; }
-    tunnels.sort((a, b) => (a.x * DIRS[a.dir][0] + a.y * DIRS[a.dir][1]) - (b.x * DIRS[b.dir][0] + b.y * DIRS[b.dir][1]));
-    for (const t of tunnels) {
-      if (t.role) continue;
-      const [dx, dy] = DIRS[t.dir];
-      for (let k = 1; k < BUILD[t.type].tunnel + 1; k++) {
-        const o = this.entAt(t.x + dx * k, t.y + dy * k);
-        if (o && BUILD[o.type].tunnel && o.dir === t.dir) { if (!o.role) { t.role = 'in'; o.role = 'out'; t.mate = o; o.mate = t; t.len = k; } break; }
-      }
+    for (const [t, r] of pairTunnels(tunnels)) { t.role = r.role; t.mate = r.mate; t.len = r.len; }
+    // a pair broken some other way (a storm, a new end in the gap): what no longer fits its belt closes up to the end, the rest is lost
+    for (const b of tunnels) if (b.items.some(it => it.pos > (b.len || 1) + 1e-9)) {
+      const keep = [];
+      for (const l of [0, 1]) { let at = (b.len || 1) + GAP; for (const it of b.items.filter(i => i.lane === l).sort((p, q) => q.pos - p.pos)) { at = Math.min(it.pos, at - GAP); if (at >= -1e-9) { it.pos = Math.max(0, at); keep.push(it); } } }
+      for (const it of b.items) if (!keep.includes(it) && World.spill) World.spill(it.item); // by hand: to the pockets
+      b.items = keep.sort((p, q) => q.pos - p.pos);
     }
     // splitters: which belts they feed
     const splitters = ents.filter(e => e.k === 'splitter');
@@ -268,7 +291,8 @@ class Planet {
       const [dx, dy] = DIRS[b.dir]; const n = this.entAt(b.x + dx, b.y + dy);
       if (b.role === 'in') { b.next = b.mate; continue; }
       if (n && n.k === 'splitter') { b.next = n.dir === b.dir ? n : null; continue; }
-      b.next = (n && n.k === 'belt' && n.dir !== ((b.dir + 2) & 3) && n.role !== 'out' && !(n.role === 'in' && n.dir !== b.dir)) ? n : null;
+      // rules v23: a belt side-loads onto either tunnel end; only the back of a way out is shut
+      b.next = (n && n.k === 'belt' && n.dir !== ((b.dir + 2) & 3) && !(n.role === 'out' && n.dir === b.dir)) ? n : null;
     }
     for (const b of belts) {
       const back = this.entAt(b.x - DIRS[b.dir][0], b.y - DIRS[b.dir][1]);

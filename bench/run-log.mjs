@@ -67,13 +67,13 @@ export const SCENARIOS = {
   // rules v22: the loop check follows an inserter (or sorting inserter) lifting items off one belt onto another, and
   //   chests filled by a self-fed chain; a chemical machine stopped by a full output fluid gets an idle reminder
   //   that names the fluid
-  'steam-sprint': { seed: 20261205, rules: 22, maxActions: 5000, maxGameSeconds: 4 * 3600,
+  'steam-sprint': { seed: 20261205, rules: 23, maxActions: 5000, maxGameSeconds: 4 * 3600,
     about: 'New game on seed 20261205. Climb as many milestones as you can within 5000 actions and four hours of game time. A kardashev_batch of up to 20 steps counts as one action.' },
   // local playtest: a fresh map, a big budget
   'playtest': { seed: 20261207, maxActions: 1500, maxGameSeconds: 4*3600, about: 'Playtest on seed 20261207: get as far as you can.' },
   // the benchmark map with no time limit (Nuno 2026-12-18: runs have no time limit from now on): no budget of
   // actions or game time; the run ends only when no milestone has come for 8 hours of game time (a stall)
-  'open-climb': { seed: 20261205, rules: 22, maxActions: 1e6, maxGameSeconds: 1e7, stallSeconds: 8 * 3600,
+  'open-climb': { seed: 20261205, rules: 23, maxActions: 1e6, maxGameSeconds: 1e7, stallSeconds: 8 * 3600,
     about: 'New game on seed 20261205 with no time limit. Climb as many milestones as you can; the run ends only when 8 hours of game time pass with no new milestone. A kardashev_batch of up to 20 steps counts as one action.' },
   // free play on the benchmark map: no real budget, not for the leaderboard
   'sandbox': { seed: 20261205, maxActions: 1e6, maxGameSeconds: 1e7, about: 'Free play on seed 20261205, no budget. Not scored on the leaderboard.' },

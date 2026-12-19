@@ -139,6 +139,8 @@ function ghostPos(t) {
 // where the held thing fits (a train on a rail), and a line piece over its own kind (belt on belt), which lays on.
 const OPENS = new Set(['chest', 'furnace', 'drill', 'assembler', 'lab', 'boiler', 'engine', 'pole', 'inserter', 'pump', 'stairs', 'lift', 'mpump', 'pipe', 'tank', 'splitter', 'chem', 'well', 'stop', 'accu', 'booster', 'dock', 'pad', 'receiver', 'breaker', 'silo', 'hub', 'solar', 'field', 'scrubber', 'reactor', 'compute', 'oversight', 'turret', 'barracks', 'tradepost', 'wall', 'forge', 'wheel', 'nursery', 'house', 'farm', 'market', 'amenity', 'reclaimer', 'sema', 'lamp', 'dial', 'combi', 'still', 'ward', 'dish', 'rival']);
 const LINE_KINDS = new Set(['belt', 'pipe', 'rail', 'road', 'wall']);
+// laid by dragging on a phone; a tunnel end is placed one at a time, like a building
+const dragLine = B => !!B && LINE_KINDS.has(B.kind) && !B.tunnel;
 const opensOnClick = ent => !!ent && (OPENS.has(ent.k) || (ent.k === 'belt' && isWired(G.planet, ent)));
 function overBuilding(t) {
   if (ui.bp || (ui.cursor && ITEMS[ui.cursor].wire)) return null;
@@ -334,7 +336,7 @@ function watchPickUp() {
 function rotateAction(back) {
   if (ui.bp && ui.bp.mode === 'place') { ui.bp.rot = ((ui.bp.rot || 0) + (back ? 3 : 1)) & 3; return; }
   if (ui.cursor) { ui.dir = (ui.dir + (back ? 3 : 1)) & 3; sfx('rotate'); updateHover(); if (ui.tapGhost && ui.ghost) { const d = G.planet.dims(ui.ghost.type, ui.ghost.dir); Object.assign(ui.tapGhost, { x: ui.ghost.x, y: ui.ghost.y, w: d[0], h: d[1] }); } }
-  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { en.dir = (en.dir + 1) & 3; G.planet.dirty = true; sfx('rotate'); } }
+  else if (ui.hover) { const en = G.planet.entAt(ui.hover.x, ui.hover.y); if (en && BUILD[en.type].rot && en.w === en.h) { tunnelEmpty(en); en.dir = (en.dir + 1) & 3; G.planet.dirty = true; if (BUILD[en.type].tunnel && en.k === 'belt') tunnelRepair(); sfx('rotate'); } }
 }
 function handAction() {
   if (ui.bp) { ui.bp = null; renderHotbar(true); return; }
@@ -369,7 +371,7 @@ cv.addEventListener('touchstart', e => {
     const B = ui.cursor && BUILD[ui.cursor], g0 = ui.tapGhost, tt = tileAt(x, y);
     if (g0 && tt.x >= g0.x && tt.x < g0.x + g0.w && tt.y >= g0.y && tt.y < g0.y + g0.h) { ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(g0.mx, g0.my); return; }
     aimAt(x, y);
-    if (!ui.bp && B && !LINE_KINDS.has(B.kind) && !ITEMS[ui.cursor].wire && !ITEMS[ui.cursor].tile && !ui.over) { tGesture = { mode: 'aim' }; return; }
+    if (!ui.bp && B && !dragLine(B) && !ITEMS[ui.cursor].wire && !ITEMS[ui.cursor].tile && !ui.over) { tGesture = { mode: 'aim' }; return; }
     ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(x, y); return;
   }
   aimAt(x, y);
@@ -474,10 +476,10 @@ function renderHotbar(force) {
   const touch = document.body.classList.contains('touch'), bpIn = ui.bp && ui.bp.mode === 'place' && G.blueprints.find(b => b.id === ui.bp.id);
   if (ui.bp) h.innerHTML = ui.bp.mode === 'capture' ? `<b>${ui.bp.copy ? 'Copy' : 'Capture'}</b>${ui.pad ? 'Hold A on one corner, let go on the other. B stops.' : touch ? 'Drag over the buildings to save. Hand stops.' : 'Drag over the buildings to save. Esc stops.'}`
     : `<b>${esc(bpIn ? bpIn.name : 'Blueprint')}</b>${ui.pad ? 'A stamps it · RT turns it · B stops' : touch ? 'Tap to stamp · Rotate turns it · Hand stops' : 'Click to stamp · R turns it · Esc stops'}`;
-  else if (!h.hidden) { const B = BUILD[ui.cursor], two = touch && !ui.pad && !LINE_KINDS.has(B.kind);
+  else if (!h.hidden) { const B = BUILD[ui.cursor], two = touch && !ui.pad && !dragLine(B);
     if (document.body.classList.contains('lean')) {
       // a phone: the lit hotbar slot already says what you hold, so only a building you have never placed gets a line, and only how to place it
-      const line = LINE_KINDS.has(B.kind);
+      const line = dragLine(B);
       if (G.stats.built && G.stats.built[ui.cursor]) h.hidden = true;
       else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${ui.pad ? 'A places it' : line ? 'Drag to lay a line' : 'Tap twice to place'}`;
     } else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}${ui.pad ? ' <span class="hh">B puts it away</span>' : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
@@ -542,7 +544,7 @@ $('bLog').onclick = () => toggleWin('log'); $('bBp').onclick = () => toggleWin('
 $('bGal').onclick = () => { if (ui.system && window.KARDASHEV.space.view.mode === 'galaxy') window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.galaxy(); };
 $('bSys').onclick = () => { if (ui.system) window.KARDASHEV.space.close(); else if (!G.flight) window.KARDASHEV.space.open(); };
 
-const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
+const GROUPS = [['Logistics', ['chest', 'iron-chest', 'belt', 'fast-belt', 'splitter', 'belt-tunnel', 'fast-belt-tunnel', 'burner-inserter', 'inserter', 'fast-inserter', 'pole']],
   ['Production', ['burner-drill', 'electric-drill', 'stone-furnace', 'mine-stairs', 'mine-lift', 'offshore-pump', 'boiler', 'steam-engine', 'workshop', 'assembler', 'assembler-2', 'lab']],
   ['Intermediates', ['iron-gear', 'copper-cable', 'circuit', 'red-science', 'green-science']],
   ['Industrial and Computer Ages', ['engine-unit', 'concrete', 'steel-furnace', 'blue-science', 'processor', 'solar-panel', 'purple-science']],

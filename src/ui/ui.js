@@ -54,7 +54,7 @@ function powerWatch(dt) {
 // a moment: the big card for the wins of the game (every milestone and the 8 ages). One at a time; a newer one replaces the older.
 let momentT = 0;
 function moment(cls, html, ms) {
-  const m = $('moment'); m.className = 'card ' + cls; m.innerHTML = html; m.hidden = false;
+  const m = $('moment'); m.className = 'card ' + cls; m.innerHTML = touchText(html); m.hidden = false;
   m.style.animation = 'none'; void m.offsetWidth; m.style.animation = '';
   clearTimeout(momentT); momentT = setTimeout(() => { m.classList.add('out'); momentT = setTimeout(() => { m.hidden = true; }, 450); }, ms);
   const b = m.querySelector('b'), sm = m.querySelector('small');
@@ -75,6 +75,13 @@ function closeX(close) {
 }
 // a key in brackets for keyboard players only: touch and pad players have buttons for it
 const kh = k => inputMode(ui.pad) === 'mouse' ? ` (${k})` : '';
+// Touch players have buttons, not keys. Text told to them drops key hints ("(press T)", " (E)") and any sentence
+// that is a keyboard or mouse step ("Stand next to them and press F."). Tags are left as they are.
+const KEY_PAREN = /\s*\((?:press |key )?[A-Z]\)/g;
+const KEY_STEP = /[^.!?]*(?:\b[Pp]ress(?:ing)? [A-Z]\b|\b[Rr]ight[- ](?:click|mouse)|\b[Ss]hift-click|\bCtrl\+[A-Z]|\bEsc\b)[^.!?]*(?:[.!?]+|$)\s*/g;
+const noKeys = t => String(t).replace(KEY_PAREN, '').replace(KEY_STEP, '');
+const touchText = html => inputMode(ui.pad) !== 'touch' ? html : String(html).split(/(<[^>]*>)/).map((x, i) => i % 2 ? x : noKeys(x)).join('');
+const isLean = () => document.body.classList.contains('lean');
 const smallScreen = () => matchMedia('(max-width:700px),(max-height:500px)').matches;
 // A phone is for playing, not reading: body.lean hides the explaining text in windows (the i button in a window's
 // header shows it again) and news toasts keep only their headline (tap one to read the rest; Messages keeps it all).
@@ -91,6 +98,7 @@ function toastHead(html) {
 }
 let inNews = false; // true while the sim's own news is told (not an answer to something you did)
 function toast(html, ms = 3600, news = inNews) {
+  html = touchText(html);
   const d = document.createElement('div'); d.className = 'toast card' + (news ? ' news' : '');
   const lean = document.body.classList.contains('lean');
   // a phone mid-build: news waits in Messages, so only what answers your tap shows
@@ -502,6 +510,21 @@ function closeWin() { ui.win = null; ui.winEnt = null; ui.pick = null; $('win').
 function openEntity(e) { openWin('ent', e); }
 $('wx').onclick = closeWin;
 // the i button: the explaining text that phones hide, on or off for every window (remembered)
+// A phone window shows state and actions. A paragraph that is not marked "keep" keeps its first sentence when that
+// is short, and the rest (or all of it) waits behind the i button with the other explaining text.
+function leanTrim(root) {
+  if (!isLean()) return;
+  for (const p of root.querySelectorAll('p:not(.keep):not(.dtl):not(.desc):not(.lg):not([id])')) {
+    if (p.closest('.dtl,.tc,.state,.keep') || /--mute/.test(p.getAttribute('style') || '') || p.querySelector('button,input,textarea,a,[data-act]')) continue;
+    const w = document.createTreeWalker(p, NodeFilter.SHOW_TEXT); let n, len = 0, cut = null;
+    while ((n = w.nextNode())) { const m = /[.!?](?=\s|$)/.exec(n.data); if (m) { cut = [n, m.index + 1]; len += m.index + 1; break; } len += n.data.length; }
+    if (len > 72) { p.classList.add('dtl'); continue; }
+    if (!cut) continue;
+    const r = document.createRange(); r.setStart(cut[0], cut[1]); r.setEndAfter(p.lastChild);
+    if (!r.toString().trim()) continue;
+    const sp = document.createElement('span'); sp.className = 'dtl'; sp.appendChild(r.extractContents()); p.appendChild(sp);
+  }
+}
 const DTL = '.dtl,p[style*="--mute"]:not(.keep),.desc,.tc p,.ladder span,.fact small,.why';
 function detailsBtn() { const b = $('wi'), on = document.body.classList.contains('details'); b.hidden = !document.body.classList.contains('lean') || !$('wb').querySelector(DTL); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'Hide details' : 'Show details'); }
 $('wi').onclick = () => { const on = document.body.classList.toggle('details'); try { localStorage.setItem('kardashev-details', on ? '1' : '0'); } catch (e) { /* private mode */ } detailsBtn(); };
@@ -568,12 +591,12 @@ function rivalWhyHTML(r) {
   const w = worldOf(r.w), parts = (r.why || []).map(([k, v]) => `<span style="white-space:nowrap;color:${col(v)}">${esc(k)}${k === 'Climate damage' && w ? ` (your share ${Math.round(climateShare(w) * 100)}%)` : ''} ${fmt(v * 60)}/min</span>`);
   const news = (r.news || []).filter(n => G.time - n[2] < 600).map(([k, v]) => `<span style="white-space:nowrap;color:${col(v)}">${esc(k)} ${fmt(v)}</span>`);
   let h = '';
-  if (parts.length) h += `<div style="font-size:13px;margin-top:4px">${parts.join(' · ')} · <span style="color:var(--mute)">left alone they settle near ${Math.round(r.settle || 0)}</span></div>`;
+  if (parts.length) h += `<div style="font-size:13px;margin-top:4px">${parts.join(' · ')}<span class="dtl"> · <span style="color:var(--mute)">left alone they settle near ${Math.round(r.settle || 0)}</span></span></div>`;
   if (news.length) h += `<div style="font-size:13px;margin-top:2px;color:var(--mute)">Lately: ${news.join(' · ')}</div>`;
-  if (r.contact && rivalAlive(r) && r.state !== 'assimilated') { const s = landSoon(r); if (s.list.length) h += `<div style="font-size:13px;margin-top:2px;color:#e0b070">In 10 minutes their land reaches ${s.list.length} more of your buildings (the faint ring on the map), the first in about ${Math.max(1, Math.round(s.list[0].inSeconds / 60))} min. Buildings their land grows over anger them a third as much as ones you put inside it.</div>`; }
+  if (r.contact && rivalAlive(r) && r.state !== 'assimilated') { const s = landSoon(r); if (s.list.length) h += `<div style="font-size:13px;margin-top:2px;color:#e0b070">In 10 minutes their land reaches ${s.list.length} more of your buildings (the faint ring on the map), the first in about ${Math.max(1, Math.round(s.list[0].inSeconds / 60))} min.<span class="dtl"> Buildings their land grows over anger them a third as much as ones you put inside it.</span></div>`; }
   if (r.raid) h += `<div style="font-size:13px;margin-top:2px;color:var(--bad)">Raid under way: ${r.raid.razed} building${r.raid.razed === 1 ? '' : 's'} razed${r.state === 'war' ? '' : r.raid.recalled ? ', they are going home' : `, they mean to raze up to ${r.raid.budget}. Lift relations above -40 and they turn back`}.</div>`;
   else if (r.wasHostile && r.state !== 'war' && r.raidAt > G.time) h += `<div style="font-size:13px;margin-top:2px;color:var(--bad)">Next raid in about ${Math.ceil(r.raidAt - G.time)} s unless relations climb above -40.</div>`;
-  if (w && (smokeRate(w) > 0 || r.theirSmoke > 0)) h += `<div style="font-size:12px;color:var(--mute);margin-top:2px">Smoke on ${esc(PLANET[r.w].name)}, climate damage an hour: yours ${smokePerHour(w).toFixed(1)}, theirs ${((r.theirSmoke || 0) * 3600).toFixed(1)} (your share lately ${Math.round(climateShare(w) * 100)}%; they blame you only for yours). Fewer burners, water wheels, scrubbers and electric furnaces bring yours down; a climate accord caps both; their works make theirs, so razing them in a war cuts it.</div>`;
+  if (w && (smokeRate(w) > 0 || r.theirSmoke > 0)) h += `<div class="dtl" style="font-size:12px;color:var(--mute);margin-top:2px">Smoke on ${esc(PLANET[r.w].name)}, climate damage an hour: yours ${smokePerHour(w).toFixed(1)}, theirs ${((r.theirSmoke || 0) * 3600).toFixed(1)} (your share lately ${Math.round(climateShare(w) * 100)}%; they blame you only for yours). Fewer burners, water wheels, scrubbers and electric furnaces bring yours down; a climate accord caps both; their works make theirs, so razing them in a war cuts it.</div>`;
   const A = accordInfo(r);
   if (A) h += `<div style="font-size:13px;margin-top:4px;color:${A.overCapSeconds >= ACCORD.warnAt ? 'var(--bad)' : '#9fd88a'}"><b>Climate accord</b>: each side keeps under ${A.cap} an hour. Yours ${A.yours}, theirs ${A.theirs}${A.theirsWithout > A.theirs + 0.05 ? ` (${A.theirsWithout} without filters)` : ''}. Your burners here burn a quarter more fuel for half the smoke. ${A.graceLeft ? `The cap counts in ${Math.ceil(A.graceLeft / 60)} min.` : A.overCapSeconds ? `Over the cap: ${A.overCapSeconds} of ${A.breaksAt} s before it breaks (relations ${ACCORD.broke}).` : 'You keep to it.'}</div>`;
   else if (r.contact && rivalAlive(r) && r.state !== 'assimilated' && G.time < (r.cause || 0)) h += `<div style="font-size:13px;margin-top:4px;color:#e0b070">They walked out of the climate accord: for ${Math.ceil((r.cause - G.time) / 60)} more min a war on them costs you nothing with the other peoples.</div>`;
@@ -656,8 +679,8 @@ function renderWin(force) {
     html = `<div class="confirm"><button class="btn primary" data-act="bpcap">Capture an area</button>${reach ? `<button class="btn" data-act="bpbuild">Build ${reach} planned in reach from your pockets</button>` : ''}${gs.length ? `<button class="btn" data-act="bpclear">Cancel all ${gs.length} planned here</button>` : ''}</div>
       <p class="dtl" style="color:#d4c6aa;font-size:14px;margin:8px 0 12px">${gs.length ? `${gs.length} planned building${gs.length > 1 ? 's' : ''} on this layer.${drones ? `${wait ? ` ${wait} wait for parts: put them in a chest in a drone dock's range.` : ''}${nod ? ` ${nod} have no drone dock in range.` : ''}` : ''} ` : ''}Save part of the factory, then stamp copies of it: each stamp leaves planned buildings. ${touch ? 'Tap one' : 'Click one (or drag across several)'} with an empty hand to build it from your pockets${drones ? ', or let drones from a dock in range build it from a chest there' : '. After Builder swarms research, drones build them for you'}. ${touch ? 'Hold' : 'Right click'} a planned building to cancel it.${touch || ui.pad ? '' : ' Shortcuts: Ctrl+C copies an area, Ctrl+V pastes.'}</p>
       ${G.blueprints.length ? G.blueprints.map(b => { const n = {}; for (const i of b.items) n[i.t] = (n[i.t] || 0) + 1;
-        return `<div class="bprow">${bpMiniSVG(b)}<div class="bpinfo"><b>${esc(b.name)}</b><span>${b.w}×${b.h} · ${b.items.length} building${b.items.length > 1 ? 's' : ''}</span><span class="bpparts">${Object.keys(n).map(t => `<span class="${(G.inv[t] || 0) >= n[t] ? '' : 'short'}">${img(t, 20)}${n[t]}</span>`).join(' ')}</span></div><div class="bpbtns"><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpcopy:${b.id}">Copy string</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div></div>`; }).join('') : '<p style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}
-      ${ui.bpStr ? `<h4 style="margin-top:14px">Blueprint string: ${esc(ui.bpStr.name)}</h4><textarea id="bpOut" class="bpstr" readonly rows="3">${esc(ui.bpStr.s)}</textarea><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${ui.bpStr.copied ? 'Copied to your clipboard. ' : 'Select it and copy it. '}Anyone can paste it into their game.</p>` : ''}
+        return `<div class="bprow">${bpMiniSVG(b)}<div class="bpinfo"><b>${esc(b.name)}</b><span>${b.w}×${b.h} · ${b.items.length} building${b.items.length > 1 ? 's' : ''}</span><span class="bpparts">${Object.keys(n).map(t => `<span class="${(G.inv[t] || 0) >= n[t] ? '' : 'short'}">${img(t, 20)}${n[t]}</span>`).join(' ')}</span></div><div class="bpbtns"><button class="btn primary" data-act="bpput:${b.id}">Place</button><button class="btn" data-act="bpcopy:${b.id}">Copy string</button><button class="btn" data-act="bpdel:${b.id}">Delete</button></div></div>`; }).join('') : '<p class="keep" style="color:var(--mute);font-size:14px;margin:0">No blueprints yet.</p>'}
+      ${ui.bpStr ? `<h4 style="margin-top:14px">Blueprint string: ${esc(ui.bpStr.name)}</h4><textarea id="bpOut" class="bpstr" readonly rows="3">${esc(ui.bpStr.s)}</textarea><p class="keep" style="color:var(--mute);font-size:13px;margin:4px 0 0">${ui.bpStr.copied ? 'Copied to your clipboard. ' : 'Select it and copy it. '}Anyone can paste it into their game.</p>` : ''}
       <h4 style="margin-top:14px">Paste a blueprint string</h4><textarea id="bpIn" class="bpstr" rows="2" placeholder="${BP_PREFIX}…" autocomplete="off" spellcheck="false"></textarea><div class="confirm" style="margin-top:6px"><button class="btn" data-act="bpimp">Import</button><button class="btn" data-act="bpclip">Paste from clipboard</button><span id="bpmsg" style="color:var(--bad);font-size:13px"></span></div>`;
   } else if (w === 'stats') {
     title = 'Production';
@@ -685,13 +708,14 @@ function renderWin(force) {
     html = ui.log.length ? `<div class="mlog">${ui.log.map(n => `<div class="mrow"><span>${agoText(n.t)}</span><div>${n.html}${n.n > 1 ? ` <i>×${n.n}</i>` : ''}</div></div>`).join('')}</div>` : '<p class="keep" style="color:var(--mute)">No messages yet.</p>';
   } else if (w === 'menu') {
     title = 'Menu';
-    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button>${PLUG.menu.map(m => m()).join('')}<span id="mmsg" style="color:var(--mute);font-size:14px">Autosaves every 20 seconds in this browser.</span></div>`;
+    html = `<div class="confirm"><button class="btn primary" data-act="share">Share my run</button><button class="btn" data-act="save">Save now</button><button class="btn" data-act="new">New game…</button><button class="btn" data-act="people">People</button><button class="btn" data-act="climate">Climate</button><button class="btn" data-act="look">${NIGHT.on ? 'Look: night shift' : 'Look: daylight'}</button><button class="btn" data-act="slab">${DIO_PREF.on ? 'Zoomed out: tilted slab' : 'Zoomed out: flat map'}</button>${PLUG.menu.map(m => m()).join('')}<span id="mmsg" style="color:var(--mute);font-size:14px"><span class="dtl">Autosaves every 20 seconds in this browser.</span></span></div>`;
   } else if (PLUG.wins[w]) {
     const r = PLUG.wins[w](); title = r.title; html = r.html;
   } else if (w === 'ent') {
     const e = ui.winEnt; if (!e || !G.planet.ents.has(e.id)) { closeWin(); return; }
     title = name(e.type); html = entityHTML(e) + PLUG.entx.map(f => f(e)).join('');
   }
+  html = touchText(html);
   if (!force && html === lastWin) return;
   // don't wipe a blueprint string being typed or pasted
   if (!force && document.activeElement && document.activeElement.id === 'bpIn') return;
@@ -699,7 +723,7 @@ function renderWin(force) {
   const qf = document.activeElement && document.activeElement.id === 'craftQ' ? document.activeElement.selectionStart : -1;
   // the craft window's two panes scroll on their own: keep where each one was across a redraw
   const panes = [...$('wb').querySelectorAll('.split>div')].map(d => d.scrollTop);
-  lastWin = html; $('wt').textContent = title; $('wb').classList.toggle('splitwb', w === 'inv'); $('wb').innerHTML = html;
+  lastWin = html; $('wt').textContent = title; $('wb').classList.toggle('splitwb', w === 'inv'); $('wb').innerHTML = html; leanTrim($('wb'));
   $('wb').querySelectorAll('.split>div').forEach((d, i) => { if (panes[i]) d.scrollTop = panes[i]; });
   detailsBtn();
   if (qf >= 0 && $('craftQ')) { $('craftQ').focus(); $('craftQ').setSelectionRange(qf, qf); }
@@ -788,11 +812,13 @@ function logicAction(e, act) {
   sfx('pick'); return true;
 }
 // a machine's fix: the first sentence says it; the rest is detail that phones hide behind the i button
-function fixHTML(t) { const m = String(t).match(/^(.+?[.!?])\s+(.+)$/s); return m ? `${esc(m[1])}<span class="dtl"> ${esc(m[2])}</span>` : esc(t); }
+function fixHTML(t) { const m = String(t).match(/^(.+?[.!?])(?:\s+(.+))?$/s); if (!m || m[1].length > 30) return `<span class="dtl">${esc(t)}</span>`; return m[2] ? `${esc(m[1])}<span class="dtl"> ${esc(m[2])}</span>` : esc(m[1]); }
+// a long status ("No filter: pick the one item it should move") leads with its first part; the rest is detail
+function titleHTML(t) { const i = String(t).indexOf(': '); return t.length > 30 && i > 0 ? `${esc(t.slice(0, i))}<span class="dtl">${esc(t.slice(i))}</span>` : esc(t); }
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
   const sf = statusFix(e, stTxt, stCls);
-  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${esc(sf.title)}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
+  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${titleHTML(sf.title)}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
   if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
@@ -806,10 +832,10 @@ function entityHTML(e) {
   }
   if ((e.k === 'pipe' || e.k === 'tank') && e.fnet) { const n = e.fnet;
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Fluid: <b style="color:var(--ink)">${n.fluid ? esc(FLUIDS[n.fluid].name) : 'none yet'}</b><span>${Math.round(n.amt).toLocaleString()} of ${n.cap.toLocaleString()} in this network (${n.members.length} pieces)</span><span>Machines attached: ${n.machines.length}</span></div><p style="color:var(--mute);font-size:13px;margin:6px 0">A network holds one fluid. Flush it to empty the whole network and use it for something else.</p><button class="btn" data-act="flush">Flush network</button>`; }
-  if (e.k === 'splitter') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">Shares items between the two belts in front, lane by lane. Holding ${e.items.length} item${e.items.length === 1 ? '' : 's'}.</p>`;
+  if (e.k === 'splitter') h += `<p class="dtl" style="color:#d4c6aa;font-size:14px;margin:0">Shares items between the two belts in front, lane by lane. Holding ${e.items.length} item${e.items.length === 1 ? '' : 's'}.</p>`;
   if (e.k === 'chest' && BUILD[e.type].logi === 'requester') {
     const opts = Object.keys(ITEMS).filter(k => !ITEMS[k].fluidOnly && !ITEMS[k].payload && (G.stats.crafted[k] || G.stats.assembled[k] || G.stats.smelted[k] || G.stats.hand[k] || G.inv[k]));
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 6px">Requesting: <b style="color:var(--ink)">${e.req ? esc(name(e.req.item)) + ' × ' + e.req.n : 'nothing yet'}</b>${e.status === 'nosupply' ? ' · <span style="color:var(--bad)">no provider chest in range has it</span>' : ''}. Pick what drones should bring:</p><div class="grid">${opts.map(k => `<div class="slot${e.req && e.req.item === k ? ' on' : ''}" data-act="req:${k}" data-tip="item:${k}">${img(k)}</div>`).join('')}</div>`;
+    h += `<p class="keep" style="color:#d4c6aa;font-size:14px;margin:0 0 6px">Requesting: <b style="color:var(--ink)">${e.req ? esc(name(e.req.item)) + ' × ' + e.req.n : 'nothing yet'}</b>${e.status === 'nosupply' ? ' · <span style="color:var(--bad)">no provider chest in range has it</span>' : ''}. Pick what drones should bring:</p><div class="grid">${opts.map(k => `<div class="slot${e.req && e.req.item === k ? ' on' : ''}" data-act="req:${k}" data-tip="item:${k}">${img(k)}</div>`).join('')}</div>`;
   }
   if (e.k === 'booster' || e.k === 'dock' || e.k === 'pad') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${e.k === 'booster' ? `Up to ${b.slots} chips. Machines within ${b.range} tiles get their effect.` : e.k === 'dock' ? `${e.inv.drone || 0} drones, ${e.out || 0} out flying. Covers ${b.range} tiles around it.` : `${stacks(e.inv)} of ${b.slots} stacks. Cargo rockets and mining ships unload here.`}</p>`;
   if (e.k === 'receiver') h += e.type === 'hole-tap' ? `<p style="color:#d4c6aa;font-size:14px;margin:0">${engineLit() ? `Catching ${fmtW(e.beam || 0)} from the accretion engine (the Maw's disk at ${Math.round(diskLevel() * 100)}%).` : 'Waiting for the accretion engine around the Maw to be lit.'}${e.net < 0 ? ' Connect it to a pole.' : ''}</p>` : `<p style="color:#d4c6aa;font-size:14px;margin:0">Bringing down ${fmtW(e.beam || 0)} from ${G.dyson.swarm.toLocaleString()} collectors.${e.net < 0 ? ' Connect it to a pole.' : ''}</p>`;
@@ -817,11 +843,11 @@ function entityHTML(e) {
   if (e.k === 'breaker') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'home' ? 'It will not break Ember: build it on another colonized planet.' : `Taking ${esc(PLANET[curWorldIdOf(G.layers[-e.z] || G.planet)].name)} apart: ${Math.round(e.prog * 100)}%. Needs ${fmtW(b.power)}. When it finishes, the planet and everything on it is gone, and the sphere grows.`}</p>`;
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
   if (e.k === 'well') { let y = 0; const P = G.layers[-e.z]; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
-    h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}. Wells slow down as the seep tires, but never stop.</span><span>Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
+    h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}.<span class="dtl"> Wells slow down as the seep tires, but never stop.</span></span><span class="dtl">Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
   if (e.k === 'stop') {
     const P = G.layers[-e.z], ts = trainsOn(P), st = { moving: 'on the way', stopped: 'at a station, loading', blocked: 'waiting for the track to clear', nofuel: 'out of fuel', nopath: 'no track to the next station', nostop: 'no stations', wait: 'starting', go: 'leaving', signal: 'waiting at a red semaphore', closed: 'every station is closed' };
     h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 8px">Station ${stopNum(e)} of ${stopsOf(P).length}.${e.closed ? ' <b style="color:var(--bad)">Closed by its wire condition: trains skip it.</b>' : e.holdTrain === 'hold' ? ' <b style="color:var(--copper)">Holding trains until its wire condition holds.</b>' : ''} ${stopRail(P, e) ? 'Trains stop on the rail beside it.' : '<b style="color:var(--bad)">Place it right beside a rail.</b>'} Every train visits each station in turn and waits while inserters work, then moves on.</p>`;
-    h += ts.length ? ts.map(t => `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa;margin-bottom:6px">Train ${t.id}: <b style="color:var(--ink)">${st[t.state] || t.state}</b><span>Heading for station ${t.stop + 1} · fuel ${t.fuel ? t.fuel.n + ' ' + esc(name(t.fuel.item)) : 'none'} · cargo ${t.invs.map(i => stacks(i)).join(' + ')} of ${t.invs.length * BUILD['cargo-wagon'].slots} stacks</span><span><button class="btn" data-act="fuel:${t.id}">Add fuel</button> <button class="btn" data-act="pickt:${t.id}">Pick up train</button></span></div>`).join('') : '<p style="color:var(--mute);font-size:13px">No trains yet. Craft a freight train and place it on a rail.</p>';
+    h += ts.length ? ts.map(t => `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa;margin-bottom:6px">Train ${t.id}: <b style="color:var(--ink)">${st[t.state] || t.state}</b><span>Heading for station ${t.stop + 1} · fuel ${t.fuel ? t.fuel.n + ' ' + esc(name(t.fuel.item)) : 'none'} · cargo ${t.invs.map(i => stacks(i)).join(' + ')} of ${t.invs.length * BUILD['cargo-wagon'].slots} stacks</span><span><button class="btn" data-act="fuel:${t.id}">Add fuel</button> <button class="btn" data-act="pickt:${t.id}">Pick up train</button></span></div>`).join('') : '<p class="keep" style="color:var(--mute);font-size:13px">No trains yet.<span class="dtl"> Craft a freight train and place it on a rail.</span></p>';
   }
   if (e.k === 'accu') { const B = BUILD['battery-bank'];
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Charge: <b style="color:var(--ink)">${Math.round((e.charge || 0) / B.store * 100)}%</b><span>${(e.flow || 0) > 0 ? 'Charging at ' + fmtW(e.flow) : (e.flow || 0) < 0 ? 'Giving ' + fmtW(-e.flow) : 'Idle'}</span><span>Daylight now: ${Math.round(sunlight() * 100)}%</span></div>`; }
@@ -830,16 +856,16 @@ function entityHTML(e) {
     h += `<div class="mach">${r ? Object.keys(r.in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${r.in[it]}`)).join('') + (Object.keys(r.out).length ? slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : '') : ''}${r && (r.fin || r.fout) ? `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">${fl(r.fin, 'In:')}${fl(r.fout, 'Out:')}</div>` : ''}</div>${prog}
       ${r ? `<div class="dtl" style="font-size:13px;margin-top:8px">${ratioHTML(r, b.speed, 'This machine')}</div>` : ''}
       <p style="color:var(--mute);font-size:13px;margin:8px 0 0">Fluids come and go through pipes touching any side. Give each fluid its own pipe; an empty pipe takes the fluid of the machine it leads to.</p>
-      <h4 style="margin-top:12px">Recipe: pick what it makes</h4><div class="rgrid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="rc${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q), 24)}<span>${esc(name(Object.keys(q.out)[0] || q.id))}</span></div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
+      <h4 style="margin-top:12px">Recipe</h4><div class="rgrid">${RECIPES.filter(q => q.by === b.makes && recipeUnlocked(q)).map(q => `<div class="rc${e.recipe === q.id ? ' on' : ''}" data-recipe="${q.id}" data-tip="recipe:${q.id}">${img(recipeIcon(q), 24)}<span>${esc(name(Object.keys(q.out)[0] || q.id))}</span></div>`).join('') || '<span style="color:var(--mute)">Research Oil processing first</span>'}</div>`;
   }
   if (e.k === 'assembler') {
     h += `<div class="mach">${b.burner ? slot(e.fuel && e.fuel.item, e.fuel && e.fuel.n, 'fuel', 'Fuel') : ''}${e.recipe ? Object.keys(RECIPE[e.recipe].in).map(it => slot(it, e.inv[it] || 0, 'inv:' + it, `needs ${RECIPE[e.recipe].in[it]}`)).join('') + slot(e.out && e.out.item, e.out && e.out.n, 'out', 'Result') : ''}</div>${prog}
       ${e.recipe ? `<div class="dtl" style="font-size:13px;margin-top:8px">${ratioHTML(RECIPE[e.recipe], BUILD[e.type].speed, 'This machine')}</div>` : ''}
-      <h4 style="margin-top:12px">Recipe: pick what it makes</h4>${b.only ? `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">A workshop makes only basic parts. Assembling machines (research Automation) make everything else.</p>` : ''}<div class="rgrid">${RECIPES.filter(r => machineMakes(e.type, r) && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
+      <h4 style="margin-top:12px">Recipe</h4>${b.only ? `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">A workshop makes only basic parts. Assembling machines (research Automation) make everything else.</p>` : ''}<div class="rgrid">${RECIPES.filter(r => machineMakes(e.type, r) && recipeUnlocked(r)).map(r => { const it = Object.keys(r.out)[0]; return `<div class="rc${e.recipe === r.id ? ' on' : ''}" data-recipe="${r.id}" data-tip="recipe:${r.id}">${img(it, 24)}<span>${esc(name(it))}</span></div>`; }).join('')}</div>`;
   }
   if (e.k === 'inserter' && b.sort) h += pickItemHTML(e, 'flt', `Moves only: <b style="color:var(--ink)">${e.filter ? esc(name(e.filter)) : 'nothing yet, pick an item'}</b>`);
   if (e.k === 'splitter') {
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:0 0 6px">Favour an output (left and right as you look the way it faces): it fills that side first and sends the rest to the other.</p><div class="confirm">${['left', 'none', 'right'].map(v => `<button class="btn${(e.prio || 'none') === v ? ' primary' : ''}" data-act="spf:${v}">${v === 'none' ? 'Share evenly' : 'Favour ' + v}</button>`).join('')}</div>`;
+    h += `<p class="dtl" style="color:#d4c6aa;font-size:14px;margin:0 0 6px">Favour an output (left and right as you look the way it faces): it fills that side first and sends the rest to the other.</p><div class="confirm">${['left', 'none', 'right'].map(v => `<button class="btn${(e.prio || 'none') === v ? ' primary' : ''}" data-act="spf:${v}">${v === 'none' ? 'Share evenly' : 'Favour ' + v}</button>`).join('')}</div>`;
     if (e.prio) h += pickItemHTML(e, 'spx', `Only to the ${e.prio}: <b style="color:var(--ink)">${e.filter ? esc(name(e.filter)) : 'any item (no filter)'}</b>. A filter item goes only ${e.prio}, everything else only the other way.`);
   }
   if (e.k === 'lab') {
@@ -849,7 +875,7 @@ function entityHTML(e) {
   }
   if (e.k === 'engine' || e.k === 'pole' || BUILD[e.type].elec) {
     const n = e.net >= 0 && World.nets.get(e.net);
-    h += `<p style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `This machine's power network: ${fmtW(n.demand)} wanted of ${fmtW(n.cap)} made${n.cap ? `, ${Math.round(n.sat * 100)}% delivered` : ''}.${G.power.cap > n.cap ? ` Your whole base makes ${fmtW(G.power.cap)}; poles link networks.` : ''}` : 'Not connected to a power network. Poles cover a 5×5 area and link up to 7.5 tiles apart.'}</p>`;
+    h += `<p class="${e.k === 'engine' || e.k === 'pole' || !n ? 'keep' : 'dtl'}" style="color:#d4c6aa;font-size:14px;margin:10px 0 0">${n ? `Power network: ${fmtW(n.demand)} used of ${fmtW(n.cap)}${n.cap && n.sat < 1 ? `, ${Math.round(n.sat * 100)}% delivered` : ''}.<span class="dtl">${G.power.cap > n.cap ? ` Your whole base makes ${fmtW(G.power.cap)}; poles link networks.` : ''}</span>` : 'No power network.<span class="dtl"> Poles cover a 5×5 area and link up to 7.5 tiles apart.</span>'}</p>`;
     if (e.k === 'reactor') { const b = BUILD[e.type]; h += `<p style="font-size:13px;margin:4px 0 0">Output ${fmtW(e.cap ? b.out * (e.load || 0) : 0)} of ${fmtW(b.out)} · fuel ${e.fuel ? e.fuel.n : 0} ${esc(name(b.fuelItem))}${b.spent ? ` · spent rods ${e.out ? e.out.n : 0}` : ''}${b.cool ? ` · heat ${Math.round(e.heat || 0)}%` : ''}</p><p style="color:var(--mute);font-size:13px;margin:4px 0 0">${esc(DESC[e.type])}</p>`; }
     if (e.k === 'field') h += `<p style="font-size:13px;margin:4px 0 0">${e.on ? 'Shield up' : 'Shield down'} · radius ${BUILD[e.type].range} tiles · draws ${fmtW(stormActive(curWorld()) ? BUILD[e.type].stormPower : BUILD[e.type].power)}</p>`;
     if (e.k === 'barracks') { const c = squadCost(), s = squadStats(); h += `<p style="font-size:13px;margin:4px 0 0">${e.garrison || 0} of 10 squads trained (${s.kind === 'drone' ? 'combat drone wings' : s.kind === 'motor' ? 'motor columns' : 'militia'}: ${Math.round(s.hp)} health, ${Math.round(s.dmg)} damage). Each squad takes ${Object.entries(c).map(([k, n]) => n + ' ' + esc(name(k).toLowerCase())).join(', ')}.</p>${prog}`;
@@ -865,7 +891,7 @@ function entityHTML(e) {
   }
   if (e.k === 'sema') { const P = G.layers[-e.z], st = semaState(P, e);
     h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${st === 'norail' ? '<b style="color:var(--bad)">Not beside a rail.</b> Place it right next to the track, facing the rail it should guard.' : st === 'busy' ? 'Red: a train holds a block next to it.' : 'Clear: no train in the blocks on either side.'} ${railBlocks(P).n} block${railBlocks(P).n === 1 ? '' : 's'} on this layer's track.</p><p style="color:var(--mute);font-size:13px;margin:6px 0 0">${BUILD[e.type].chain ? 'A junction semaphore holds a train until the block beyond and the next gate after it are both clear: put it at the way into a junction or crossing.' : 'Trains only pass when the block beyond is empty. A pair of semaphores at each end of a passing loop lets two trains share a single line: one waits on the loop while the other goes by.'} Press R over it to turn it toward another rail.</p>`; }
-  if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += logicHTML(e);
+  if (['inserter', 'belt', 'stop', 'lamp', 'dial', 'combi'].includes(e.k) && (G.tech.done['signal-wiring'] || e.cond || isWired(G.layers[-e.z], e))) h += (e.cond && e.cond.a) || e.k === 'dial' || e.k === 'combi' || isWired(G.layers[-e.z], e) ? logicHTML(e) : `<div class="dtl">${logicHTML(e)}</div>`;
   if (e.k === 'wheel') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.net >= 0 ? `Turning: ${fmtW(BUILD[e.type].out)} of clean power, for ever.` : 'Not connected: put a power pole within reach.'} No fuel, no smoke.</p>`;
   h += peopleEntHTML(e, esc, img);
   if (e.k === 'nursery') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'woodsfull' ? 'Every open tile within 8 tiles holds a tree. Move it to bare ground.' : 'Plants a sapling within 8 tiles every few seconds.'} Forest on ${esc(PLANET[G.player.w].name)}: ${Math.round(forestShare(curWorld()) * 100)}% of what it was. Climate damage ${Math.round(climateOf(curWorld()))}%.</p><button class="btn" data-act="climate" style="margin-top:8px">Climate and shortcuts</button>`;
@@ -1016,14 +1042,16 @@ function chartHover(ev) {
 }
 $('wb').addEventListener('pointerdown', ev => { if (ev.pointerType === 'touch') chartHover(ev); });
 $('wb').addEventListener('mouseleave', () => { if (flowUI.hover !== null && ui.win === 'stats') { flowUI.hover = null; renderWin(true); } });
-$('wb').addEventListener('mousemove', ev => {
+// hover tips are for a real mouse: a phone sends a made-up mousemove with every tap
+$('wb').addEventListener('pointermove', ev => {
+  if (ev.pointerType !== 'mouse') return;
   if (ui.win === 'stats' && chartHover(ev)) return;
   const t = ev.target.closest('[data-tip]'), tip = $('tip');
   if (!t || !t.dataset.tip) { tip.style.display = 'none'; return; }
   const [kind, id] = t.dataset.tip.split(':');
   showTip(tipHTML(kind, id), ev.clientX, ev.clientY, t);
 });
-const descHTML = id => DESC[id] ? `<p class="desc">${esc(DESC[id])}</p>` : '';
+const descHTML = id => DESC[id] && !isLean() ? `<p class="desc">${esc(DESC[id])}</p>` : '';
 // ratios: how fast one machine makes a recipe, and how many machines it takes to feed it
 const ORE_IDS = new Set(Object.values(ORE).filter(Boolean));
 function perMin(r, speed) { return 60 / (r.t / speed); }
@@ -1049,18 +1077,19 @@ function tipHTML(kind, id) {
   if (kind === 'recipe') { const r = RECIPE[id], out = Object.keys(r.out)[0];
     const flu = (o, w) => Object.keys(o || {}).map(f => `<div style="display:flex;gap:6px;align-items:center">${img('fl-' + f, 20)} ${w} ${o[f]} ${esc(FLUIDS[f].name)}</div>`).join('');
     if (r.fin || r.fout || !out) return `<b>${esc(r.name || name(out))}${out && r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${out ? descHTML(out) : ''}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))}</div>`).join('')}${flu(r.fin, 'takes')}${flu(r.fout, 'makes')}<div style="color:var(--mute)">${r.t}s in ${r.by === 'distiller' ? 'an oil distiller' : 'a reactor vat'}${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${out ? ratioHTML(r, 1, 'One machine') : ''}`;
-    return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
+    return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${isLean() ? '' : ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
+  if (isLean()) { const d = DESC[id] ? noKeys(DESC[id]).split(/(?<=[.!?])\s/)[0] : ''; return `<b>${esc(name(id))}</b>${d && d.length <= 90 ? `<p class="desc">${esc(d)}</p>` : ''}`; }
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }
 // A tooltip for a thing in a panel (a craft row, a slot, a hotbar button) never sits on a control: it goes beside
 // the panel when there is room, else above or below the thing, wherever it covers the fewest buttons, and it stays
 // put while the pointer moves over the same thing. With no thing (a chart) it follows the pointer.
-const TIP_CTRL = 'button,input,.slot,.rc,.tc,.crow,[data-act],[data-take],[data-put],[data-recipe],[data-tech],[data-hb],[data-launch],[data-go]';
+const TIP_CTRL = '#joy,button,input,.slot,.rc,.tc,.crow,[data-act],[data-take],[data-put],[data-recipe],[data-tech],[data-hb],[data-launch],[data-go]';
 let tipAt = null;
 function showTip(h, x, y, el) {
   const tip = $('tip');
   if (el && tipAt && tipAt.el === el && tipAt.h === h && tip.style.display === 'block' && tip.innerHTML === tipAt.inner) return;
-  tip.innerHTML = h; tip.style.display = 'block';
+  tip.innerHTML = h = touchText(h); tip.style.display = 'block';
   const W = innerWidth, H = innerHeight, w = tip.offsetWidth, ht = tip.offsetHeight, m = 8;
   const fit = (l, t) => [Math.max(m, Math.min(W - w - m, l)), Math.max(m, Math.min(H - ht - m, t))];
   let best = fit(x + 16, y + 12);
@@ -1079,14 +1108,14 @@ function showTip(h, x, y, el) {
     }
     const cost = ([l, t]) => { let s = 0; for (const [r, k] of rs) { const ox = Math.min(l + w, r.right) - Math.max(l, r.left), oy = Math.min(t + ht, r.bottom) - Math.max(t, r.top); if (ox > 0 && oy > 0) s += ox * oy * k; } return s; };
     let bc = Infinity;
-    for (const p of [fit(c.right + m, a.top), fit(c.left - w - m, a.top), fit(a.left, a.bottom + 4), fit(a.left, a.top - ht - 4), fit(a.left, c.top - ht - m), fit(a.left, c.bottom + m), best]) { const v = cost(p); if (v < bc - 1) { bc = v; best = p; } }
+    for (const p of [fit(c.right + m, a.top), fit(c.left - w - m, a.top), fit(a.left, a.bottom + 4), fit(a.left, a.top - ht - 4), fit(a.left, c.top - ht - m), fit(a.left, c.bottom + m), ...(el.closest('#hotbar') && $('joy').offsetWidth ? [fit(a.left, Math.min($('joy').getBoundingClientRect().top, $('tbtns').getBoundingClientRect().top) - ht - m)] : []), best]) { const v = cost(p); if (v < bc - 1) { bc = v; best = p; } }
   }
   tip.style.left = best[0] + 'px'; tip.style.top = best[1] + 'px';
   tipAt = el ? { el, h, inner: tip.innerHTML } : null;
 }
 // hotbar tooltips: hover with a mouse, press and hold on touch
-$('hotbar').addEventListener('mousemove', ev => { const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150, s); } else $('tip').style.display = 'none'; });
-$('hotbar').addEventListener('mouseenter', () => { ui.overUI = true; });
+$('hotbar').addEventListener('pointermove', ev => { if (ev.pointerType !== 'mouse') return; const s = ev.target.closest('[data-hb]'); if (s) { const r = s.getBoundingClientRect(); showTip(tipHTML('item', s.dataset.hb) + (s.dataset.key ? `<div style="color:var(--mute)">Key ${s.dataset.key}</div>` : ''), r.left - 10, r.top - 150, s); } else $('tip').style.display = 'none'; });
+$('hotbar').addEventListener('pointerenter', ev => { if (ev.pointerType === 'mouse') ui.overUI = true; });
 $('hotbar').addEventListener('mouseleave', () => { ui.overUI = false; $('tip').style.display = 'none'; });
 $('wb').addEventListener('mouseleave', () => { $('tip').style.display = 'none'; });
 

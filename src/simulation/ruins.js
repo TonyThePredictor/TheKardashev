@@ -448,7 +448,7 @@ function ruinsReport() {
 function ruinsWinHTML(esc) {
   const st = ruinState(), c = st.call, here = G.player.w;
   const P = worldOf(here) && worldOf(here).layers[0];
-  let h = `<p style="margin:0 0 10px;color:#d4c6aa">Long before your people, the Thren built on every world you can see, and left. Dig their ruins for relics (mine them, like ore); labs study relics for Thren research. Rivals hold the ruins sacred, and dig them too.</p>`;
+  let h = `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">Long before your people, the Thren built on every world you can see, and left. Dig their ruins for relics (mine them, like ore); labs study relics for Thren research. Rivals hold the ruins sacred, and dig them too.</p>`;
   h += `<p style="margin:0 0 12px"><b>${relicsHeld()}</b> relic${relicsHeld() === 1 ? '' : 's'} in your pockets · ${st.found} dug in all${st.returned ? ` · ${st.returned} given back` : ''}${st.charts ? ` · ${st.charts} star chart${st.charts > 1 ? 's' : ''}` : ''}</p>`;
   const known = st.sites.filter(s => s.seen);
   const worlds = [...new Set(known.map(s => s.w))].sort((a, b) => (b === here) - (a === here));

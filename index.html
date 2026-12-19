@@ -122,6 +122,12 @@ body.demo #moment{display:none!important}
 #win header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
 #win header h2{margin:0;font:700 24px/1 var(--fc);color:var(--brass2)}
 #win .x{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
+#win #wi{margin-left:auto;margin-right:8px;font:italic 700 19px Georgia,serif;color:var(--mute)}body.details #win #wi{color:var(--brass2);border-color:var(--brass)}
+/* phones (body.lean): windows hide the explaining text until the i button is on; news toasts show their headline */
+body.lean:not(.details) #wb .dtl,body.lean:not(.details) #wb p[style*="--mute"]:not(.keep),body.lean:not(.details) #wb .desc,body.lean:not(.details) .tc p,body.lean:not(.details) .ladder span,body.lean:not(.details) .fact small,body.lean:not(.details) #wb .why{display:none}
+body.lean #tr .why{display:none}
+.toast.cut{pointer-events:auto;cursor:pointer}.toast.cut::after{content:' …';color:var(--mute)}
+body.lean #pulse .ph,body.lean #pulse .pr svg{display:none}body.lean #tl:not(.min) #pulse:not([hidden]){display:flex;flex-wrap:wrap;gap:2px 12px}body.lean #pulse .pr{display:flex;gap:4px;margin:0}
 #wb{padding:14px 16px;overflow:auto}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px}
 @media(max-width:700px){.cols{grid-template-columns:1fr}#tr{display:none}}
@@ -471,7 +477,7 @@ canvas#world{will-change:transform}
 <div id="spaceUI"><div id="spaceCap" class="card" aria-live="polite"></div><button class="btn" id="spaceX">Close (Esc)</button><div id="spaceInfo" class="card"></div></div>
 <div id="flash"></div>
 <div id="win" class="card" role="dialog" aria-modal="false">
-  <header><h2 id="wt">Window</h2><button class="x" id="wx" aria-label="Close">×</button></header>
+  <header><h2 id="wt">Window</h2><button class="x" id="wi" type="button" hidden aria-label="Show details" aria-pressed="false">i</button><button class="x" id="wx" aria-label="Close">×</button></header>
   <div id="wb"></div>
 </div>
 <div id="tip" class="card"></div>

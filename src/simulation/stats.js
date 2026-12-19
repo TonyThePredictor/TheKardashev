@@ -138,7 +138,7 @@ function statsWinHTML(esc, img) {
   const rows = t.rows;
   h += rows.length ? `<table class="ftab"><thead><tr><th>Item</th><th>Made / min</th><th>Used / min</th><th>Net</th><th></th></tr></thead><tbody>${rows.map(r => { const net = r.made - r.used, on = flowUI.pick.includes(r.item);
     return `<tr class="${on ? 'on' : ''}" data-act="fpick:${r.item}"><td>${on ? `<i style="background:${FLOW_COLORS[flowUI.slot[r.item]]}"></i>` : '<i></i>'}${img(r.item, 20)}${esc(flowName(r.item))}</td><td>${fmtRate(r.made)}</td><td>${fmtRate(r.used)}</td><td class="${net < -0.05 ? 'neg' : net > 0.05 ? 'pos' : ''}">${net < -0.05 ? '−' + fmtRate(-net) : net > 0.05 ? '+' + fmtRate(net) : '0'}</td><td>${r.fluid ? '' : `<button class="btn sm" data-act="trace:${r.item}" title="Find what holds it back">Why?</button>`}</td></tr>`; }).join('')}</tbody></table>`
-    : '<p style="color:var(--mute);font-size:14px">Nothing made yet in this window. Mine, smelt and craft and it shows here.</p>';
+    : '<p class="keep" style="color:var(--mute);font-size:14px">Nothing made yet in this window. Mine, smelt and craft and it shows here.</p>';
   h += `<p style="color:var(--mute);font-size:13px;margin:8px 0 0">Averages over the ${t.minutes < 1 ? 'last ' + Math.round(t.minutes * 60) + ' seconds' : 'last ' + (t.minutes >= 60 ? +(t.minutes / 60).toFixed(1) + ' hours' : Math.round(t.minutes) === 1 ? 'minute' : Math.round(t.minutes) + ' minutes')}. Below zero: you use it faster than you make it. ${document.body.classList.contains('touch') ? 'Tap' : 'Click'} a row to chart it.</p>`;
   return h;
 }

@@ -57,6 +57,8 @@ function sections(mode, pad) {
   if (mode === 'touch') return [
     ['Moving', [
       [['Stick'], 'Walk'],
+      [['Tap the ground'], 'Walk there'],
+      [['Slide a finger'], 'Move the view. Two fingers while you hold a building'],
       [['Pinch'], 'Zoom'],
       [['Go up / Go down'], 'Take the mine stairs you stand next to'],
     ]],
@@ -71,7 +73,10 @@ function sections(mode, pad) {
     ]],
     ['Machines and mining', [
       [['Tap a building'], 'Open it'],
-      [['Press and hold'], 'Mine, or pick up a building'],
+      [['Tap a tree or ore'], 'Mine it and the next ones. Tap again to stop'],
+      [['Press and hold'], 'Dig rock, or pick up a building'],
+      [['Gather'], 'Take what the machines in view made and top up their fuel'],
+      [['☰ then Helpers'], 'Switch any of these off'],
     ]],
     ['Windows', [
       [['Buttons at the top'], 'Craft, and the rest behind ☰'],

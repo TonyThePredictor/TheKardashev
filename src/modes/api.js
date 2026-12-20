@@ -958,7 +958,7 @@ const API = {
     return fail('stand on mine stairs or on a tile next to them first: ' + (b ? `the nearest stairs on this layer are at ${b.x},${b.y} and you stand on ${Math.floor(G.player.x)},${Math.floor(G.player.y)}${b.pair ? ` (kardashev_walk to ${b.x},${b.y})` : ' (not linked yet)'}` : 'there are none on this layer (craft and place mine-stairs)')); })(); },
 };
 K.api = API;
-K.route = route; K.closestReach = closestReach; // the Try panel's tap-to-walk (lab.js)
+K.route = route; K.closestReach = closestReach; // tap-to-walk (helpers.js)
 
 // ---------- WebMCP: let AI agents in the browser play through the same actions ----------
 const xy = { x: { type: 'integer', description: 'tile column' }, y: { type: 'integer', description: 'tile row' } };

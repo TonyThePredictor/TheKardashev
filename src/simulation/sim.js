@@ -5,7 +5,7 @@
 
 const TICK = 1 / 60;
 const REACH = 14;
-// The Try panel (lab.js, people only) can lift the hand's reach: mine, pick up and build anywhere in view.
+// Helpers (helpers.js, people only) can lift the hand's reach: mine, pick up and build anywhere in view.
 let FAR_HAND = false;
 const handReach = () => (FAR_HAND ? 1e9 : REACH);
 const GAP = 0.25; // belt item spacing (4 items per tile)

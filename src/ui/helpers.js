@@ -1,18 +1,18 @@
 // ============================================================
-// Try panel: ideas for easier play on a phone, each one a switch,
-// so they can be felt in the real game before any is kept.
+// Helpers: easier hands, made for phones and on for everyone.
 //   far    Far hand: mine, pick up and build anywhere in view
 //   walk   Walk there: tap the ground to walk; tap a far thing and the engineer goes to it
 //   look   Look around: slide a finger to move the view
 //   latch  Tap to mine: one tap, and it carries on to the next tree or ore
 //   gather Gather button: takes what the machines made, tops up their fuel
-// People only. Off in scored runs, replays and the demo.
+// Each is a switch in Menu > Helpers. People only: off in scored runs and
+// replays, and agents keep their own reach (api.js).
 // ============================================================
 'use strict';
 {
 const K = window.KARDASHEV, { ui, PLUG, HAND } = K;
-// automated browsers (tests, agents) keep the game as it is unless the address says #try
-const OFF = /^#(bench|replay)/.test(location.hash) || (navigator.webdriver && !/try/.test(location.hash));
+// automated browsers (tests, agents) play without them unless the address says #helpers
+const OFF = /^#(bench|replay)/.test(location.hash) || (navigator.webdriver && !/helpers/.test(location.hash));
 const IDEAS = [
   ['far', 'Far hand', 'Mine, pick up and build anywhere you can see.'],
   ['walk', 'Walk there', 'Tap the ground to walk. Tap something out of reach and the engineer goes to it.'],
@@ -21,17 +21,17 @@ const IDEAS = [
   ['gather', 'Gather button', 'Takes what the machines in view made and tops up their fuel.'],
 ];
 const flags = { far: true, walk: true, look: true, latch: true, gather: true };
-try { Object.assign(flags, JSON.parse(localStorage.getItem('kardashev-try') || '{}')); } catch (e) { /* private mode */ }
+try { Object.assign(flags, JSON.parse(localStorage.getItem('kardashev-helpers') || '{}')); } catch (e) { /* private mode */ }
 const NEAR = { mine: HAND.mine, build: HAND.build };
 let job = null; // { path, near: {x,y,r}, mine: {x,y,kind}, then }
 
 function apply() {
   const on = k => !OFF && !!flags[k];
   FAR_HAND = on('far'); HAND.mine = on('far') ? 1e9 : NEAR.mine; HAND.build = on('far') ? 1e9 : NEAR.build;
-  ui.lab.look = on('look'); ui.lab.tap = OFF ? null : tap; ui.lab.stop = stop; ui.lab.goBuild = on('walk') && !on('far') ? goBuild : null;
+  ui.ease.look = on('look'); ui.ease.tap = OFF ? null : tap; ui.ease.stop = stop; ui.ease.goBuild = on('walk') && !on('far') ? goBuild : null;
   if (!on('look')) ui.free = null;
   btnG.hidden = !on('gather');
-  try { localStorage.setItem('kardashev-try', JSON.stringify(flags)); } catch (e) { /* private mode */ }
+  try { localStorage.setItem('kardashev-helpers', JSON.stringify(flags)); } catch (e) { /* private mode */ }
 }
 function stop() { if (job) { if (job.path) analog.x = analog.y = 0; if (job.mine && !ui.mouse.r) G.player.mining = null; job = null; } }
 
@@ -191,22 +191,16 @@ function gather() {
 
 // ---------- the panel ----------
 const css = document.createElement('style');
-css.textContent = `#bTry{position:fixed;left:10px;bottom:190px;z-index:5;min-height:34px;padding:4px 12px;font-size:13px;border-color:#55c8e0;color:#aeeaf6;background:rgba(14,30,36,.85)}
-body:not(.touch) #bTry{bottom:70px}
-body.demo #bTry,body.holding #bTry{display:none}
-#tGather{grid-column:1/-1;border-color:#55c8e0;color:#aeeaf6}
+css.textContent = `#tGather{grid-column:1/-1;border-color:#55c8e0;color:#aeeaf6}
 body:not(.touch) #tGather{position:fixed;right:14px;bottom:150px;z-index:5}
-#tGather[hidden],#bTry[hidden]{display:none}
-#bCentre{position:fixed;left:64px;bottom:190px;z-index:5;min-height:34px;padding:4px 12px;font-size:13px;border-color:#55c8e0;color:#aeeaf6;background:rgba(14,30,36,.85)}
+#tGather[hidden]{display:none}
+#bCentre{position:fixed;left:10px;bottom:190px;z-index:5;min-height:34px;padding:4px 12px;font-size:13px;border-color:#55c8e0;color:#aeeaf6;background:rgba(14,30,36,.85)}
 body:not(.touch) #bCentre{bottom:70px}
 #bCentre[hidden],body.demo #bCentre{display:none}
 .tryrow{display:flex;gap:12px;align-items:center;padding:10px 2px;border-bottom:1px solid rgba(201,151,63,.18)}
 .tryrow b{display:block;font-size:15px}.tryrow span{display:block;font-size:13px;color:#cdbf9f;margin-top:2px}
 .tryrow .btn{min-width:62px;min-height:44px;flex:none}.tryrow .btn.on{border-color:#55c8e0;color:#aeeaf6;background:rgba(20,60,72,.7)}`;
 document.head.appendChild(css);
-const btnT = document.createElement('button'); btnT.className = 'btn'; btnT.id = 'bTry'; btnT.textContent = 'Try'; btnT.hidden = true;
-btnT.addEventListener('pointerdown', e => e.stopPropagation()); btnT.onclick = () => { if (ui.win === 'lab') K.closeWin(); else K.openWin('lab'); };
-document.body.appendChild(btnT);
 const btnG = document.createElement('button'); btnG.className = 'btn'; btnG.id = 'tGather'; btnG.textContent = 'Gather'; btnG.hidden = true;
 btnG.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); gather(); });
 const tb = document.getElementById('tbtns'); tb.insertBefore(btnG, tb.firstChild);
@@ -215,15 +209,17 @@ const btnC = document.createElement('button'); btnC.className = 'btn'; btnC.id =
 btnC.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ui.free = null; ui.panBack = performance.now() + 900; });
 document.body.appendChild(btnC);
 PLUG.frame.push(() => { const far = !!ui.free && Math.hypot(ui.free.x - G.player.x, ui.free.y - G.player.y) > 3; if (btnC.hidden === far) btnC.hidden = !far; });
-PLUG.wins.lab = () => ({ title: 'Try these', html: IDEAS.map(([k, n, d]) => `<div class="tryrow"><button class="btn${flags[k] ? ' on' : ''}" data-act="lab:${k}">${flags[k] ? 'On' : 'Off'}</button><div><b>${n}</b><span class="keep">${d}</span></div></div>`).join('') +
-  `<div class="confirm" style="margin-top:12px"><button class="btn" data-act="lab:none">All off (the game as it is)</button><button class="btn" data-act="lab:all">All on</button></div>` });
+PLUG.wins.helpers = () => ({ title: 'Helpers', html: IDEAS.map(([k, n, d]) => `<div class="tryrow"><button class="btn${flags[k] ? ' on' : ''}" data-act="ease:${k}">${flags[k] ? 'On' : 'Off'}</button><div><b>${n}</b><span class="keep">${d}</span></div></div>`).join('') +
+  `<div class="confirm" style="margin-top:12px"><button class="btn" data-act="ease:none">All off</button><button class="btn" data-act="ease:all">All on</button></div>` });
 PLUG.acts.push(act => {
-  if (!/^lab:/.test(act)) return false;
-  const k = act.slice(4); stop();
+  if (act === 'ease:open') { K.openWin('helpers'); return true; }
+  if (!/^ease:/.test(act)) return false;
+  const k = act.slice(5); stop();
   if (k === 'none' || k === 'all') for (const [id] of IDEAS) flags[id] = k === 'all'; else flags[k] = !flags[k];
   apply(); K.renderWin(true); return true;
 });
-PLUG.start.push(() => { btnT.hidden = OFF; job = null; });
+PLUG.start.push(() => { job = null; });
+if (!OFF) PLUG.menu.push(() => '<button class="btn" data-act="ease:open">Helpers</button>');
 apply();
-window.KARDASHEV.lab = { flags, apply, gather, job: () => job };
+window.KARDASHEV.helpers = { flags, apply, gather, job: () => job };
 }

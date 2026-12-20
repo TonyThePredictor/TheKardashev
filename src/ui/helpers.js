@@ -20,7 +20,14 @@ const IDEAS = [
   ['latch', 'Tap to mine', 'One tap, no holding. It carries on to the next tree or ore. Tap again to stop.'],
   ['gather', 'Gather button', 'Takes what the machines in view made and tops up their fuel.'],
 ];
-const flags = { far: true, walk: true, look: true, latch: true, gather: true };
+// more ideas, still being tried: off unless the address says #try, or one was switched on before
+const TRYING = /try/.test(location.hash);
+const MORE = [
+  ['topup', 'Tap to top up', 'A tap on a machine also takes what it made and refuels it.'],
+  ['edge', 'Long lines', 'Drag a belt to the edge of the screen and the view follows.'],
+  ['map', 'Map button', 'A map of the land. Tap a spot to look there.'],
+];
+const flags = { far: true, walk: true, look: true, latch: true, gather: true, topup: TRYING, edge: TRYING, map: TRYING };
 try { Object.assign(flags, JSON.parse(localStorage.getItem('kardashev-helpers') || '{}')); } catch (e) { /* private mode */ }
 const NEAR = { mine: HAND.mine, build: HAND.build };
 let job = null; // { path, near: {x,y,r}, mine: {x,y,kind}, then }
@@ -30,7 +37,8 @@ function apply() {
   FAR_HAND = on('far'); HAND.mine = on('far') ? 1e9 : NEAR.mine; HAND.build = on('far') ? 1e9 : NEAR.build;
   ui.ease.look = on('look'); ui.ease.tap = OFF ? null : tap; ui.ease.stop = stop; ui.ease.goBuild = on('walk') && !on('far') ? goBuild : null;
   if (!on('look')) ui.free = null;
-  btnG.hidden = !on('gather');
+  btnG.hidden = !on('gather'); btnM.hidden = !on('map'); btnG.style.gridColumn = btnM.hidden ? '' : 'auto'; btnM.style.gridColumn = btnG.hidden ? '1/-1' : 'auto';
+  if (btnM.hidden) mapBox.hidden = true;
   try { localStorage.setItem('kardashev-helpers', JSON.stringify(flags)); } catch (e) { /* private mode */ }
 }
 function stop() { if (job) { if (job.path) analog.x = analog.y = 0; if (job.mine && !ui.mouse.r) G.player.mining = null; job = null; } }
@@ -57,6 +65,7 @@ function wayTo(P, x, y) {
 function tap(sx, sy) {
   const P = G.planet, t = K.tileAt(sx, sy), had = job; stop();
   if (ui.cursor || ui.bp || G.flight || !P.inb(t.x, t.y)) return false;
+  { const e = P.entAt(t.x, t.y); if (e && flags.topup && e.k !== 'rival') { const got = {}, fed = {}; if (serve(e, got, fed)) { K.sfx('craft'); say(got, fed); } } }
   if (P.entAt(t.x, t.y) || ghostAt(P, t.x, t.y) || ruinAt(P, t.x, t.y)) return false;
   const kind = kindAt(P, t.x, t.y);
   if (had && had.mine && !had.path && !kind) return true; // a tap on the ground while mining only stops it
@@ -164,36 +173,97 @@ function beam(ax, ay, bx, by, now, a = 1) {
 
 // ---------- Gather ----------
 function inView(e) { const [x, y, S] = scr(e.x + e.w / 2, e.y + e.h / 2); return x > -S && y > -S && x < innerWidth + S && y < innerHeight + S; }
-function gather() {
-  const P = G.planet, got = {}, fed = {}; let n = 0;
-  const near = e => { const p = G.player, dx = Math.max(e.x - p.x, 0, p.x - (e.x + e.w)), dy = Math.max(e.y - p.y, 0, p.y - (e.y + e.h)); return Math.hypot(dx, dy); };
-  const mine = [...P.ents.values()].filter(e => e.k !== 'rival' && (FAR_HAND ? inView(e) : near(e) <= NEAR.build));
-  for (const e of mine) {
-    if (e.k === 'chest' || e.k === 'hub' || !(e.out && e.out.n >= 1)) continue;
-    const r = K.api.take(e.x, e.y); if (!r.ok || !r.took) continue;
-    for (const k in r.took) { got[k] = (got[k] || 0) + r.took[k]; n++; }
-    if (FAR_HAND) beams.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, t: performance.now() });
+const handy = e => FAR_HAND || (() => { const p = G.player, dx = Math.max(e.x - p.x, 0, p.x - (e.x + e.w)), dy = Math.max(e.y - p.y, 0, p.y - (e.y + e.h)); return Math.hypot(dx, dy) <= NEAR.build; })();
+// one machine: take what it made, then fuel a burner up to 10 with what it burns, else coal, else wood
+function serve(e, got, fed) {
+  let did = false; if (!handy(e)) return false;
+  const flash = () => { did = true; if (FAR_HAND) beams.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, t: performance.now() }); };
+  if (e.k !== 'chest' && e.k !== 'hub' && e.out && e.out.n >= 1) {
+    const r = K.api.take(e.x, e.y);
+    if (r.ok && r.took) for (const k in r.took) { got[k] = (got[k] || 0) + r.took[k]; flash(); }
   }
-  // fuel: burners in view up to 10 each, with what they already burn, else coal, else wood
-  for (const e of mine) {
-    if (!BUILD[e.type] || !BUILD[e.type].burner) continue;
-    const have = e.fuel ? e.fuel.n : 0, cap = e.k === 'inserter' ? 5 : 10; if (have >= cap) continue;
+  if (BUILD[e.type] && BUILD[e.type].burner) {
+    const have = e.fuel ? e.fuel.n : 0, cap = e.k === 'inserter' ? 5 : 10;
     const item = e.fuel && e.fuel.n > 0 ? e.fuel.item : ['coal', 'wood'].find(k => G.inv[k] > 0);
-    if (!item || !(G.inv[item] > 0)) continue;
-    const r = K.api.insert(e.x, e.y, item, Math.ceil(cap - have));
-    if (r.ok) { fed[item] = (fed[item] || 0) + r.inserted; if (FAR_HAND) beams.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, t: performance.now() }); }
+    if (have < cap && item && G.inv[item] > 0) { const r = K.api.insert(e.x, e.y, item, Math.ceil(cap - have)); if (r.ok) { fed[item] = (fed[item] || 0) + r.inserted; flash(); } }
   }
+  return did;
+}
+function say(got, fed) {
   const list = o => Object.entries(o).map(([k, v]) => `${Math.floor(v)} ${K.esc(K.name(k).toLowerCase())}`).join(', ');
   const a = Object.keys(got).length, b = Object.keys(fed).length;
-  if (!a && !b) { K.toast(mine.length ? 'Nothing to take yet.' : FAR_HAND ? 'No machines in view.' : 'No machines close by.', 1500); K.sfx('deny'); return; }
-  K.sfx('craft'); K.toast((a ? `<b>Took</b> ${list(got)}` : '') + (a && b ? '<br>' : '') + (b ? `<b>Fuelled</b> ${list(fed)}` : ''), 2200);
+  K.toast((a ? `<b>Took</b> ${list(got)}` : '') + (a && b ? '<br>' : '') + (b ? `<b>Fuelled</b> ${list(fed)}` : ''), 2200);
 }
+function gather() {
+  const got = {}, fed = {}; let any = false;
+  const mine = [...G.planet.ents.values()].filter(e => e.k !== 'rival' && (FAR_HAND ? inView(e) : handy(e)));
+  for (const e of mine) any = serve(e, got, fed) || any;
+  if (!any) { K.toast(mine.length ? 'Nothing to take yet.' : FAR_HAND ? 'No machines in view.' : 'No machines close by.', 1500); K.sfx('deny'); return; }
+  K.sfx('craft'); say(got, fed);
+}
+
+// ---------- Long lines: the view follows a belt dragged to the edge of the screen ----------
+PLUG.frame.push(dt => {
+  if (OFF || !flags.edge || !ui.mouse.l || !ui.drag || !ui.cursor || ui.drag.ghosts || !document.body.classList.contains('touch')) return;
+  const B = BUILD[ui.cursor]; if (!B || !['belt', 'pipe', 'rail', 'road', 'wall'].includes(B.kind) || B.tunnel) return;
+  const x = ui.mouse.x, y = ui.mouse.y, W = innerWidth, H = innerHeight, m = 46, push = (d, lim) => (d < lim ? (lim - d) / lim : 0);
+  const vx = push(W - x, m) - push(x, m), vy = push(H - y, 150) - push(y, 96); if (!vx && !vy) return;
+  const sp = 9 * 32 * K.cam.zoom * dt; // up to 9 tiles a second
+  if (!ui.free) { ui.free = { x: K.cam.x, y: K.cam.y }; ui.freeOn = G.planet; ui.pan = null; }
+  ui.free.x += vx * sp / (32 * K.cam.zoom); ui.free.y += vy * sp / (32 * K.cam.zoom); K.cam.x = ui.free.x; K.cam.y = ui.free.y;
+  K.aimAt(x, y);
+});
+
+// ---------- Map: the land around, a tap looks there ----------
+const mapBox = document.createElement('div'); mapBox.id = 'easeMap'; mapBox.hidden = true;
+mapBox.innerHTML = '<div class="card"><div class="mh"><b>Map</b><span>Tap a spot to look there</span><button class="btn" aria-label="Close">×</button></div><canvas></canvas></div>';
+document.body.appendChild(mapBox);
+const mapCv = mapBox.querySelector('canvas'), mapOff = document.createElement('canvas');
+const SPAN = 96; let mapAt = null; // tiles shown across; the tile at the top-left corner
+function drawMap() {
+  const P = G.planet, p = G.player, n = SPAN; if (!P.rgb) return;
+  const x0 = Math.max(0, Math.min(P.W - n, Math.floor(p.x - n / 2))), y0 = Math.max(0, Math.min(P.H - n, Math.floor(p.y - n / 2))); mapAt = { x0, y0 };
+  mapOff.width = mapOff.height = n; const c = mapOff.getContext('2d'), im = c.createImageData(n, n), d = im.data;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const tx = x0 + x, ty = y0 + y, o = (y * n + x) * 4; if (!P.inb(tx, ty)) { d[o + 3] = 255; continue; }
+    const k = P.idx(tx, ty); let r = P.rgb[k * 4], g = P.rgb[k * 4 + 1], b = P.rgb[k * 4 + 2];
+    if (P.ore[k] && ORE_COL[P.ore[k]]) { const m = ORE_COL[P.ore[k]][1]; r = parseInt(m.slice(1, 3), 16); g = parseInt(m.slice(3, 5), 16); b = parseInt(m.slice(5, 7), 16); }
+    else if (P.feat[k] === 1) { r = r * 0.55; g = g * 0.7; b = b * 0.5; }
+    d[o] = r; d[o + 1] = g; d[o + 2] = b; d[o + 3] = 255;
+  }
+  c.putImageData(im, 0, 0);
+  for (const e of P.ents.values()) { c.fillStyle = e.k === 'rival' ? '#e0483c' : '#ffd866'; c.fillRect(e.x - x0, e.y - y0, e.w || 1, e.h || 1); }
+  const px = Math.min(innerWidth - 40, innerHeight - 220, 420), dpr = Math.min(2, devicePixelRatio || 1);
+  mapCv.style.width = mapCv.style.height = px + 'px'; mapCv.width = mapCv.height = px * dpr;
+  const g2 = mapCv.getContext('2d'), s = px * dpr / n; g2.imageSmoothingEnabled = false; g2.drawImage(mapOff, 0, 0, px * dpr, px * dpr);
+  const S = 32 * K.cam.zoom, vw = innerWidth / S, vh = innerHeight / S;
+  g2.strokeStyle = 'rgba(255,255,255,.85)'; g2.lineWidth = 1.5 * dpr; g2.strokeRect((K.cam.x - vw / 2 - x0) * s, (K.cam.y - vh / 2 - y0) * s, vw * s, vh * s);
+  g2.fillStyle = '#fff'; g2.strokeStyle = '#000'; g2.lineWidth = dpr; g2.beginPath(); g2.arc((p.x - x0) * s, (p.y - y0) * s, 3.5 * dpr, 0, 7); g2.fill(); g2.stroke();
+}
+let mapT = 0;
+PLUG.frame.push(dt => { if (mapBox.hidden) return; if (ui.demo || G.flight) { mapBox.hidden = true; return; } mapT += dt; if (mapT > 0.5) { mapT = 0; drawMap(); } });
+mapBox.addEventListener('pointerdown', e => {
+  e.preventDefault(); e.stopPropagation();
+  if (e.target === mapCv && mapAt) {
+    const r = mapCv.getBoundingClientRect(), tx = mapAt.x0 + (e.clientX - r.left) / r.width * SPAN, ty = mapAt.y0 + (e.clientY - r.top) / r.height * SPAN;
+    ui.free = { x: tx, y: ty }; ui.freeOn = G.planet; ui.pan = null; K.cam.x = tx; K.cam.y = ty; K.sfx('pick');
+  }
+  mapBox.hidden = true;
+});
+for (const t of ['touchstart', 'touchend', 'click']) mapBox.addEventListener(t, e => { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }, { passive: false });
 
 // ---------- the panel ----------
 const css = document.createElement('style');
 css.textContent = `#tGather{grid-column:1/-1;border-color:#55c8e0;color:#aeeaf6}
-body:not(.touch) #tGather{position:fixed;right:14px;bottom:150px;z-index:5}
-#tGather[hidden]{display:none}
+#tGather[hidden],#tMap[hidden]{display:none}
+#tMap{border-color:#55c8e0;color:#aeeaf6}\nbody.touch #tbtns .ease{font-size:13px;padding:6px 2px}
+body:not(.touch) #tbtns{display:flex;position:fixed;right:14px;bottom:150px;gap:8px;z-index:5}
+body:not(.touch) #tbtns>:not(.ease){display:none}
+#easeMap{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}
+#easeMap[hidden]{display:none}
+#easeMap .card{padding:10px;border-radius:10px;background:rgba(18,14,10,.96);border:1px solid rgba(201,151,63,.5)}
+#easeMap .mh{display:flex;align-items:center;gap:10px;margin-bottom:8px}#easeMap .mh b{font-size:17px;color:#f2d27a}#easeMap .mh span{flex:1;font-size:13px;color:#cdbf9f}
+#easeMap .mh .btn{min-width:44px;min-height:40px}#easeMap canvas{display:block;border-radius:6px;image-rendering:pixelated;touch-action:none}
 #bCentre{position:fixed;left:10px;bottom:190px;z-index:5;min-height:34px;padding:4px 12px;font-size:13px;border-color:#55c8e0;color:#aeeaf6;background:rgba(14,30,36,.85)}
 body:not(.touch) #bCentre{bottom:70px}
 #bCentre[hidden],body.demo #bCentre{display:none}
@@ -201,21 +271,25 @@ body:not(.touch) #bCentre{bottom:70px}
 .tryrow b{display:block;font-size:15px}.tryrow span{display:block;font-size:13px;color:#cdbf9f;margin-top:2px}
 .tryrow .btn{min-width:62px;min-height:44px;flex:none}.tryrow .btn.on{border-color:#55c8e0;color:#aeeaf6;background:rgba(20,60,72,.7)}`;
 document.head.appendChild(css);
-const btnG = document.createElement('button'); btnG.className = 'btn'; btnG.id = 'tGather'; btnG.textContent = 'Gather'; btnG.hidden = true;
+const btnG = document.createElement('button'); btnG.className = 'btn ease'; btnG.id = 'tGather'; btnG.textContent = 'Gather'; btnG.hidden = true;
 btnG.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); gather(); });
-const tb = document.getElementById('tbtns'); tb.insertBefore(btnG, tb.firstChild);
+const btnM = document.createElement('button'); btnM.className = 'btn ease'; btnM.id = 'tMap'; btnM.textContent = 'Map'; btnM.hidden = true;
+btnM.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); mapBox.hidden = false; mapT = 0; drawMap(); });
+const tb = document.getElementById('tbtns'); tb.insertBefore(btnM, tb.firstChild); tb.insertBefore(btnG, tb.firstChild);
 // back to the engineer after looking around
 const btnC = document.createElement('button'); btnC.className = 'btn'; btnC.id = 'bCentre'; btnC.textContent = 'Back to me'; btnC.hidden = true;
 btnC.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ui.free = null; ui.panBack = performance.now() + 900; });
 document.body.appendChild(btnC);
 PLUG.frame.push(() => { const far = !!ui.free && Math.hypot(ui.free.x - G.player.x, ui.free.y - G.player.y) > 3; if (btnC.hidden === far) btnC.hidden = !far; });
-PLUG.wins.helpers = () => ({ title: 'Helpers', html: IDEAS.map(([k, n, d]) => `<div class="tryrow"><button class="btn${flags[k] ? ' on' : ''}" data-act="ease:${k}">${flags[k] ? 'On' : 'Off'}</button><div><b>${n}</b><span class="keep">${d}</span></div></div>`).join('') +
+const row = ([k, n, d]) => `<div class="tryrow"><button class="btn${flags[k] ? ' on' : ''}" data-act="ease:${k}">${flags[k] ? 'On' : 'Off'}</button><div><b>${n}</b><span class="keep">${d}</span></div></div>`;
+PLUG.wins.helpers = () => ({ title: 'Helpers', html: IDEAS.map(row).join('') +
+  (TRYING || MORE.some(([k]) => flags[k]) ? '<p class="keep" style="margin:14px 0 2px;color:#aeeaf6">New, to try</p>' + MORE.map(row).join('') : '') +
   `<div class="confirm" style="margin-top:12px"><button class="btn" data-act="ease:none">All off</button><button class="btn" data-act="ease:all">All on</button></div>` });
 PLUG.acts.push(act => {
   if (act === 'ease:open') { K.openWin('helpers'); return true; }
   if (!/^ease:/.test(act)) return false;
   const k = act.slice(5); stop();
-  if (k === 'none' || k === 'all') for (const [id] of IDEAS) flags[id] = k === 'all'; else flags[k] = !flags[k];
+  if (k === 'none' || k === 'all') for (const [id] of IDEAS.concat(TRYING ? MORE : [])) flags[id] = k === 'all'; else flags[k] = !flags[k];
   apply(); K.renderWin(true); return true;
 });
 PLUG.start.push(() => { job = null; });

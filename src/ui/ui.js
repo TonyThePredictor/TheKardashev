@@ -8,7 +8,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 // plug: what files loaded after this one add (sound.js, flowtrace.js, returns.js, splits.js): windows, menu buttons, button actions,
 // a call each frame and each sim event, and a call when a game starts
 const PLUG = { wins: {}, menu: [], acts: [], frame: [], ev: [], start: [], draw: [], entx: [] };
-const ui = { cursor: null, dir: 0, hover: null, ghost: null, showPower: false, win: null, winEnt: null, mouse: { x: 0, y: 0, l: false, r: false }, drag: null, started: false };
+const ui = { cursor: null, dir: 0, hover: null, ghost: null, showPower: false, win: null, winEnt: null, mouse: { x: 0, y: 0, l: false, r: false }, drag: null, started: false, lab: {} };
 const fmtW = w => w >= 1e9 ? (w / 1e9).toFixed(2) + ' GW' : w >= 1e6 ? (w / 1e6).toFixed(2) + ' MW' : w >= 1e3 ? (w / 1e3).toFixed(0) + ' kW' : Math.round(w) + ' W';
 const kIndex = w => w > 0 ? (Math.log10(w) - 6) / 10 : null;
 const name = it => (ITEMS[it] && ITEMS[it].name) || it;
@@ -246,7 +246,7 @@ function primaryDown(x, y) {
     const placed = tryPlace();
     if (!placed && ui.ghost && !(G.inv[ui.cursor] > 0) && !G.queue.some(q => q.final && RECIPE[q.id].out[ui.cursor])) { toast(`Out of ${esc(name(ui.cursor))}.`, 1800); sfx('deny'); }
     else if (!placed && ui.ghost && !ui.ghost.tile && !ui.ghost.ok) { const g = ui.ghost; // say why, once per tap, in a few words
-      if (!inReach(t.x, t.y)) tooFar('build there'); else { toast(g.onPlayer ? 'You are standing there.' : `Can't build here.${placeRule(g.type) ? ' ' + placeRule(g.type) : ''}`, 1800); sfx('deny'); } }
+      if (!inReach(t.x, t.y)) { if (!(ui.lab.goBuild && ui.lab.goBuild(g))) tooFar('build there'); } else { toast(g.onPlayer ? 'You are standing there.' : `Can't build here.${placeRule(g.type) ? ' ' + placeRule(g.type) : ''}`, 1800); sfx('deny'); } }
     ui.drag = { x: t.x, y: t.y, e: placed || G.planet.entAt(t.x, t.y) };
   } else {
     const ent = G.planet.entAt(t.x, t.y);
@@ -313,6 +313,7 @@ function startCapture(copy) {
 }
 function secondaryDown(x, y) {
   if (!ui.started || G.flight) return; aimAt(x, y);
+  if (ui.lab.stop) ui.lab.stop();
   if (ui.bp) { ui.bp = null; return; }
   if (ui.wireA) { ui.wireA = null; toast('Wire dropped.', 1200); return; }
   // with something in the hand, the second button only puts it away: nothing is ever picked up or mined by accident
@@ -377,7 +378,7 @@ cv.addEventListener('touchstart', e => {
   for (const t of e.changedTouches) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
   if (touches.size === 2) {
     if (tGesture) { clearTimeout(tGesture.timer); if (tGesture.mode === 'mine') secondaryUp(); if (tGesture.mode === 'place') primaryUp(); }
-    const [a, b] = [...touches.values()]; tGesture = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom }; return;
+    const [a, b] = [...touches.values()]; tGesture = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), z: cam.zoom, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; return;
   }
   if (touches.size > 1) return;
   const t = e.changedTouches[0], x = t.clientX, y = t.clientY;
@@ -391,26 +392,34 @@ cv.addEventListener('touchstart', e => {
     ui.tapGhost = null; tGesture = { mode: 'place' }; primaryDown(x, y); return;
   }
   aimAt(x, y);
-  tGesture = { mode: 'wait', x, y, timer: setTimeout(() => { if (tGesture && tGesture.mode === 'wait') { tGesture.mode = 'mine'; secondaryDown(tGesture.x, tGesture.y); } }, 260) };
+  tGesture = { mode: 'wait', x, y, sx: x, sy: y, timer: setTimeout(() => { if (tGesture && tGesture.mode === 'wait') { tGesture.mode = 'mine'; secondaryDown(tGesture.x, tGesture.y); } }, 260) };
 }, { passive: false });
 cv.addEventListener('touchmove', e => {
   e.preventDefault();
   for (const t of e.changedTouches) if (touches.has(t.identifier)) touches.set(t.identifier, { x: t.clientX, y: t.clientY });
   if (!tGesture) return;
-  if (tGesture.mode === 'pinch' && touches.size >= 2) { const [a, b] = [...touches.values()]; cam.zoom = Math.min(2.6, Math.max(0.35, tGesture.z * Math.hypot(a.x - b.x, a.y - b.y) / tGesture.d)); return; }
+  if (tGesture.mode === 'pinch' && touches.size >= 2) { const [a, b] = [...touches.values()]; cam.zoom = Math.min(2.6, Math.max(0.35, tGesture.z * Math.hypot(a.x - b.x, a.y - b.y) / tGesture.d));
+    if (ui.lab.look) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; panView(mx - tGesture.mx, my - tGesture.my); tGesture.mx = mx; tGesture.my = my; } // two fingers also move the view
+    return; }
   const t = e.changedTouches[0];
-  if (tGesture.mode === 'wait') { tGesture.x = t.clientX; tGesture.y = t.clientY; if (Math.hypot(t.clientX - tGesture.x, t.clientY - tGesture.y) > 14) { clearTimeout(tGesture.timer); tGesture.mode = 'mine'; secondaryDown(t.clientX, t.clientY); } return; }
+  if (tGesture.mode === 'wait') { tGesture.x = t.clientX; tGesture.y = t.clientY;
+    // Try panel, Look around: a finger that slides before the hold begins moves the view
+    if (ui.lab.look && Math.hypot(t.clientX - tGesture.sx, t.clientY - tGesture.sy) > 12) { clearTimeout(tGesture.timer); tGesture.mode = 'pan'; tGesture.px = t.clientX; tGesture.py = t.clientY; }
+    return; }
+  if (tGesture.mode === 'pan') { panView(t.clientX - tGesture.px, t.clientY - tGesture.py); tGesture.px = t.clientX; tGesture.py = t.clientY; return; }
   aimAt(t.clientX, t.clientY);
 }, { passive: false });
 function touchEnd(e) {
   for (const t of e.changedTouches) touches.delete(t.identifier);
   if (!tGesture || touches.size) return;
   const g = tGesture; tGesture = null;
-  if (g.mode === 'wait') { clearTimeout(g.timer); primaryDown(g.x, g.y); primaryUp(); }
+  if (g.mode === 'wait') { clearTimeout(g.timer); if (ui.lab.tap && ui.lab.tap(g.x, g.y)) return; primaryDown(g.x, g.y); primaryUp(); }
   else if (g.mode === 'mine') secondaryUp();
   else if (g.mode === 'place') primaryUp();
   else if (g.mode === 'aim') { const gh = ui.ghost; ui.tapGhost = gh && !gh.tile ? { x: gh.x, y: gh.y, w: G.planet.dims(gh.type, gh.dir)[0], h: G.planet.dims(gh.type, gh.dir)[1], mx: ui.mouse.x, my: ui.mouse.y, tx: ui.hover.x, ty: ui.hover.y } : null; }
 }
+// the view let go of the engineer (Try panel, Look around): it follows the finger until the engineer walks again
+function panView(dx, dy) { const S = 32 * cam.zoom; if (!ui.free) { ui.free = { x: cam.x, y: cam.y }; ui.freeOn = G.planet; ui.pan = null; } ui.free.x -= dx / S; ui.free.y -= dy / S; cam.x = ui.free.x; cam.y = ui.free.y; }
 cv.addEventListener('touchend', touchEnd); cv.addEventListener('touchcancel', touchEnd);
 
 // on-screen stick
@@ -1496,9 +1505,11 @@ function frame(now) {
   // Any step of the engineer ends it.
   const nowMs = performance.now();
   if (ui.pan && (nowMs > ui.pan.until || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright || Math.hypot(analog.x, analog.y) > 0.3)) { ui.panBack = nowMs + 1400; ui.pan = null; }
-  const look = ui.demo && ui.look && !onPad ? ui.look : !ui.demo && ui.pan && !onPad ? [ui.pan.x, ui.pan.y] : null;
+  if (ui.free && (ui.demo || G.flight || G.planet !== ui.freeOn)) ui.free = null;
+  if (ui.free && (keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright || Math.hypot(analog.x, analog.y) > 0.3)) { ui.free = null; ui.panBack = nowMs + 900; }
+  const look = ui.demo && ui.look && !onPad ? ui.look : !ui.demo && ui.free && !onPad ? [ui.free.x, ui.free.y] : !ui.demo && ui.pan && !onPad ? [ui.pan.x, ui.pan.y] : null;
   const fx = onPad ? F.x : look ? look[0] : G.player.x, fy = onPad ? F.y - Math.min(9, Math.max(0, F.t - 1) ** 2 * 1.4) : look ? look[1] : G.player.y;
-  const glide = look ? 2.5 : nowMs < (ui.panBack || 0) ? 3.2 : 10;
+  const glide = look && ui.free && !ui.demo ? 60 : look ? 2.5 : nowMs < (ui.panBack || 0) ? 3.2 : 10;
   cam.x += (fx - cam.x) * Math.min(1, dt * glide); cam.y += (fy - cam.y) * Math.min(1, dt * (onPad ? 3 : glide));
   if (ui.demo && ui.zoomTo) cam.zoom += (ui.zoomTo - cam.zoom) * Math.min(1, dt * 1.5);
   if (!ui.demo && ui.pan && ui.pan.zoom) cam.zoom += (ui.pan.zoom - cam.zoom) * Math.min(1, dt * 1.6); else if (!ui.demo && ui.zoomHome && nowMs < (ui.panBack || 0)) cam.zoom += (ui.zoomHome - cam.zoom) * Math.min(1, dt * 2.5); else if (ui.zoomHome && !ui.pan) ui.zoomHome = 0;
@@ -1570,7 +1581,7 @@ $('bBots').onclick = () => { sfx('place'); location.hash = 'bench'; location.rel
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
-window.KARDASHEV = { G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx, audio, moment, renderWin, worksCentre, PLUG, esc, img, name, fmtW,
+window.KARDASHEV = { HAND, tileAt, inReach, G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx, audio, moment, renderWin, worksCentre, PLUG, esc, img, name, fmtW,
   statusText: s => ((STATUS[s] || [])[0] || '') }; // the words a building's panel shows for its status (api.js)
 requestAnimationFrame(frame);
 }

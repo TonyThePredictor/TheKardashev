@@ -217,7 +217,7 @@ function buildGhostsInReach(P) {
   for (const g of ghostsOn(P).slice()) {
     if (g.busy) continue;
     const [w, h] = P.dims(g.t, g.d);
-    if (Math.hypot(g.x + w / 2 - G.player.x, g.y + h / 2 - G.player.y) > REACH) continue;
+    if (Math.hypot(g.x + w / 2 - G.player.x, g.y + h / 2 - G.player.y) > handReach()) continue;
     const r = buildGhostByHand(P, g); if (!r) n++; else if (r === 'noitem') miss[g.t] = (miss[g.t] || 0) + 1;
   }
   return { built: n, missing: miss };

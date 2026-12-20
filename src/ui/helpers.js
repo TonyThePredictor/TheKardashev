@@ -5,6 +5,9 @@
 //   look   Look around: slide a finger to move the view
 //   latch  Tap to mine: one tap, and it carries on to the next tree or ore
 //   gather Gather button: takes what the machines made, tops up their fuel
+//   topup  Tap to top up: a tap on a machine also takes its output and refuels it
+//   edge   Long lines: a belt dragged to the screen edge pulls the view along
+//   map    Map button: the land around; a tap looks there
 // Each is a switch in Menu > Helpers. People only: off in scored runs and
 // replays, and agents keep their own reach (api.js).
 // ============================================================
@@ -20,14 +23,12 @@ const IDEAS = [
   ['latch', 'Tap to mine', 'One tap, no holding. It carries on to the next tree or ore. Tap again to stop.'],
   ['gather', 'Gather button', 'Takes what the machines in view made and tops up their fuel.'],
 ];
-// more ideas, still being tried: off unless the address says #try, or one was switched on before
-const TRYING = /try/.test(location.hash);
 const MORE = [
   ['topup', 'Tap to top up', 'A tap on a machine also takes what it made and refuels it.'],
   ['edge', 'Long lines', 'Drag a belt to the edge of the screen and the view follows.'],
   ['map', 'Map button', 'A map of the land. Tap a spot to look there.'],
 ];
-const flags = { far: true, walk: true, look: true, latch: true, gather: true, topup: TRYING, edge: TRYING, map: TRYING };
+const flags = { far: true, walk: true, look: true, latch: true, gather: true, topup: true, edge: true, map: true };
 try { Object.assign(flags, JSON.parse(localStorage.getItem('kardashev-helpers') || '{}')); } catch (e) { /* private mode */ }
 const NEAR = { mine: HAND.mine, build: HAND.build };
 let job = null; // { path, near: {x,y,r}, mine: {x,y,kind}, then }
@@ -283,13 +284,13 @@ document.body.appendChild(btnC);
 PLUG.frame.push(() => { const far = !!ui.free && Math.hypot(ui.free.x - G.player.x, ui.free.y - G.player.y) > 3; if (btnC.hidden === far) btnC.hidden = !far; });
 const row = ([k, n, d]) => `<div class="tryrow"><button class="btn${flags[k] ? ' on' : ''}" data-act="ease:${k}">${flags[k] ? 'On' : 'Off'}</button><div><b>${n}</b><span class="keep">${d}</span></div></div>`;
 PLUG.wins.helpers = () => ({ title: 'Helpers', html: IDEAS.map(row).join('') +
-  (TRYING || MORE.some(([k]) => flags[k]) ? '<p class="keep" style="margin:14px 0 2px;color:#aeeaf6">New, to try</p>' + MORE.map(row).join('') : '') +
+  MORE.map(row).join('') +
   `<div class="confirm" style="margin-top:12px"><button class="btn" data-act="ease:none">All off</button><button class="btn" data-act="ease:all">All on</button></div>` });
 PLUG.acts.push(act => {
   if (act === 'ease:open') { K.openWin('helpers'); return true; }
   if (!/^ease:/.test(act)) return false;
   const k = act.slice(5); stop();
-  if (k === 'none' || k === 'all') for (const [id] of IDEAS.concat(TRYING ? MORE : [])) flags[id] = k === 'all'; else flags[k] = !flags[k];
+  if (k === 'none' || k === 'all') for (const [id] of IDEAS.concat(MORE)) flags[id] = k === 'all'; else flags[k] = !flags[k];
   apply(); K.renderWin(true); return true;
 });
 PLUG.start.push(() => { job = null; });

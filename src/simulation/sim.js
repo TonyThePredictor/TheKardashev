@@ -5,6 +5,9 @@
 
 const TICK = 1 / 60;
 const REACH = 14;
+// Helpers (helpers.js, people only) can lift the hand's reach: mine, pick up and build anywhere in view.
+let FAR_HAND = false;
+const handReach = () => (FAR_HAND ? 1e9 : REACH);
 const GAP = 0.25; // belt item spacing (4 items per tile)
 const DONE = 1 - 1e-9; // a batch is done: sixty ticks of a sixtieth add up a hair short of one, and that hair cost every batch a tick
 
@@ -971,7 +974,7 @@ function updatePlayer() {
   const m = p.mining;
   if (m) {
     const d = Math.hypot(m.x + 0.5 - p.x, m.y + 0.5 - p.y);
-    if (d > REACH) { p.mining = null; return; }
+    if (d > handReach()) { p.mining = null; return; }
     const k = P.idx(m.x, m.y), ent0 = P.entAt(m.x, m.y), ent = isRivalEnt(ent0) ? null : ent0;
     if (ent0 && !ent) { p.mining = null; return; }
     // mining that started on ground (ore, trees, rock) never picks up a building it slides onto

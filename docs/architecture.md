@@ -62,7 +62,7 @@ Each layer is a folder, `src/<layer>/`, and a file's folder is its layer.
 | Boot | `replay-boot.js` | nothing |
 | Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
 | View | `render.js`, `machines.js`, `diorama.js` | everything above |
-| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `sound.js`, `flowtrace.js`, `returns.js`, `controls.js`, `splits-ai.js`, `splits.js`, `watch.js`, `perf.js`, `update.js` | everything above |
+| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `sound.js`, `flowtrace.js`, `returns.js`, `controls.js`, `splits-ai.js`, `splits.js`, `watch.js`, `perf.js`, `helpers.js`, `update.js` | everything above |
 | Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `report.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 
 `npm run lint` checks this (`tools/layers.mjs`). Some system files still draw themselves with helpers from `render.js` (platform, planets, people, ruins, weather, megaprojects) and some update the terrain cache with `setTileCol`; those uses are listed as known in the check, and the list may only shrink. Moving that drawing code into the view layer is planned.
@@ -100,6 +100,7 @@ The simulation layer must never read the view, the UI or the wall clock: that is
 | `splits.js` | Split times on each milestone card against your best and a histogram of AI runs; Best times; Feats (side goals that pay nothing and change no rules). |
 | `watch.js` | Chips on the corner card before harm arrives (storm countdown, raids ahead), and the age reveal that lifts the camera over all the works; under the research bar, time left, labs working, what idle labs lack and what one more lab saves. |
 | `perf.js` | `#perf` readout for real devices: frames a second, slowest frame, load and Play-to-world times. |
+| `helpers.js` | Helpers (Menu > Helpers): far hand, walk there, look around, tap to mine, Gather button, tap to top up, long lines, Map button. Switches, on by default, people only. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. The look: blended ground with crisp shores, a lit building layer (sun rim, shade, outline), night lights, soft smoke. `#gfx1` in the address gives the old flat look; slow devices switch to a lighter mode on their own (`#lite` forces it). |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. Planets have turning surfaces with day and night sides. |

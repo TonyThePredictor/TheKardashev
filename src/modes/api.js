@@ -227,7 +227,7 @@ function whereToGet(item) {
   let out = '';
   if (q.length) { let secs = 0; for (const e of G.queue) { secs += (e.left - (e.p || 0)) * (RECIPE[e.id] ? RECIPE[e.id].t : 0); if (q.includes(e)) break; } out += ` ${q.reduce((a, e) => a + e.left, 0)} are queued in hand crafting, ready in about ${Math.ceil(secs)} s (kardashev_state shows the queue).`; }
   const has = [];
-  for (const e of G.planet.ents.values()) { if (e.k === 'rival' || reachTo(e) > REACH) continue; const n = (e.out && e.out.item === item ? e.out.n : 0) + ((e.k === 'chest' || e.k === 'hub' || e.k === 'lift') && e.inv ? e.inv[item] || 0 : 0) + (e.recv ? e.recv[item] || 0 : 0); if (n >= 1) has.push(`${ITEMS[e.type].name.toLowerCase()} at ${e.x},${e.y} holds ${Math.floor(n)}`); }
+  for (const e of G.planet.ents.values()) { if (e.k === 'rival' || reachTo(e) > handReach()) continue; const n = (e.out && e.out.item === item ? e.out.n : 0) + ((e.k === 'chest' || e.k === 'hub' || e.k === 'lift') && e.inv ? e.inv[item] || 0 : 0) + (e.recv ? e.recv[item] || 0 : 0); if (n >= 1) has.push(`${ITEMS[e.type].name.toLowerCase()} at ${e.x},${e.y} holds ${Math.floor(n)}`); }
   if (has.length) out += ` Within reach: ${has.slice(0, 4).join('; ')} (kardashev_take or kardashev_collect).`;
   return out;
 }
@@ -256,7 +256,7 @@ function freeSpotNear(P, item, x, y, d) {
   for (let r = 1; r <= 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
     if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
     const tx = x + i, ty = y + j;
-    if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > REACH) continue;
+    if (Math.hypot(tx + 0.5 - p.x, ty + 0.5 - p.y) > handReach()) continue;
     if (solid && p.x + 0.3 > tx && p.x - 0.3 < tx + w && p.y + 0.3 > ty && p.y - 0.2 < ty + h) continue;
     if (P.canPlace(item, tx, ty, d)) return [tx, ty];
   }
@@ -468,7 +468,7 @@ const API = {
   // hold "mine" on a tile: ore, tree, boulder, diggable rock, or a building (picks it up)
   async mine(x, y, times = 1, { signal } = {}) {
     need(); const p = G.player;
-    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > REACH) return fail(tooFar(x, y));
+    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > handReach()) return fail(tooFar(x, y));
     const e0 = G.planet.entAt(x, y);
     if (e0 && e0.k !== 'rival') return fail(`${an(ITEMS[e0.type].name.toLowerCase())} stands on that tile: kardashev_pick_up removes it (mine only takes ore, trees and rock)`);
     const want = Math.max(1, Math.min(50, times | 0)), start = p.mined || 0, t0 = G.time, ev0 = G.events.length;
@@ -490,7 +490,7 @@ const API = {
   async pickUp(x, y, { signal } = {}) {
     need(); const p = G.player, e = G.planet.entAt(x, y);
     if (!e || e.k === 'rival') return fail(`no building of yours at ${x},${y}.` + nearBuilding(x, y));
-    if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
+    if (reachTo(e) > handReach()) return fail(tooFar(0, 0, e));
     p.mining = { x, y, p: 0 }; const t0 = G.time;
     while (!(signal && signal.aborted) && G.planet.ents.has(e.id) && p.mining && G.time - t0 < 2) await advance(10);
     p.mining = null;
@@ -502,7 +502,7 @@ const API = {
     if (ITEMS[item].tile) return tileItemCheck(P, item, x, y);
     if (!BUILD[item]) return 'not placeable';
     if (!(G.inv[item] > 0)) return 'none in inventory: craft it first.' + whereToGet(item);
-    if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return tooFar(x, y) + ' (Reach is measured to the top-left tile\'s centre.)';
+    if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > handReach()) return tooFar(x, y) + ' (Reach is measured to the top-left tile\'s centre.)';
     if (ITEMS[item].train) return !railAt(P, x, y) ? 'trains go on a rail' : trainOnTile(P, x, y) ? 'a train is already there' : '';
     const [w, h] = P.dims(item, d), p = G.player, solid = !['belt', 'splitter', 'rail', 'road', 'inserter', 'pole', 'stairs', 'prop'].includes(BUILD[item].kind);
     if (solid && p.x + 0.3 > x && p.x - 0.3 < x + w && p.y + 0.3 > y && p.y - 0.2 < y + h) { const st = (() => { for (let r = 1; r <= 8; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const tx = Math.floor(p.x) + i, ty = Math.floor(p.y) + j; if (Math.max(Math.abs(i), Math.abs(j)) === r && !(tx >= x && tx < x + w && ty >= y && ty < y + h) && P.inb(tx, ty) && walkable(P, tx + 0.5, ty + 0.5)) return [tx, ty]; } return null; })(); return `the engineer at ${p.x.toFixed(1)},${p.y.toFixed(1)} is standing inside that ${w}x${h} footprint` + (st ? `: kardashev_walk to ${st[0]},${st[1]} (outside it) and place again.` : '; no open tile next to it to step to.'); }
@@ -593,7 +593,7 @@ const API = {
   },
   insert(x, y, item, count = 1) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
-    if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
+    if (reachTo(e) > handReach()) return fail(tooFar(0, 0, e));
     if (!seenItem(item)) return fail(unmet(item, Object.keys(ITEMS)));
     if (!(G.inv[item] > 0)) return fail(`you have no ${item}.` + whereToGet(item));
     const n = handInsert(e, item, Math.min(G.inv[item], Math.max(1, count | 0))); invTake(G.inv, item, n);
@@ -609,8 +609,8 @@ const API = {
       if (want ? !want.has(e.type) && !want.has(e.k) : FEED_SKIP.has(e.k)) continue;
       if (e.k === 'assembler' || e.k === 'chem' ? !(e.recipe && RECIPE[e.recipe].in[item]) && !shopFuel(e, item) : e.k === 'lab' ? !isPack(item) : e.k === 'inserter' ? !(BUILD[e.type].burner && isFuel(item)) : !accepts(e, item)) continue;
       // a blanket feed never turns a furnace over to another recipe (iron plates fed around made iron furnaces smelt steel and jam on ore)
-      if (!want && e.k === 'furnace' && e.recipe && furnaceRecipeFor(item) && !isFuel(item) && e.recipe !== furnaceRecipeFor(item).id) { if (reachTo(e) <= REACH) kept++; continue; }
-      if (reachTo(e) > REACH) { far++; continue; }
+      if (!want && e.k === 'furnace' && e.recipe && furnaceRecipeFor(item) && !isFuel(item) && e.recipe !== furnaceRecipeFor(item).id) { if (reachTo(e) <= handReach()) kept++; continue; }
+      if (reachTo(e) > handReach()) { far++; continue; }
       seen.add(e.id); list.push(e);
     }
     // fuel slots hold one fuel at a time: say which buildings in reach burn another fuel, or are full of this one
@@ -618,7 +618,7 @@ const API = {
       if (!isFuel(item)) return '';
       const other = {}, full = []; let no = 0;
       for (const e of G.planet.ents.values()) {
-        if (!e.fuel || !(e.fuel.n > 0) || e.k === 'rival' || (want && !want.has(e.type) && !want.has(e.k)) || reachTo(e) > REACH) continue;
+        if (!e.fuel || !(e.fuel.n > 0) || e.k === 'rival' || (want && !want.has(e.type) && !want.has(e.k)) || reachTo(e) > handReach()) continue;
         if (e.fuel.item !== item) { (other[e.fuel.item] = other[e.fuel.item] || []).push(e); no++; } else if (!accepts(e, item)) full.push(e);
       }
       const parts = Object.entries(other).map(([f, es]) => `${es.length} hold ${f} in their fuel slot (${es.slice(0, 4).map(e => `${e.type} ${e.x},${e.y}`).join(', ')}${es.length > 4 ? ', ...' : ''})`);
@@ -646,9 +646,9 @@ const API = {
       if (want && !want.has(e.type) && !want.has(e.k)) continue;
       const box = e.k === 'chest' || e.k === 'hub';
       if (box && !chests && !want) continue;
-      if (box && feeds.has(e.id)) { if (stacks(e.inv) > 0 && reachTo(e) <= REACH) keptFeed++; continue; }
+      if (box && feeds.has(e.id)) { if (stacks(e.inv) > 0 && reachTo(e) <= handReach()) keptFeed++; continue; }
       if (!(e.out && e.out.n > 0) && !(box && stacks(e.inv) > 0) && !(e.recv && stacks(e.recv) > 0)) continue;
-      if (reachTo(e) > REACH) continue;
+      if (reachTo(e) > handReach()) continue;
       const r = API.take(e.x, e.y); if (!r.ok || !Object.keys(r.took).length) continue;
       for (const k in r.took) got[k] = (got[k] || 0) + r.took[k];
       from.push({ type: e.type, x: e.x, y: e.y, took: r.took });
@@ -661,7 +661,7 @@ const API = {
   // 'payload' or an item id to take that back out of a machine, as its panel allows
   take(x, y, what, count) {
     need(); const e = G.planet.entAt(x, y); if (!e) return fail(`no building at ${x},${y}.` + nearBuilding(x, y));
-    if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
+    if (reachTo(e) > handReach()) return fail(tooFar(0, 0, e));
     // count caps how many items in all are taken (default: everything)
     let left = count > 0 ? Math.floor(count) : Infinity;
     const got = {}, give = (it, n) => { const k = Math.min(n, left); if (it && k > 0) { invAdd(G.inv, it, k); got[it] = (got[it] || 0) + k; left -= k; } return Math.max(0, k); };
@@ -718,7 +718,7 @@ const API = {
   // empty a pipe network of its fluid, so another fluid can use it
   flush(x, y) {
     need(); const e = G.planet.entAt(x, y); if (!e || (e.k !== 'pipe' && e.k !== 'tank') || !e.fnet) return fail('no pipe or tank there');
-    if (reachTo(e) > REACH) return fail(tooFar(0, 0, e));
+    if (reachTo(e) > handReach()) return fail(tooFar(0, 0, e));
     const was = e.fnet.fluid; flushNet(e.fnet); return { ok: true, emptied: was || 'nothing' };
   },
   // refuel a freight train from the inventory, or pick it back up with its cargo (ids: inspect a station)
@@ -828,7 +828,7 @@ const API = {
   blueprints() {
     need(); const P = G.planet, gs = ghostsOn(P);
     return { ok: true, drones: !!G.tech.done['builder-swarms'], blueprints: G.blueprints.map(b => ({ id: b.id, name: b.name, w: b.w, h: b.h, buildings: b.items.length, parts: b.items.reduce((m, i) => (m[i.t] = (m[i.t] || 0) + 1, m), {}) })),
-      planned: gs.length, plannedInReach: gs.filter(g => Math.hypot(g.x + 0.5 - G.player.x, g.y + 0.5 - G.player.y) <= REACH).length, waitingForParts: gs.filter(g => g.wait === 'nostock').length, noDockInRange: gs.filter(g => g.wait === 'nodock').length,
+      planned: gs.length, plannedInReach: gs.filter(g => Math.hypot(g.x + 0.5 - G.player.x, g.y + 0.5 - G.player.y) <= handReach()).length, waitingForParts: gs.filter(g => g.wait === 'nostock').length, noDockInRange: gs.filter(g => g.wait === 'nodock').length,
       how: 'Capture a box of the factory, then place the blueprint: it becomes planned buildings. Build them yourself from the inventory with kardashev_build_planned (in reach), or, after Builder swarms research, drones in a powered drone dock build each one in the dock range (12 tiles) as soon as any non-requester chest in that range holds the building. kardashev_blueprint_export gives a blueprint as a text string that kardashev_blueprint_import (in any game) turns back into a blueprint.' };
   },
   blueprintCapture(x0, y0, x1, y1, name) {
@@ -920,7 +920,7 @@ const API = {
   wire(ax, ay, bx, by) {
     need(); const P = G.planet, a = P.entAt(ax, ay), b = P.entAt(bx, by);
     if (!G.tech.done['signal-wiring'] && !(G.inv['signal-wire'] > 0)) return fail('research Signal wiring first');
-    for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > REACH) return fail(`out of reach: ${x},${y} is ${Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y).toFixed(1)} tiles from the engineer; reach is ${REACH}`);
+    for (const [x, y] of [[ax, ay], [bx, by]]) if (Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y) > handReach()) return fail(`out of reach: ${x},${y} is ${Math.hypot(x + 0.5 - G.player.x, y + 0.5 - G.player.y).toFixed(1)} tiles from the engineer; reach is ${REACH}`);
     const r = wireToggle(P, a, a ? portAt(a, ax, ay) : 0, b, b ? portAt(b, bx, by) : 0);
     return r.ok ? { ok: true, cut: r.cut, a: entInfo(a), b: entInfo(b) } : fail(r.error);
   },
@@ -958,6 +958,7 @@ const API = {
     return fail('stand on mine stairs or on a tile next to them first: ' + (b ? `the nearest stairs on this layer are at ${b.x},${b.y} and you stand on ${Math.floor(G.player.x)},${Math.floor(G.player.y)}${b.pair ? ` (kardashev_walk to ${b.x},${b.y})` : ' (not linked yet)'}` : 'there are none on this layer (craft and place mine-stairs)')); })(); },
 };
 K.api = API;
+K.route = route; K.closestReach = closestReach; // tap-to-walk (helpers.js)
 
 // ---------- WebMCP: let AI agents in the browser play through the same actions ----------
 const xy = { x: { type: 'integer', description: 'tile column' }, y: { type: 'integer', description: 'tile row' } };

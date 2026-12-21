@@ -1,0 +1,54 @@
+// Overdrive, upgrades and pace (src/simulation/play.js): off without G.play, right with it, and
+// the full-size numbers come back exactly. node bench/play-check.mjs
+import { Game } from './game.mjs';
+const g = await Game.open(); await g.start(20261205);
+const bad = await g.page.evaluate(() => {
+  const out = [], ok = (name, v, more = '') => { if (!v) out.push(`${name} ${more}`); };
+  const run = s => { for (let i = 0; i < s * 60; i++) tick(); };
+  const tables = () => JSON.stringify([LAUNCH_STEPS, TECHS.map(t => [t.id, t.launches, t.text, techUnits(t)]), GOALS.map(q => [q.id, q.hint, q.check(G)]), SPHERE, GALAXY, Object.values(MEGA), partsNeeded()]);
+  const full = tables();
+  ok('a scored run has no play state', G.play === null);
+  run(5); ok('and gets none', G.play === null && !overdriven() && armRate() === 1 && fuelRate() === 1 && gridRate() === 1);
+
+  // a drill that digs into a chest, on ore with nothing in the way
+  const P = G.planet; let at = null;
+  for (let y = 5; y < P.H - 8 && !at; y++) for (let x = 5; x < P.W - 8 && !at; x++) if (P.ore[P.idx(x, y)] === ORE_ID['iron-ore'] && P.canPlace('burner-drill', x, y, 0) && P.canPlace('chest', x, y - 1, 0)) at = [x, y];
+  const d = P.place('burner-drill', at[0], at[1], 0), t = outTarget(P, d) || P.place('chest', at[0], at[1] - 1, 0);
+  rebuildAll();
+  const dug = s => { d.fuel = { item: 'coal', n: 50 }; const n = G.stats.mined['iron-ore'] || 0; run(s); return (G.stats.mined['iron-ore'] || 0) - n; };
+  ok('the test drill has a target', !!t); const base = dug(60);
+  G.goal = 4; G.play = newPlay('long'); setPace(); ok('long pace changes no number', tables().length && JSON.stringify(SPHERE) === JSON.stringify(FULL.sphere) && partsNeeded() === ROCKET_PARTS);
+  ok('no overdrive before it is full', !overdrive());
+  G.play.od.charge = 1; ok('overdrive starts', overdrive() && overdriven());
+  const f0 = d.fuel; const fast = dug(20); ok('overdrive digs 2.5 times as fast', fast >= base / 3 * 2.2 && fast <= base / 3 * 2.8, `${fast} in 20 s against ${base} in 60 s ${f0 ? '' : ''}`);
+  run(1); ok('and ends', !overdriven() && G.play.od.charge < 0.1);
+  const slow = dug(60); ok('back to the old speed', Math.abs(slow - base) <= 1, `${slow} against ${base}`);
+  const c0 = G.play.od.charge; bump(G.stats.built, 'stone-furnace', 5); run(1.1); ok('building fills the charge', G.play.od.charge > c0 + 0.05);
+  G.play.od.charge = 0; run(OVERDRIVE.fill + 5); ok('it fills by itself too', G.play.od.charge >= 1);
+
+  // a milestone gives a choice of three, the same after a reload
+  G.goal++; run(0.1); const o = perkOffer(); ok('a milestone owes a choice of three', o && o.length === 3 && new Set(o).size === 3, JSON.stringify(o));
+  { const s = JSON.parse(JSON.stringify(saveData())); G.play.seen = null; ok('the offer does not change', perkOffer().join() === o.join()); G.play.perks.arm = 2; ok('a load brings back the saved state', loadGame(s) && perk('arm') === 0 && perkOffer().join() === o.join()); }
+  ok('only an offered upgrade can be taken', !takePerk('no-such'));
+  ok('taking one', takePerk(o[0]) && (o[0] === 'crate' || perk(o[0]) === 1) && !perkOffer());
+  for (const age of [0, 1, 2, 3, 5]) { G.age = age; for (const k in crateNow()) ok('crate item ' + k, !!ITEMS[k]); }
+  G.age = 0;
+  // every upgrade to the top: the offers run dry into crates and nothing breaks
+  for (let n = 0; n < 80; n++) { G.play.picks.push(n); const q = perkOffer(); ok('offer ' + n, q.length >= 1 && new Set(q).size === q.length && q.every(id => id === 'crate' || PERK[id]), JSON.stringify(q)); takePerk(q[0]); }
+  ok('no upgrade passes its top', Object.values(G.play.perks).every(n => n <= PERK_MAX));
+  for (const p of PERKS) ok('icon of ' + p.id, !!ITEMS[p.icon], p.icon);
+
+  // pace
+  G.play = newPlay('quick'); G.play.goal = G.goal; setPace();
+  ok('quick: launches', LAUNCH_STEPS.map(s => s.n).join() === '1,3,8,20,50,120'); ok('quick: parts', partsNeeded() === 40);
+  for (const [q, , hint] of FULL.goals) if (QUICK.goalText[q.id]) { const l = QUICK.goalText[q.id], names = l.filter((_, i) => i % 2 === 0); ok('the words of ' + q.id, !names.some(w => q.hint.includes(w)) || !hint, q.hint); }
+  for (const [q, , text] of FULL.tech) if (QUICK.techText[q.id]) ok('the words of ' + q.id, q.text !== text);
+  for (const q of TECHS) if (!q.trigger) ok('units of ' + q.id, techUnits(q) >= 1 && techUnits(q) <= Math.max(q.units, 1) * (q.repeat ? 1.5 ** techLevel(q.id) : 1));
+  for (const q of TECHS) if (q.launches) ok('launches of ' + q.id, LAUNCH_STEPS.some(s => s.n >= q.launches));
+  run(2); newGame(20261205); ok('a new scored game has the full-size numbers', tables() === full); ok('and no play state', G.play === null);
+  return out;
+});
+if (g.errors.length) bad.push(...g.errors.map(e => 'page error: ' + e));
+for (const b of bad) console.log('BAD  ' + b);
+console.log(bad.length ? `${bad.length} play checks failed` : 'overdrive, upgrades and pace: all checks pass');
+await g.close(); process.exit(bad.length ? 1 : 0);

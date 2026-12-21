@@ -204,6 +204,12 @@ const SOUNDS = {
     tone(55, t, 3.2, { type: 'sawtooth', vol: 0.07, att: 0.4 });
     for (let i = 0; i < 22; i++) burst(t + 0.5 + rnd() * 2.6, 0.02, { f: 2500 + rnd() * 2500, q: 2, vol: 0.12, pan: rnd() * 1.2 - 0.6 });
   },
+  // overdrive: the works spin up, a rising whine over a thump
+  overdrive(t) {
+    duck(5, 1.5);
+    tone(60, t, 0.5, { f2: 38, vol: 0.2 }); burst(t, 1.2, { f: 300, type: 'lowpass', f2: 3200, vol: 0.3, att: 0.5, rev: 0.3 });
+    tone(110, t, 1.3, { type: 'sawtooth', f2: 660, vol: 0.07, att: 0.2 }); [523, 784, 1047].forEach((f, i) => bell(f, t + 0.8 + i * 0.07, 0.9, 0.13, { rev: 0.3 }));
+  },
   // a mine groans: a slow creak of wood under load
   creak(t) {
     for (const [d, f] of [[0, 1], [0.55, 0.8]]) { if (!room()) return; const o = A.createOscillator(), b = A.createBiquadFilter(), g = A.createGain(); o.type = 'sawtooth';

@@ -77,6 +77,7 @@ function sections(mode, pad) {
       [['Tap a tree or ore'], 'Mine it and the next ones. Tap again to stop'],
       [['Press and hold'], 'Dig rock, or pick up a building'],
       [['Gather'], 'Take what the machines in view made and top up their fuel'],
+      [['Overdrive'], 'Run every machine faster for a while. Building and mining fill it'],
       [['☰ then Helpers'], 'Switch any of these off'],
     ]],
     ['Windows', [
@@ -100,7 +101,7 @@ function sections(mode, pad) {
         [['Left stick'], 'Walk'],
         [['Right stick'], 'Move the aiming cursor around the engineer'],
         [['D-pad ↑', 'D-pad ↓'], 'Zoom in and out'],
-        [[p.Y], 'Take the mine stairs you stand next to'],
+        [[p.Y], 'Take the mine stairs you stand next to. Away from stairs: overdrive'],
       ]],
       ['Building', [
         [[p.LB, p.RB], 'Step through the hotbar'],
@@ -137,6 +138,8 @@ function sections(mode, pad) {
       [['W', 'A', 'S', 'D'], 'Walk (arrow keys too)'],
       [['Mouse wheel'], 'Zoom'],
       [['F'], 'Take the mine stairs you stand next to'],
+      [['X'], 'Overdrive: every machine runs faster for a while. Building and mining fill it'],
+      [['U'], 'Pick an upgrade, when a milestone has left one'],
       [['Alt', '(hold)'], 'Show the names of the ore patches in view'],
     ]],
     ['Building', [

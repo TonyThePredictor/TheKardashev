@@ -94,7 +94,7 @@ const GOAL_TIP = {
 };
 function goalTip(g) {
   if (!g) return '';
-  const f = GOAL_TIP[g.id]; if (f) return f(inputMode(window.KARDASHEV && window.KARDASHEV.ui && window.KARDASHEV.ui.pad));
+  const f = GOAL_TIP[g.id]; if (f) return paceText(g.id, f(inputMode(window.KARDASHEV && window.KARDASHEV.ui && window.KARDASHEV.ui.pad)));
   return String(g.hint || '').split(/(?<=\.)\s/).filter(x => !/kardashev_/.test(x)).slice(0, 2).join(' ');
 }
 

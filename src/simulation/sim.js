@@ -29,7 +29,7 @@ function newGame(seed) {
   G.power = { now: 0, peak: 0, demand: 0, cap: 0, smooth: 0 };
   G.goal = 0; G.time = 0; G.age = 0; G.seed = seed;
   G.changedFeat = new Set(); G._fresh = null; G.events = [];
-  resetExt();
+  resetExt(); setPace();
 }
 // later-age state kept on G and saved as is
 const EXT = { eco: () => ({ off: {}, scar: {}, planted: {} }), trains: () => [], trainId: () => 0, launches: () => ({}), routes: () => [], dyson: () => ({ swarm: 0, asteroids: 0, planets: [], ships: 0 }), sats: () => 0, drones: () => [], ghosts: () => [], blueprints: () => [], ai: () => ({ cap: 0, align: 0, grab: 0, incidents: 0 }), rivals: () => ({}), units: () => [], lost: () => null, galaxy: () => ({ fleets: [], spheres: {}, done: [], out: {} }), plats: () => [], flow: () => newFlow(), shipments: () => [], liftoffs: () => [], cwires: () => [] };
@@ -241,7 +241,7 @@ function beltAutoJoin(P, e, end = true) {
 const OC = () => (shortcutOn('overclocking', CLIMATE_W) ? 1.3 : 1) * aiMachineBonus();
 function burn(e, joules) {
   // under a climate accord (links.js) burners there have filters: half the smoke, a quarter more fuel
-  const acc = CLIMATE_W && accordOn(CLIMATE_W), need = acc ? joules * ACCORD.filterFuel : joules, smoke = acc ? ACCORD.filterSmoke : 1;
+  const acc = CLIMATE_W && accordOn(CLIMATE_W), need = (acc ? joules * ACCORD.filterFuel : joules) * fuelRate(), smoke = acc ? ACCORD.filterSmoke : 1;
   if (e.energy < need && e.fuel) { e.energy += ITEMS[e.fuel.item].fuel; flowUsed(e.fuel.item); if (--e.fuel.n <= 0) e.fuel = null; }
   if (e.energy <= 0) return 0;
   const f = Math.min(1, e.energy / need); e.energy -= need * f;
@@ -283,6 +283,7 @@ function tick() {
   tickFlow();
   updateCrafting();
   updatePlayer();
+  tickPlay();
   if (((G.time * 60) | 0) % (CLOSED_LOOP_EVERY * 60) === 0) closedLoopTick(); // supply-graph.js
   if (((G.time * 60) | 0) % 30 === 0) checkGoals();
 }
@@ -315,6 +316,7 @@ function tickWorld(w) {
     for (const [net, c] of per) { const g = Math.min(c, left); left -= g; NETS.get(net).cap += g; e.split.push([net, g]); e.cap += g; }
     boilers.push(e);
   }
+  if (G.play) for (const n of NETS.values()) n.cap *= gridRate();
   // battery banks: soak up spare power, give it back when the network runs short
   const accus = new Map();
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'accu') { if (e.charge === undefined) e.charge = 0; e.flow = 0; if (e.net >= 0) { if (!accus.has(e.net)) accus.set(e.net, []); accus.get(e.net).push(e); } }
@@ -380,7 +382,7 @@ function tickLayer(P, sat, want) {
   // belts, downstream first
   for (const b of P.beltOrder) {
     if (b.halt) continue; // switched off by its wire condition
-    const sp = BUILD[b.type].speed * TICK, its = b.items, len = beltLen(b), lead = [null, null];
+    const sp = BUILD[b.type].speed * TICK * moveRate(), its = b.items, len = beltLen(b), lead = [null, null];
     for (let i = 0; i < its.length; i++) {
       const it = its[i], L = it.lane;
       let lim = lead[L] === null ? len : lead[L] - GAP;
@@ -755,7 +757,7 @@ function updateInserter(P, e, b, sat, want) {
     f = bf;
   }
   e.status = 'working';
-  e.t += TICK * f * b.rate * 2;
+  e.t += TICK * f * b.rate * 2 * armRate();
   if (e.phase === 1 && e.t >= 1) {
     e.t = 1;
     if (!dst) return;
@@ -811,7 +813,7 @@ function beltHasRoom(b, lane = 1) { return !b.items.some(i => i.lane === lane &&
 // ---------- research ----------
 // a repeat research costs half as much again at every level
 const techLevel = id => (G.tech.level && G.tech.level[id]) || 0;
-function techUnits(t) { return t.repeat ? Math.round(t.units * Math.pow(1.5, techLevel(t.id))) : t.units; }
+function techUnits(t) { const n = paceUnits(t); return t.repeat ? Math.round(n * Math.pow(1.5, techLevel(t.id))) : n; }
 // research the labs work on: the one chosen, or else the next in the queue that can start
 // labs researching right now on this world (milestone Research hall)
 function labsWorking() { let n = 0; for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'lab' && e.working) n++; return n; }
@@ -941,7 +943,7 @@ function craft(recipeId, times) {
 function updateCrafting() {
   const q = G.queue[0]; if (!q) return;
   const r = RECIPE[q.id];
-  q.p += TICK / Math.max(0.15, r.t * 0.75);
+  q.p += TICK * handRate() / Math.max(0.15, r.t * 0.75);
   if (q.p >= 1) {
     q.p = 0; q.left--;
     flowUsedAll(r.in); for (const k in r.out) flowMade(k, r.out[k]);
@@ -963,7 +965,7 @@ function updatePlayer() {
   if (mx || my) {
     const wet = P.z < 0 ? (P.caveAt(Math.floor(p.x), Math.floor(p.y)) || { level: 0 }).level : 0;
     const under = P.entAt(Math.floor(p.x), Math.floor(p.y)), road = under && under.k === 'road' ? 1.5 : 1;
-    const l = Math.hypot(mx, my), sp = 8.9 * TICK * (1 - 0.6 * wet) * mag * road * (P.z === 0 ? wxWalk(curWorld()) : 1);
+    const l = Math.hypot(mx, my), sp = 8.9 * walkRate() * TICK * (1 - 0.6 * wet) * mag * road * (P.z === 0 ? wxWalk(curWorld()) : 1);
     const nx = p.x + mx / l * sp, ny = p.y + my / l * sp;
     const stuck = !walkable(P, p.x, p.y); // e.g. an old save with a building on the player: let them walk out
     if (stuck || walkable(P, nx, p.y)) p.x = nx;
@@ -983,7 +985,7 @@ function updatePlayer() {
     const target = ent ? 'ent' : ruin ? (ruinDigBlock(ruin) ? null : 'ruin') : P.tile[k] === T_ROCK ? (canDig(P, m.x, m.y) ? 'rock' : null) : P.feat[k] ? 'feat' : P.ore[k] && P.ore[k] !== OIL ? 'ore' : null;
     if (!target) { p.mining = null; return; }
     const dur = target === 'ent' ? 0.35 : target === 'ruin' ? ruinDigTime() : target === 'rock' ? 0.9 : target === 'feat' ? (P.feat[k] === 2 ? 1.6 : 0.9) : 0.75;
-    m.p += TICK / dur; m.kind = target;
+    m.p += TICK * handRate() / dur; m.kind = target;
     if (m.p >= 1 && target !== 'ent') {
       const got = target === 'ruin' ? ruinDigYield(ruin) : target === 'rock' ? (P.ore[k] ? { stone: 2, [ORE[P.ore[k]]]: 3 } : { stone: 2 }) : target === 'feat' ? (P.feat[k] === 2 ? { stone: 20, coal: 4 } : { wood: 4 }) : { [ORE[P.ore[k]]]: 1 };
       if (!roomFor(got)) { m.p = 0; p.mining = null; G.events.push({ type: 'full' }); return; }
@@ -1240,6 +1242,7 @@ function loadGame(data) {
   newGame(d.seed);
   Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0; G.player.w = G.player.w || 'home';
   resetExt(); for (const k in EXT) if (d[k] !== undefined) G[k] = d[k];
+  setPace(); // play.js
   G.inv = d.inv; G.queue = d.queue || []; G.tech = d.tech; G.stats = d.stats; G.power.peak = d.peak || 0; G.time = d.time; G.age = d.age || 0;
   G.goal = d.v === 1 ? d.goal : d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(g => g.id === d.goalId));
   const worlds = d.v === 3 ? d.worlds : [{ id: 'home', seed: d.seed, layers: d.v === 1 ? [{ ore: d.ore, tiles: [] }] : d.layers }];

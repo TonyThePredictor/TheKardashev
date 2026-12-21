@@ -1070,9 +1070,9 @@ function drawEntity(c, e, px, py, S, time) {
       const R = S * 1.85, F = G.flight; e.launching = !e.icon && !!F && F.kind === 'colony' && F.t < FLIGHT.up && G.planet.id === F.from && F.x === e.x + e.w / 2 && F.y === e.y + e.h / 2;
       for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, R, i / 16 * 6.283, (i + 1) / 16 * 6.283); c.closePath(); c.fill(); }
       c.fillStyle = '#141210'; c.beginPath(); c.arc(cx, cy, R * 0.82, 0, 7); c.fill();
-      const ready = e.parts >= ROCKET_PARTS, open = ready || e.launching ? 1 : 0;
+      const ready = e.parts >= partsNeeded(), open = ready || e.launching ? 1 : 0;
       // the rocket being built, seen from above: a nose cone that grows with the parts
-      if (e.parts > 0 && !e.launching) { const k = e.icon ? 1 : Math.min(1, e.parts / ROCKET_PARTS); c.fillStyle = '#d9d4c8'; c.beginPath(); c.arc(cx, cy, R * 0.42 * (0.3 + 0.7 * k), 0, 7); c.fill(); c.fillStyle = '#c0392b'; c.beginPath(); c.arc(cx, cy, R * 0.14 * (0.4 + 0.6 * k), 0, 7); c.fill(); }
+      if (e.parts > 0 && !e.launching) { const k = e.icon ? 1 : Math.min(1, e.parts / partsNeeded()); c.fillStyle = '#d9d4c8'; c.beginPath(); c.arc(cx, cy, R * 0.42 * (0.3 + 0.7 * k), 0, 7); c.fill(); c.fillStyle = '#c0392b'; c.beginPath(); c.arc(cx, cy, R * 0.14 * (0.4 + 0.6 * k), 0, 7); c.fill(); }
       // hatch doors slide apart when the rocket is ready
       const gap = R * 0.82 * (open ? 0.75 : e.parts > 0 ? 0.32 : 0);
       c.fillStyle = '#5c5a55'; c.save(); c.beginPath(); c.arc(cx, cy, R * 0.82, 0, 7); c.clip();

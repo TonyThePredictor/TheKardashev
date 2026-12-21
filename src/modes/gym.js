@@ -57,7 +57,7 @@ const SYSTEMS = [
 // files that draw, record or explain, and simulate nothing: not systems
 const NOT_SYSTEMS = ['systems-guide.js', 'render.js', 'machines.js', 'ui.js', 'diorama.js', 'demo.js', 'replay.js', 'replay-boot.js', 'replay-snap.js', 'report.js', 'bench-mode.js', 'gym.js', 'data.js', 'update.js', 'disclosure.js',
   // people-only views and comforts: they read the game and change no rules (sound, bottleneck trace, coming back, splits and feats, warnings)
-  'sound.js', 'flowtrace.js', 'returns.js', 'controls.js', 'splits-ai.js', 'splits.js', 'watch.js', 'perf.js', 'helpers.js'];
+  'sound.js', 'flowtrace.js', 'returns.js', 'controls.js', 'splits-ai.js', 'splits.js', 'watch.js', 'perf.js', 'helpers.js', 'overdrive.js', 'play.js'];
 
 // ---------- helpers for scenario set-up (they build without pockets or reach) ----------
 const me = () => [Math.floor(G.player.x), Math.floor(G.player.y)];

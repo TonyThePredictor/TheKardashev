@@ -25,6 +25,8 @@ const AI = typeof AI_SPLITS === 'object' ? AI_SPLITS : {};
 // ---------- splits ----------
 // { best: {goal: s}, week: {id, best: {goal: s}}, runs: {seed: {goal: s}} }
 const SP = load('kardashev-splits', { best: {}, week: null, runs: {} });
+// the quick pace (play.js) is another race: its bests are kept apart, and the AI runs, which play the full-size game, are not compared
+const quick = () => quickPace(), bests = () => quick() ? SP.quick || (SP.quick = {}) : SP.best;
 const weekly = () => K.week && G.seed === K.week.seed;
 function histSVG(times, me) {
   const W = 220, H = 40, lo = Math.log(Math.max(5, Math.min(times[0], me) * 0.8)), hi = Math.log(Math.max(times[times.length - 1], me) * 1.15), N = 16, bins = new Array(N).fill(0);
@@ -35,7 +37,7 @@ function histSVG(times, me) {
     <line x1="${X(me).toFixed(1)}" x2="${X(me).toFixed(1)}" y1="0" y2="${H}" stroke="#7fe0ff" stroke-width="3"/><text x="${Math.min(W - 18, Math.max(14, X(me))).toFixed(1)}" y="${H + 11}" fill="#7fe0ff" font-size="11" text-anchor="middle">you</text></svg>`;
 }
 function splitHTML(goal, t) {
-  const best = weekly() ? (SP.week && SP.week.best[goal.id]) : SP.best[goal.id], ai = AI[goal.id] || [];
+  const best = weekly() && !quick() ? (SP.week && SP.week.best[goal.id]) : bests()[goal.id], ai = quick() ? [] : AI[goal.id] || [];
   let h = `<div class="split" style="margin-top:8px;font-size:14px;color:#e6d9bf"><b style="font-size:15px">${clock(t)}</b>`;
   if (best !== undefined) h += t <= best ? ` · <span style="color:#8fe08a">new best${best !== t ? ', ' + clock(best - t) + ' faster' : ''}</span>` : ` · best ${clock(best)}`;
   if (ai.length >= 3) { const slower = ai.filter(x => x > t).length; h += `<br><span>Faster than ${slower} of ${ai.length} AI runs</span>${histSVG(ai, t)}`; }
@@ -46,8 +48,8 @@ PLUG.ev.push(ev => {
   const g = ev.goal, t = G.time, html = splitHTML(g, t);
   const run = SP.runs[G.seed] || (SP.runs[G.seed] = {}); if (run[g.id] === undefined) run[g.id] = t;
   const seeds = Object.keys(SP.runs); if (seeds.length > 20) delete SP.runs[seeds[0]];
-  if (SP.best[g.id] === undefined || t < SP.best[g.id]) SP.best[g.id] = t;
-  if (weekly()) { if (!SP.week || SP.week.id !== K.week.id) SP.week = { id: K.week.id, best: {} }; if (SP.week.best[g.id] === undefined || t < SP.week.best[g.id]) SP.week.best[g.id] = t; }
+  { const B = bests(); if (B[g.id] === undefined || t < B[g.id]) B[g.id] = t; }
+  if (weekly() && !quick()) { if (!SP.week || SP.week.id !== K.week.id) SP.week = { id: K.week.id, best: {} }; if (SP.week.best[g.id] === undefined || t < SP.week.best[g.id]) SP.week.best[g.id] = t; }
   store('kardashev-splits', SP);
   setTimeout(() => { const m = $('moment'); if (m && !m.hidden && !m.querySelector('.split')) { const d = document.createElement('div'); d.innerHTML = html; const x = m.querySelector('.tx'); m.insertBefore(d.firstChild, x || null); } }, 0);
 });
@@ -82,11 +84,14 @@ PLUG.frame.push(dt => {
   if (RUN.seed !== G.seed) { RUN.seed = G.seed; RUN.lost = 0; RUN.burner = false; store('kardashev-feat-run', RUN); }
   featT += dt; if (featT < 3) return; featT = 0;
   if (!RUN.burner && G.power.peak === 0 && ((G.stats.smelted || {})['iron-plate'] || 0) >= 500) { RUN.burner = true; store('kardashev-feat-run', RUN); }
+  const now = [];
   for (const f of FEATS) {
     if (GOT[f.id]) continue;
     let c, t; try { [c, t] = f.check(); } catch (e) { continue; }
-    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; store('kardashev-feats', GOT); K.toast(`<b>Feat: ${esc(f.name)}</b> ${esc(f.text)}.`, 5000, true); K.sfx('research'); }
+    if (c >= t) { GOT[f.id] = { at: Date.now(), t: G.time }; now.push(f); }
   }
+  // several at once (an old save, a new browser) make one toast
+  if (now.length) { store('kardashev-feats', GOT); K.toast(now.length > 1 ? `<b>${now.length} feats</b> ${now.map(f => esc(f.name)).join(', ')}.` : `<b>Feat: ${esc(now[0].name)}</b> ${esc(now[0].text)}.`, 5000, true); K.sfx('research'); }
 });
 PLUG.ev.push(ev => {
   if (!plain()) return;
@@ -100,7 +105,7 @@ PLUG.wins.feats = () => ({ title: 'Feats', html: `<p class="dtl" style="margin:0
   return `<div class="fact" style="${got ? '' : 'background:rgba(255,255,255,.03);border-color:rgba(201,151,63,.35)'}"><div style="font:700 20px/1 var(--fc);color:${got ? 'var(--brass2)' : 'var(--mute)'};text-align:center">${got ? '✓' : Math.round(p * 100) + '%'}</div><div><b>${esc(f.name)}</b><small>${esc(f.text)}${got ? ' · done ' + esc(new Date(got.at).toLocaleDateString()) : ''}</small></div></div>`; }).join('')}` });
 PLUG.wins.splits = () => {
   const wk = SP.week && K.week && SP.week.id === K.week.id ? SP.week.best : {};
-  const rows = GOALS.filter(g => SP.best[g.id] !== undefined || AI[g.id]).map(g => { const ai = AI[g.id] || [], b = SP.best[g.id];
+  const B = bests(), rows = GOALS.filter(g => B[g.id] !== undefined || AI[g.id]).map(g => { const ai = AI[g.id] || [], b = B[g.id];
     return `<tr><td>${esc(g.name)}</td><td>${b !== undefined ? clock(b) : ''}</td><td>${wk[g.id] !== undefined ? clock(wk[g.id]) : ''}</td><td>${ai.length ? clock(ai[Math.floor(ai.length / 2)]) : ''}</td></tr>`; }).join('');
   return { title: 'Best times', html: `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">Game time to each milestone. Weekly map ${esc(K.week ? K.week.id : '')} is the same map for every player this week. AI median: the middle time of ${Object.values(AI).reduce((a, b) => Math.max(a, b.length), 0)} benchmark runs by AI agents on the benchmark map.</p><div style="overflow-x:auto"><table class="ftab"><thead><tr><th>Milestone</th><th>Your best</th><th>This week</th><th>AI median</th></tr></thead><tbody>${rows}</tbody></table></div>` };
 };

@@ -486,7 +486,7 @@ function drawTall(c, e, px, py, S, time) {
       for (let i = 0; i < 16; i++) { c.fillStyle = i % 2 ? '#2a2724' : '#e0b43a'; c.beginPath(); c.moveTo(cx, cy2); c.arc(cx, cy2, R, i / 16 * 6.283, (i + 1) / 16 * 6.283); c.closePath(); c.fill(); }
       c.beginPath(); c.arc(cx, cy2, R, 0, 7); ink(c, S);
       c.fillStyle = '#141210'; c.beginPath(); c.arc(cx, cy2, R * 0.82, 0, 7); c.fill(); ink(c, S);
-      const ready = e.parts >= ROCKET_PARTS, open = ready || e.launching ? 1 : 0, gap = R * 0.82 * (open ? 0.75 : e.parts > 0 ? 0.36 : 0);
+      const ready = e.parts >= partsNeeded(), open = ready || e.launching ? 1 : 0, gap = R * 0.82 * (open ? 0.75 : e.parts > 0 ? 0.36 : 0);
       c.fillStyle = '#6f6c66'; c.save(); c.beginPath(); c.arc(cx, cy2, R * 0.82, 0, 7); c.clip(); c.fillRect(cx - R - gap, cy2 - R, R, R * 2); c.fillRect(cx + gap, cy2 - R, R, R * 2);
       c.strokeStyle = INK; c.lineWidth = lw(S); c.beginPath(); c.moveTo(cx - gap, cy2 - R); c.lineTo(cx - gap, cy2 + R); c.moveTo(cx + gap, cy2 - R); c.lineTo(cx + gap, cy2 + R); c.stroke(); c.restore();
       // gantry at the back right
@@ -495,7 +495,7 @@ function drawTall(c, e, px, py, S, time) {
       c.lineCap = 'round'; c.strokeStyle = INK; c.lineWidth = S * 0.15; lat(); c.strokeStyle = '#c0463a'; c.lineWidth = S * 0.07; lat();
       const bl = e.icon || Math.sin(time * 4) > 0; c.fillStyle = bl ? '#ff5a4a' : '#4a2a22'; c.beginPath(); c.arc(gx, gt - S * 0.08, S * 0.09, 0, 7); c.fill(); ink(c, S); if (bl && !e.icon) glow(c, gx, gt - S * 0.08, S * 0.35, 0.5, '255,90,74');
       // the rocket
-      if (e.parts > 0 && !e.launching) { const k = e.icon ? 1 : Math.min(1, e.parts / ROCKET_PARTS), rw = S * 0.5, Hr = S * (0.8 + 2.4 * k), by = cy2 + S * 0.25, top = by - Hr;
+      if (e.parts > 0 && !e.launching) { const k = e.icon ? 1 : Math.min(1, e.parts / partsNeeded()), rw = S * 0.5, Hr = S * (0.8 + 2.4 * k), by = cy2 + S * 0.25, top = by - Hr;
         c.strokeStyle = INK; c.lineWidth = S * 0.12; c.beginPath(); c.moveTo(gx - S * 0.22, top + S * 0.5); c.lineTo(cx + rw, top + S * 0.5); c.stroke(); c.strokeStyle = '#c0463a'; c.lineWidth = S * 0.06; c.stroke();
         for (const sgn of [-1, 1]) { c.fillStyle = '#c0463a'; c.beginPath(); c.moveTo(cx + sgn * rw, by - S * 0.6); c.lineTo(cx + sgn * (rw + S * 0.4), by + S * 0.1); c.lineTo(cx + sgn * rw, by - S * 0.05); c.closePath(); c.fill(); ink(c, S); }
         cyl(c, cx, by, rw, Hr, S, '#f4f1ea', '#aaa69c', '#f4f1ea');

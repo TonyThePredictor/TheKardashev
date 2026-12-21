@@ -34,6 +34,8 @@ jobs:
         run: npm run test:replay
       - name: Machine windows
         run: npm run test:windows
+      - name: Overdrive, upgrades and pace
+        run: npm run test:play
       - name: Parity tests (every system works from the agent tools)
         run: npm run test:parity
       - name: Systems checks (every system and how they meet, saves, tools, windows, soak)

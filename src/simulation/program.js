@@ -17,7 +17,7 @@ function launches() { return (G.stats && G.stats.launches) || 0; }
 // parts a rocket takes: reusable stages make each launch cheaper
 function partsNeeded() {
   const d = G.tech && G.tech.done;
-  return d && d['reusable-rockets-3'] ? 10 : d && d['reusable-rockets-2'] ? 25 : d && d['reusable-rockets-1'] ? 50 : ROCKET_PARTS;
+  return paceParts(d && d['reusable-rockets-3'] ? 10 : d && d['reusable-rockets-2'] ? 25 : d && d['reusable-rockets-1'] ? 50 : ROCKET_PARTS);
 }
 function siloSpeed() { return G.tech && G.tech.done['orbital-yard'] ? 2 : 1; }
 function payloadKind(item) { return item && ITEMS[item] && ITEMS[item].payload; }

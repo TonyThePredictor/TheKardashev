@@ -20,38 +20,44 @@ The order in `index.html` is part of the program. A file may only use, at load t
 12. `src/simulation/galaxy.js`
 13. `src/simulation/platform.js`
 14. `src/simulation/sim.js`
-15. `src/simulation/planets.js`
-16. `src/simulation/people.js`
-17. `src/simulation/links.js`
-18. `src/simulation/megaprojects.js`
-19. `src/simulation/ruins.js`
-20. `src/simulation/stats.js`
-21. `src/simulation/farworlds.js`
-22. `src/view/render.js`
-23. `src/view/machines.js`
-24. `src/view/diorama.js`
-25. `src/ui/guide.js`
-26. `src/ui/ui.js`
-27. `src/ui/space.js`
-28. `src/ui/manual.js`
-29. `src/modes/api.js`
-30. `src/modes/disclosure.js`
-31. `src/modes/demo.js`
-32. `src/ui/share.js`
-33. `src/ui/sound.js`
-34. `src/ui/flowtrace.js`
-35. `src/ui/returns.js`
-36. `src/ui/controls.js`
-37. `src/ui/splits-ai.js`
-38. `src/ui/splits.js`
-39. `src/ui/watch.js`
-40. `src/ui/perf.js`
-41. `src/modes/replay-snap.js`
-42. `src/modes/report.js`
-43. `src/modes/gym.js`
-44. `src/modes/bench-mode.js`
-45. `src/modes/replay.js`
-46. `src/ui/update.js`
+15. `src/simulation/supply-graph.js`
+16. `src/simulation/planets.js`
+17. `src/simulation/people.js`
+18. `src/simulation/links.js`
+19. `src/simulation/megaprojects.js`
+20. `src/simulation/ruins.js`
+21. `src/simulation/stats.js`
+22. `src/simulation/farworlds.js`
+23. `src/simulation/play.js`
+24. `src/view/render.js`
+25. `src/view/machines.js`
+26. `src/view/diorama.js`
+27. `src/ui/guide.js`
+28. `src/ui/ui.js`
+29. `src/ui/space.js`
+30. `src/ui/manual.js`
+31. `src/ui/systems-guide.js`
+32. `src/modes/api.js`
+33. `src/modes/supply.js`
+34. `src/modes/disclosure.js`
+35. `src/modes/demo.js`
+36. `src/ui/share.js`
+37. `src/ui/sound.js`
+38. `src/ui/flowtrace.js`
+39. `src/ui/returns.js`
+40. `src/ui/controls.js`
+41. `src/ui/splits-ai.js`
+42. `src/ui/splits.js`
+43. `src/ui/watch.js`
+44. `src/ui/perf.js`
+45. `src/ui/helpers.js`
+46. `src/ui/overdrive.js`
+47. `src/modes/replay-snap.js`
+48. `src/modes/report.js`
+49. `src/modes/gym.js`
+50. `src/modes/bench-mode.js`
+51. `src/modes/replay.js`
+52. `src/ui/update.js`
 
 ## Layers
 
@@ -60,9 +66,9 @@ Each layer is a folder, `src/<layer>/`, and a file's folder is its layer.
 | Layer | Files | May use |
 |---|---|---|
 | Boot | `replay-boot.js` | nothing |
-| Simulation | `data.js` to `farworlds.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
+| Simulation | `data.js` to `play.js` in the load order: the rules of every system and the 60 tick/s loop | boot, simulation |
 | View | `render.js`, `machines.js`, `diorama.js` | everything above |
-| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `sound.js`, `flowtrace.js`, `returns.js`, `controls.js`, `splits-ai.js`, `splits.js`, `watch.js`, `perf.js`, `helpers.js`, `update.js` | everything above |
+| UI | `guide.js`, `ui.js`, `space.js`, `manual.js`, `share.js`, `sound.js`, `flowtrace.js`, `returns.js`, `controls.js`, `splits-ai.js`, `splits.js`, `watch.js`, `perf.js`, `helpers.js`, `overdrive.js`, `update.js` | everything above |
 | Modes | `api.js`, `disclosure.js`, `demo.js`, `replay-snap.js`, `report.js`, `gym.js`, `bench-mode.js`, `replay.js` | everything above |
 
 `npm run lint` checks this (`tools/layers.mjs`). Some system files still draw themselves with helpers from `render.js` (platform, planets, people, ruins, weather, megaprojects) and some update the terrain cache with `setTileCol`; those uses are listed as known in the check, and the list may only shrink. Moving that drawing code into the view layer is planned.
@@ -90,6 +96,7 @@ The simulation layer must never read the view, the UI or the wall clock: that is
 | `planets.js` | Planets with character. Ashen is a lava world (lava seas and rivers, no water, magma taps for power, vents that erupt and bury what no force field covers, flows that cool into ore-rich basalt; the Deep taps shortcut). Nix is an ice world (frozen seas to build on, machines on the surface run at a quarter speed outside heat from the hub, heat coils or reactors; the ice thins over 40% climate damage). Moru is a gas giant (no ground: sky decks held up by the hub and powered lift cells, unlifted decks sag and fall; gas skimmers for helium-3, which makes fusion cells; lightning in any climate; the Aune live on a raft-town). |
 | `megaprojects.js` | Beyond and the long fade. Megaprojects around stars, built a rocket at a time: thinking shells (research up to 10x), ringworlds (new worlds), and around the Maw (a black hole with one sunless world, Cinder) the accretion engine (Kardashev 3, hole taps) and the Last Lantern. Lighting the engine starts the Heat Death age: aeons, stars going out by class, the disk thinning, and the ending when the Lantern is full. Also its galaxy-map drawing, panel text, item icons and the ending screen. Loaded after planets.js. |
 | `ruins.js` | The Thren: ruins on every world (caches, weather wards, sealed vaults, the listening spire on Ember) dug by hand for relics; Thren research paid in relics in labs (glyphs, still engines, weather wards, keys, deep listening); rivals who revere and dig the ruins (shrine anger, returned relics, relics handed over on assimilation); wonder near uncovered ruins; and the Call, a signal from Vigil in the Solar System Age, read by listening dishes, then answered (the Thren judge your record of climate, peoples and AI) or left to a rival. Also its drawing, window (J), agent tools and the `#thren` sandbox. Loaded after megaprojects.js. |
+| `play.js` | People only, all of it on `G.play` (null in scored runs, replays of them, the gym and the demos, where every hook returns 1 or 0): overdrive (a charge that hand work fills; used, machines run 2.5 times and belts and inserters twice as fast for 20 s), upgrades (one of three after each milestone, five steps each), and pace (`quick` shrinks research, rocket parts, launch steps and megaprojects by changing the tables on load; `long` puts the full-size numbers back). `bench/play-check.mjs` tests it. |
 | `stats.js` | Production statistics (what each planet makes and uses per minute, in 5-second buckets rolled up into 10-minute, 1-hour and 10-hour histories), the Production window and its chart (O), blueprint strings (`KDBP1.` text to share and paste) and building planned buildings by hand. |
 | `share.js` | Warnings in the top-left card (burner buildings out of fuel, power short, cave roof strain) with a marker on the nearest one, and the "Share my run" card: a 1200x630 picture of the factory with age, K index and milestones, plus post text. |
 | `sound.js` | All the game's sound, synthesized: clicks and chimes (`PLUG.play`, called by `ui.js` `sfx`), the sound bed (one loop per kind of working machine on screen, weighted by distance from the middle of the screen and panned; job-done clunks, belt grains, furnace crackle, inserter ticks; wind, water, birds or crickets) and generated music per age. Compressor and limiter on the master; the bed and music duck under big moments. Owns the volume (Menu, Sound). Only reads the game, never draws from its dice. |
@@ -101,6 +108,7 @@ The simulation layer must never read the view, the UI or the wall clock: that is
 | `watch.js` | Chips on the corner card before harm arrives (storm countdown, raids ahead), and the age reveal that lifts the camera over all the works; under the research bar, time left, labs working, what idle labs lack and what one more lab saves. |
 | `perf.js` | `#perf` readout for real devices: frames a second, slowest frame, load and Play-to-world times. |
 | `helpers.js` | Helpers (Menu > Helpers): far hand, walk there, look around, tap to mine, Gather button, tap to top up, long lines, Map button. Switches, on by default, people only. |
+| `overdrive.js` | The buttons and windows for `play.js`: Overdrive (X), Upgrade (U), Menu > Pace, the glow over working machines, and the camera on the pad for launches that open something. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. The look: blended ground with crisp shores, a lit building layer (sun rim, shade, outline), night lights, soft smoke. `#gfx1` in the address gives the old flat look; slow devices switch to a lighter mode on their own (`#lite` forces it). |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. Planets have turning surfaces with day and night sides. |

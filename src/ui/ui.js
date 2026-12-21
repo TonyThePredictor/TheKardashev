@@ -1378,8 +1378,8 @@ function drainSim() {
         const c = G.player.z === 0 && !G.flight && !ui.system ? worksCentre() : null;
         if (c) { ui.zoomHome = cam.zoom; ui.pan = { x: c[0], y: c[1], zoom: Math.min(cam.zoom, 0.62), until: performance.now() + 6500 }; } } }
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }
-    else if (ev.type === 'liftoff') { if (G.time - (warnAt.lift || -1e9) > 6) { toast(`<b>Liftoff</b> ${ev.payload ? esc(name(ev.payload)) + ' on its way to orbit' : 'Cargo rocket on its way'}. Launch ${ev.n.toLocaleString()}.`, 3500); warnAt.lift = G.time; } sfx('launch'); }
-    else if (ev.type === 'milestone-launch') { toast(`<b>${ev.step.n.toLocaleString()} launch${ev.step.n > 1 ? 'es' : ''}: ${esc(ev.step.name)}</b> ${esc(ev.step.text)}. New research is open.`, 6000); sfx('goal'); }
+    else if (ev.type === 'liftoff') { if (G.time - (warnAt.lift || -1e9) > 6 && !(G.play && LAUNCH_STEPS.some(s => s.n === ev.n))) { toast(`<b>Liftoff</b> ${ev.payload ? esc(name(ev.payload)) + ' on its way to orbit' : 'Cargo rocket on its way'}. Launch ${ev.n.toLocaleString()}.`, 3500); warnAt.lift = G.time; } sfx('launch'); }
+    else if (ev.type === 'milestone-launch' && (ui.demo || !G.play)) { toast(`<b>${ev.step.n.toLocaleString()} launch${ev.step.n > 1 ? 'es' : ''}: ${esc(ev.step.name)}</b> ${esc(ev.step.text)}. New research is open.`, 6000); sfx('goal'); }
     else if (ev.type === 'satellite') { toast('<b>Survey satellite in orbit</b> Every planet is mapped. 1,000 orbit packs are waiting in the silo.', 6000); sfx('research'); }
     else if (ev.type === 'collector' && ev.star) { if (ev.n % 25 === 1) toast(`<b>Sphere around ${esc(STAR[ev.star].name)}</b> ${ev.n.toLocaleString()} of ${GALAXY.starSphere.toLocaleString()} collectors.`, 3500); }
     else if (ev.type === 'seedaway') { toast(`<b>Seed ship away</b> Bound for ${esc(STAR[ev.id].name)}: ${ev.years} years in flight. Watch it on the galaxy map (G).`, 6000); }

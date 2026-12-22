@@ -19,6 +19,7 @@ const RIVAL = {
 // raids short of war are punishment, not conquest: a raid razes a few buildings (budget) and goes home,
 // and it turns back at once if relations climb above -40 (a gift, a trade post) while it marches
 const RAID = {
+  warLoss: 35,           // war score one raid can cost a person's game (G.play)
   warn: 90,              // seconds between turning hostile and the first raid
   budget: [3, 2, 4],     // buildings a raid razes before going home: 3 + 2 per rival age + 1 per earlier raid (up to 4 more)
   placedAnger: 0.01,     // relations a second for each building you put down inside their land
@@ -238,6 +239,7 @@ function declareWar(r, by) {
 const ui_isDemo = () => !!(window.KARDASHEV && window.KARDASHEV.ui && window.KARDASHEV.ui.demo);
 function warScore(r, n) {
   if (r.state !== 'war') return;
+  if (n < 0 && G.play && r.raidFloor !== undefined) n = Math.min(0, Math.max(n, r.raidFloor - r.score)); // one raid can only take so much (raid)
   r.score = Math.max(-100, Math.min(100, r.score + n));
   if (r.score >= 100 && !r.surrender) { r.surrender = true; G.events.push({ type: 'surrender', id: r.w }); for (const u of G.units) if (u.w === r.w) u.dead = true; }
   if (r.score <= -100) lose(r);
@@ -297,6 +299,7 @@ function raid(r) {
   const tgt = yours.reduce((b, e) => { const d = Math.hypot(e.x - cx, e.y - cy); return !b || d < b.d ? { e, d } : b; }, null).e;
   // raids grow with their age and with every raid before: columns come from more than one side
   r.raids = (r.raids || 0) + 1;
+  r.raidFloor = r.score - RAID.warLoss; // people's games: a war lost takes at least three raids, so there is time to answer
   const n = Math.min(36, 4 + r.age * 3 + Math.min(5, r.raids - 1) * 2 + (r.state === 'war' ? 4 : 0)), hp = 40 * Math.pow(1 + 0.9 * r.age, 2), dmg = 5 * Math.pow(1 + r.age, 1.5);
   const kind = ['spear', 'rifle', 'motor', 'drone', 'drone'][Math.min(4, r.age)];
   const a = Math.atan2(tgt.y - cy, tgt.x - cx), cols = n >= 18 ? 3 : n >= 9 ? 2 : 1;

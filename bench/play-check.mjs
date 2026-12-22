@@ -38,6 +38,12 @@ const bad = await g.page.evaluate(() => {
   ok('no upgrade passes its top', Object.values(G.play.perks).every(n => n <= PERK_MAX));
   for (const p of PERKS) ok('icon of ' + p.id, !!ITEMS[p.icon], p.icon);
 
+  // a war is not lost in one raid (people only)
+  { const r = { w: 'nowhere', state: 'war', score: 0, raidFloor: -RAID.warLoss };
+    for (let i = 0; i < 40; i++) warScore(r, -8); ok('one raid takes only so much', r.score === -RAID.warLoss && !G.lost, r.score);
+    r.raidFloor = r.score - RAID.warLoss; warScore(r, -80); warScore(r, 10); ok('the next raid takes more, and wins still count', r.score === -2 * RAID.warLoss + 10, r.score);
+    const p = G.play; G.play = null; r.score = 0; r.raidFloor = -RAID.warLoss; for (let i = 0; i < 5; i++) warScore(r, -8); ok('scored games keep the old rule', r.score === -40, r.score); G.play = p; }
+
   // pace
   G.play = newPlay('quick'); G.play.goal = G.goal; setPace();
   ok('quick: launches', LAUNCH_STEPS.map(s => s.n).join() === '1,3,8,20,50,120'); ok('quick: parts', partsNeeded() === 40);

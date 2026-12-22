@@ -5,7 +5,7 @@ const g = await Game.open(); await g.start(20261205);
 const bad = await g.page.evaluate(() => {
   const out = [], ok = (name, v, more = '') => { if (!v) out.push(`${name} ${more}`); };
   const run = s => { for (let i = 0; i < s * 60; i++) tick(); };
-  const tables = () => JSON.stringify([LAUNCH_STEPS, TECHS.map(t => [t.id, t.launches, t.text, techUnits(t)]), GOALS.map(q => [q.id, q.hint, q.check(G)]), SPHERE, GALAXY, Object.values(MEGA), partsNeeded()]);
+  const tables = () => JSON.stringify([LAUNCH_STEPS, TECHS.map(t => [t.id, t.launches, t.text, techUnits(t)]), GOALS.map(q => [q.id, q.hint, q.check(G)]), SPHERE, GALAXY, FADE, Object.values(MEGA), partsNeeded()]);
   const full = tables();
   ok('a scored run has no play state', G.play === null);
   run(5); ok('and gets none', G.play === null && !overdriven() && armRate() === 1 && fuelRate() === 1 && gridRate() === 1);

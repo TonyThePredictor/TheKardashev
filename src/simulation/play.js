@@ -120,8 +120,9 @@ const gridRate = () => G.play ? 1 + 0.1 * perk('grid') : 1;
 const QUICK = {
   launches: { 1: 1, 4: 3, 8: 5, 16: 8, 32: 12, 64: 20, 256: 50, 1024: 120 },
   parts: 0.4, // of the parts a rocket takes
-  sphere: { collectors: 200, belt: 3e5, breakTime: 300 },
+  sphere: { collectors: 200, belt: 1.5e5, breakTime: 300 },
   star: 80, mega: { brain: 60, ring: 60, engine: 50, lantern: 40 },
+  floor: 0.25, // the disk of the Maw never gets dimmer than this, so the Last Lantern fills in minutes, not half an hour
   goals: { loop: 180, loopchem: 180, looplogic: 180, rocket: 40, l16: 8, swarm: 25 },
   // research units, by the dearest pack the research takes
   units: t => t.thren ? 1 : t.cost['orbit-pack'] ? 0.2 : t.cost['purple-science'] ? 0.3 : t.cost['blue-science'] ? 0.4 : t.cost['green-science'] ? 0.55 : 0.75,
@@ -130,7 +131,7 @@ const QUICK = {
   techText: { 'rocket-silo': ['takes 100', 'takes 40'], 'reusable-rockets-1': ['50 parts', '20 parts', 'of 100', 'of 40'], 'reusable-rockets-2': ['25 parts', '10 parts'], 'reusable-rockets-3': ['10 parts', '4 parts'], 'clean-engines': ['a thousand', 'a hundred'],
     'wild-swarms': ['40 minutes', '3 minutes'], 'thinking-shells': ['400', '60'], 'ringworlds': ['600', '60'], 'black-hole-engineering': ['300', '50'], 'last-lantern': ['200', '40'] },
 };
-const FULL = { steps: LAUNCH_STEPS.map(s => s.n), tech: TECHS.map(t => [t, t.launches, t.text]), goals: GOALS.map(g => [g, g.check, g.hint]), sphere: { ...SPHERE }, star: GALAXY.starSphere, mega: Object.fromEntries(Object.keys(MEGA).map(k => [k, MEGA[k].n])) };
+const FULL = { steps: LAUNCH_STEPS.map(s => s.n), tech: TECHS.map(t => [t, t.launches, t.text]), goals: GOALS.map(g => [g, g.check, g.hint]), sphere: { ...SPHERE }, star: GALAXY.starSphere, floor: FADE.floor, mega: Object.fromEntries(Object.keys(MEGA).map(k => [k, MEGA[k].n])) };
 const reword = (s, list) => { for (let i = 0; list && i < list.length; i += 2) s = s.replaceAll(list[i], list[i + 1]); return s; };
 const quickPace = () => !!(G.play && G.play.pace === 'quick');
 const paceParts = n => quickPace() ? Math.round(n * QUICK.parts) : n;
@@ -143,7 +144,7 @@ function setPace() {
   LAUNCH_STEPS.forEach((s, i) => { s.n = q ? QUICK.launches[FULL.steps[i]] : FULL.steps[i]; });
   for (const [t, n, text] of FULL.tech) { if (n) t.launches = q ? QUICK.launches[n] : n; t.text = q ? reword(text, QUICK.techText[t.id]) : text; }
   for (const [g, check, hint] of FULL.goals) { const of = q && QUICK.goals[g.id]; g.check = of ? s => [Math.min(of, check(s)[0]), of] : check; g.hint = q ? reword(hint, QUICK.goalText[g.id]) : hint; }
-  Object.assign(SPHERE, q ? QUICK.sphere : FULL.sphere); GALAXY.starSphere = q ? QUICK.star : FULL.star;
+  Object.assign(SPHERE, q ? QUICK.sphere : FULL.sphere); GALAXY.starSphere = q ? QUICK.star : FULL.star; FADE.floor = q ? QUICK.floor : FULL.floor;
   for (const k in MEGA) MEGA[k].n = q ? QUICK.mega[k] : FULL.mega[k];
 }
 function choosePace(pace) { if (!G.play || !['quick', 'long'].includes(pace)) return false; G.play.pace = pace; setPace(); return true; }

@@ -961,7 +961,7 @@ function entityHTML(e) {
 // the line under a silo with no orbit payload: what the pod does, or what is missing, and what this silo can carry now
 function siloNote(e) {
   if (e.payload) { const why = colonized('velm') ? '' : launchCheck(e, 'velm'); return why ? why[0].toUpperCase() + why.slice(1) + '.' : 'You ride along in the capsule. The pod lands and becomes a colony hub full of machines.'; }
-  const can = RECIPES.filter(r => recipeUnlocked(r)).map(r => Object.keys(r.out)[0]).filter((it, i, a) => it && payloadKind(it) && a.indexOf(it) === i);
+  const can = RECIPES.filter(r => recipeUnlocked(r)).map(r => Object.keys(r.out)[0]).filter((it, i, a) => it && payloadKind(it) && a.indexOf(it) === i).slice(-4); // the newest four
   return can.length ? `Put in a payload: ${can.map(it => name(it)).join(', ')}.` : 'It needs a payload.';
 }
 // a row of items to pick a filter from: what it handles now, what you carry, and None

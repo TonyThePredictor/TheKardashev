@@ -75,7 +75,7 @@ function tickProgram() {
     if (l.t >= 4 && !l.done) {
       l.done = true;
       if (l.payload === 'survey-satellite') {
-        G.sats++;
+        G.sats++; if (G.play) reboost();
         const w = worldOf(l.w), s = w && w.layers[0].ents.get(l.silo);
         if (s) invAdd(s.store || (s.store = {}), 'orbit-pack', 1000); else invAdd(G.inv, 'orbit-pack', 1000);
         G.events.push({ type: 'satellite' });
@@ -129,6 +129,7 @@ function dismantle(w) {
   }
   G.worlds = G.worlds.filter(q => q !== w);
   rebuildAll();
+  const haul = salvageOf(w.id); if (haul) G.shipments.push({ from: w.id, dest: 'home', items: haul, eta: G.time + 30 });
   G.events.push({ type: 'dismantled', id: w.id });
 }
 // how much of the sphere stands: swarm 30%, the belt 30%, the planets 40%

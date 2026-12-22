@@ -845,7 +845,7 @@ function titleHTML(t) { const i = String(t).indexOf(': '); return t.length > 30 
 function entityHTML(e) {
   const b = BUILD[e.type], [stTxt, stCls] = STATUS[e.status] || [e.status, ''];
   const sf = statusFix(e, stTxt, stCls);
-  let h = `${DESC[e.type] ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(DESC[e.type])}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${titleHTML(sf.title)}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
+  let h = `${descOf(e.type) ? `<p class="desc" style="margin:0 0 8px;font-size:14px">${esc(descOf(e.type))}</p>` : ''}<div class="state ${sf.cls}"><i></i><div><b>${titleHTML(sf.title)}</b>${sf.fix ? `<span>${fixHTML(sf.fix)}</span>` : ''}</div></div>`;
   const prog = e.prog > 0 ? `<div class="bar" style="max-width:340px"><i style="width:${Math.min(100, e.prog * 100)}%"></i></div>` : '';
   if (e.k === 'furnace' || e.k === 'drill' || e.k === 'boiler' || e.k === 'mpump' || e.k === 'inserter' && b.burner) {
     h += `<div class="mach">`;
@@ -867,7 +867,7 @@ function entityHTML(e) {
   if (e.k === 'booster' || e.k === 'dock' || e.k === 'pad') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${e.k === 'booster' ? `Up to ${b.slots} chips. Machines within ${b.range} tiles get their effect.` : e.k === 'dock' ? `${e.inv.drone || 0} drones, ${e.out || 0} out flying. Covers ${b.range} tiles around it.` : `${stacks(e.inv)} of ${b.slots} stacks. Cargo rockets and mining ships unload here.`}</p>`;
   if (e.k === 'receiver') h += e.type === 'hole-tap' ? `<p style="color:#d4c6aa;font-size:14px;margin:0">${engineLit() ? `Catching ${fmtW(e.beam || 0)} from the accretion engine (the Maw's disk at ${Math.round(diskLevel() * 100)}%).` : 'Waiting for the accretion engine around the Maw to be lit.'}${e.net < 0 ? ' Connect it to a pole.' : ''}</p>` : `<p style="color:#d4c6aa;font-size:14px;margin:0">Bringing down ${fmtW(e.beam || 0)} from ${G.dyson.swarm.toLocaleString()} collectors.${e.net < 0 ? ' Connect it to a pole.' : ''}</p>`;
   if (e.k === 'forge') { const st = starOf(curWorldIdOf(G.layers[-e.z] || G.planet)); h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'nosphere' ? `Waiting for the sphere around ${esc(st.home ? 'the Hearth' : st.name)}: ${Math.round(starSphere(st.id) * 100)}% done. A forge runs only on a finished sphere.` : `Lifting star matter off ${esc(st.home ? 'the Hearth' : st.name)}: 1 every ${Math.round(1 / GALAXY.forgeRate)} seconds, on the sphere's own power. Holds ${GALAXY.forgeCap}; inserters take it out.`}</p>`; }
-  if (e.k === 'breaker') h += `<p style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'home' ? 'It will not break Ember: build it on another colonized planet.' : `Taking ${esc(PLANET[curWorldIdOf(G.layers[-e.z] || G.planet)].name)} apart: ${Math.round(e.prog * 100)}%. Needs ${fmtW(b.power)}. When it finishes, the planet and everything on it is gone, and the sphere grows.`}</p>`;
+  if (e.k === 'breaker') h += `<p class="keep" style="color:#d4c6aa;font-size:14px;margin:0">${e.status === 'home' ? 'It will not break Ember: build it on another colonized planet.' : `Taking ${esc(PLANET[curWorldIdOf(G.layers[-e.z] || G.planet)].name)} apart: ${Math.round(e.prog * 100)}%. Needs ${fmtW(b.power)}. When it finishes, the planet and everything on it is gone, and the sphere grows.${haulText(curWorldIdOf(G.layers[-e.z] || G.planet), ' ', ' comes home.')}`}</p>`;
   if (e.k === 'chest') h += `<div class="grid">${Object.keys(e.inv).map(it => slot(it, e.inv[it], 'inv:' + it, '')).join('') || '<span style="color:var(--mute)">Empty</span>'}</div><p style="color:var(--mute);font-size:13px;margin:0">${stacks(e.inv)} of ${b.slots} stacks used. Click a stack to take it.</p>`;
   if (e.k === 'well') { let y = 0; const P = G.layers[-e.z]; for (let j = 0; j < e.h; j++) for (let i = 0; i < e.w; i++) { const k = P.idx(e.x + i, e.y + j); if (P.ore[k] === OIL) y += P.amt[k]; }
     h += `<div class="box" style="justify-items:start;font-size:14px;color:#d4c6aa">Pumping: <b style="color:var(--ink)">${(e.working ? e.rate : 0).toFixed(1)} crude oil a second</b><span>Seep strength ${Math.round(y).toLocaleString()}.<span class="dtl"> Wells slow down as the seep tires, but never stop.</span></span><span class="dtl">Connect a pipe to carry the oil to a distiller.</span></div>${prog}`; }
@@ -958,11 +958,14 @@ function entityHTML(e) {
   if (ins.length && !['pole', 'engine', 'pump', 'stairs', 'solar'].includes(e.k)) h += `<h4 style="margin-top:14px">Put in</h4>${e.k === 'chest' || e.k === 'hub' ? '' : `<p style="color:var(--mute);font-size:13px;margin:0 0 6px">${document.body.classList.contains('touch') ? `Tap to put in ${HAND_PUT}.` : `Click to put in ${HAND_PUT}, shift-click for a stack.`}</p>`}<div class="grid">${ins.map(it => `<div class="slot" data-put="${it}" data-tip="item:${it}">${img(it)}<span class="n">${G.inv[it]}</span></div>`).join('')}</div>`;
   return h;
 }
+// "12,000 tungsten ore": what taking this planet apart sends home (play.js)
+function haulText(id, before, after) { const o = salvageOf(id); return o ? before + Object.keys(o).map(it => `${o[it].toLocaleString()} ${name(it).toLowerCase()}`).join(', ') + after : ''; }
 // the line under a silo with no orbit payload: what the pod does, or what is missing, and what this silo can carry now
 function siloNote(e) {
   if (e.payload) { const why = colonized('velm') ? '' : launchCheck(e, 'velm'); return why ? why[0].toUpperCase() + why.slice(1) + '.' : 'You ride along in the capsule. The pod lands and becomes a colony hub full of machines.'; }
   const can = RECIPES.filter(r => recipeUnlocked(r)).map(r => Object.keys(r.out)[0]).filter((it, i, a) => it && payloadKind(it) && a.indexOf(it) === i).slice(-4); // the newest four
-  return can.length ? `Put in a payload: ${can.map(it => name(it)).join(', ')}.` : 'It needs a payload.';
+  const more = G.play && G.sats && G.sats <= SAT.most ? ` Each satellite makes labs 5% faster (now ${Math.round(satLab() * 100)}%).` : '';
+  return can.length ? `Put in a payload: ${can.map(it => name(it)).join(', ')}.` + more : 'It needs a payload.';
 }
 // a row of items to pick a filter from: what it handles now, what you carry, and None
 function pickItemHTML(e, act, head) {
@@ -1084,7 +1087,7 @@ $('wb').addEventListener('pointermove', ev => {
   const [kind, id] = t.dataset.tip.split(':');
   showTip(tipHTML(kind, id), ev.clientX, ev.clientY, t);
 });
-const descHTML = id => DESC[id] && !isLean() ? `<p class="desc">${esc(DESC[id])}</p>` : '';
+const descHTML = id => DESC[id] && !isLean() ? `<p class="desc">${esc(descOf(id))}</p>` : '';
 // ratios: how fast one machine makes a recipe, and how many machines it takes to feed it
 const ORE_IDS = new Set(Object.values(ORE).filter(Boolean));
 function perMin(r, speed) { return 60 / (r.t / speed); }
@@ -1111,7 +1114,7 @@ function tipHTML(kind, id) {
     const flu = (o, w) => Object.keys(o || {}).map(f => `<div style="display:flex;gap:6px;align-items:center">${img('fl-' + f, 20)} ${w} ${o[f]} ${esc(FLUIDS[f].name)}</div>`).join('');
     if (r.fin || r.fout || !out) return `<b>${esc(r.name || name(out))}${out && r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${out ? descHTML(out) : ''}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))}</div>`).join('')}${flu(r.fin, 'takes')}${flu(r.fout, 'makes')}<div style="color:var(--mute)">${r.t}s in ${r.by === 'distiller' ? 'an oil distiller' : 'a reactor vat'}${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${out ? ratioHTML(r, 1, 'One machine') : ''}`;
     return `<b>${esc(name(out))}${r.out[out] > 1 ? ' ×' + r.out[out] : ''}</b>${descHTML(out)}${Object.keys(r.in).map(k => `<div style="display:flex;gap:6px;align-items:center">${img(k, 20)} ${r.in[k]} × ${esc(name(k))} <span style="color:var(--mute);margin-left:auto">${G.inv[k] || 0}</span></div>`).join('')}<div style="color:var(--mute)">${r.t}s${r.tech && !recipeUnlocked(r) ? ` · needs ${esc(TECH[r.tech].name)}` : ''}</div>${isLean() ? '' : ratioHTML(r, r.by === 'furnace' ? 1 : 0.5, r.by === 'furnace' ? 'One stone furnace' : 'One assembler')}`; }
-  if (isLean()) { const d = DESC[id] ? noKeys(DESC[id]).split(/(?<=[.!?])\s/)[0] : ''; return `<b>${esc(name(id))}</b>${d && d.length <= 90 ? `<p class="desc">${esc(d)}</p>` : ''}`; }
+  if (isLean()) { const d = DESC[id] ? noKeys(descOf(id)).split(/(?<=[.!?])\s/)[0] : ''; return `<b>${esc(name(id))}</b>${d && d.length <= 90 ? `<p class="desc">${esc(d)}</p>` : ''}`; }
   return `<b>${esc(name(id))}</b>${descHTML(id)}${ITEMS[id].fuel ? `<div>Fuel: ${ITEMS[id].fuel / 1e6} MJ</div>` : ''}${G.inv[id] ? `<div style="color:var(--mute)">You have ${G.inv[id]}</div>` : ''}`;
 }
 // A tooltip for a thing in a panel (a craft row, a slot, a hotbar button) never sits on a control: it goes beside
@@ -1386,7 +1389,7 @@ function drainSim() {
     else if (ev.type === 'rocketready') { toast(`<b>Rocket ready</b> All ${partsNeeded()} parts are built. Load a payload, open the silo and launch.`, 6000); sfx('goal'); }
     else if (ev.type === 'liftoff') { if (G.time - (warnAt.lift || -1e9) > 6 && !(G.play && LAUNCH_STEPS.some(s => s.n === ev.n))) { toast(`<b>Liftoff</b> ${ev.payload ? esc(name(ev.payload)) + ' on its way to orbit' : 'Cargo rocket on its way'}. Launch ${ev.n.toLocaleString()}.`, 3500); warnAt.lift = G.time; } sfx('launch'); }
     else if (ev.type === 'milestone-launch' && (ui.demo || !G.play)) { toast(`<b>${ev.step.n.toLocaleString()} launch${ev.step.n > 1 ? 'es' : ''}: ${esc(ev.step.name)}</b> ${esc(ev.step.text)}. New research is open.`, 6000); sfx('goal'); }
-    else if (ev.type === 'satellite') { toast('<b>Survey satellite in orbit</b> Every planet is mapped. 1,000 orbit packs are waiting in the silo.', 6000); sfx('research'); }
+    else if (ev.type === 'satellite') { toast(satLab() ? `<b>Satellite ${G.sats}: labs ${Math.round(satLab() * 100)}% faster</b> 1,000 orbit packs are waiting in the silo.` : '<b>Survey satellite in orbit</b> Every planet is mapped. 1,000 orbit packs are waiting in the silo.', 6000); sfx('research'); }
     else if (ev.type === 'collector' && ev.star) { if (ev.n % 25 === 1) toast(`<b>Sphere around ${esc(STAR[ev.star].name)}</b> ${ev.n.toLocaleString()} of ${GALAXY.starSphere.toLocaleString()} collectors.`, 3500); }
     else if (ev.type === 'seedaway') { toast(`<b>Seed ship away</b> Bound for ${esc(STAR[ev.id].name)}: ${ev.years} years in flight. Watch it on the galaxy map (G).`, 6000); }
     else if (ev.type === 'seeded') { toast(`<b>A seed lands at ${esc(STAR[ev.id].name)}</b> ${esc(PLANET[ev.id].name)} has a starter factory waiting, and a civilization of its own. Fly there from the galaxy map.`, 8000); sfx('goal'); }
@@ -1396,13 +1399,13 @@ function drainSim() {
     else if (ev.type === 'farwake' && (ev.got.length || ev.short)) { toast(`<b>${esc(PLANET[ev.id].name)} kept working</b> ${Math.round(ev.secs / 60)} minutes on its own${ev.got.length ? ': ' + ev.got.map(([k, n]) => `${n.toLocaleString()} ${esc(ITEMS[k].name.toLowerCase())}`).join(', ') + ' in the hub' : ''}.${ev.short ? ` It stopped when it ran out of ${esc(ITEMS[ev.short] ? ITEMS[ev.short].name.toLowerCase() : ev.short)}.` : ''}`, 7000); }
     else if (ev.type === 'starsphere') { toast(`<b>A sphere around ${esc(STAR[ev.id].name)}</b> A second star in a shell. Its forge can lift star matter now.`, 8000); sfx('goal'); }
     else if (ev.type === 'collector') { if (ev.n % 25 === 1) toast(`<b>Dyson swarm</b> ${ev.n.toLocaleString()} collector${ev.n > 1 ? 's' : ''} around the sun.`, 3500); }
-    else if (ev.type === 'miner') { toast(`<b>Mining ship ${ev.n}</b> is working the asteroid belt. Ore will land on Ember's landing pads.`, 4500); }
+    else if (ev.type === 'miner') { toast(G.play ? `<b>Mining ship ${ev.n}: belt empty in ${Math.ceil((SPHERE.belt - G.dyson.asteroids) / (ev.n * 4) / 60).toLocaleString()} min</b> Ore lands on Ember's landing pads.` : `<b>Mining ship ${ev.n}</b> is working the asteroid belt. Ore will land on Ember's landing pads.`, 4500); }
     else if (ev.type === 'platform') { toast(`<b>Platform ${esc(PLANET[ev.id].name)} unfolds</b> over ${esc(locName(ev.at))}. Its helm holds hull plates, solar panels and a rock snare. Fly up with the shuttle (M).`, 9000); sfx('goal'); }
     else if (ev.type === 'platarrive') { toast(`<b>${esc(PLANET[ev.id].name)}</b> is over ${esc(locName(ev.at))}.`, 3500); sfx('place'); }
     else if (ev.type === 'platdepart') { if (ev.id === G.player.w) toast(`<b>${esc(PLANET[ev.id].name)}</b> fires its thrusters for ${esc(locName(ev.to))}.`, 3500); }
     else if (ev.type === 'rockhit') { if (ev.w === G.player.w) { shake = Math.max(shake, ev.item ? 7 : 4); sfx('cavein'); if (ev.item && G.time - (warnAt.rock || -1e9) > 15) { toast(`<b>Rock strike</b> A ${esc(name(ev.item))} was smashed. Rock deflectors shoot rocks down before they hit.`, 5000); warnAt.rock = G.time; } } }
     else if (ev.type === 'delivery') { if (G.time - (warnAt.del || -1e9) > 20) { toast(`<b>Cargo landed</b> on ${esc(PLANET[ev.dest].name)}.`, 3000); warnAt.del = G.time; } }
-    else if (ev.type === 'breakerdone' || ev.type === 'dismantled') { if (ev.type === 'dismantled') { toast(`<b>${esc(PLANET[ev.id].name)} is gone.</b> Its mass becomes part of the Dyson sphere (${Math.round(sphereDone() * 100)}%).`, 8000); shake = 16; sfx('cavein'); } }
+    else if (ev.type === 'breakerdone' || ev.type === 'dismantled') { if (ev.type === 'dismantled') { toast(`<b>${esc(PLANET[ev.id].name)} is gone${haulText(ev.id, ', ', ' coming home')}.</b> Its mass becomes part of the Dyson sphere (${Math.round(sphereDone() * 100)}%).${salvageOf(ev.id) ? ' The ore goes to your landing pads.' : ''}`, 8000); shake = 16; sfx('cavein'); } }
     else if (ev.type === 'launch') { closeWin(); toast(ev.shuttle ? `<b>Shuttle</b> Off to ${esc(PLANET[ev.dest].name)}.` : `<b>Liftoff!</b> The colony rocket is on its way to ${esc(PLANET[ev.dest].name)}, with you aboard.`, 4000); sfx('launch'); if (!ev.shuttle) shake = 10; }
     else if (ev.type === 'arrive') { parts.length = 0; floats.length = 0; for (const L of G.layers) L.col = null; flash = 1; const tr = TRAIT[ev.dest]; if (tr && !ui.demo && !(G.seen || (G.seen = {}))['tr-' + ev.dest]) { G.seen['tr-' + ev.dest] = 1; toast(`<b>${esc(PLANET[ev.dest].name)}: ${esc(tr.name.toLowerCase())}</b> ${tr.rules.map(esc).join(' ')}`, 16000); } }
     else if (ev.type === 'eruptwarn') { toast(`<b>The ground rumbles</b>${ev.w !== G.player.w ? ' on ' + esc(PLANET[ev.w].name) + '.' : ''} A vent is about to erupt. Anything in the flow that no force field covers will be buried.`, 7000); if (ev.w === G.player.w) shake = 3; }

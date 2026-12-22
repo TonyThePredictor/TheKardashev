@@ -38,6 +38,14 @@ const bad = await g.page.evaluate(() => {
   ok('no upgrade passes its top', Object.values(G.play.perks).every(n => n <= PERK_MAX));
   for (const p of PERKS) ok('icon of ' + p.id, !!ITEMS[p.icon], p.icon);
 
+  // satellites speed labs up, launch steps pay a choice, and a planet taken apart sends its ore home (people only)
+  { const p = G.play, sats = G.sats, n0 = G.stats.launches || 0;
+    G.sats = 1; ok('the first satellite only maps', satLab() === 0); G.sats = 4; ok('more make labs faster', Math.abs(satLab() - 0.15) < 1e-9, satLab()); G.sats = 99; ok('up to a top', satLab() === SAT.each * SAT.most);
+    run(0.1); const picks = p.picks.length, next = LAUNCH_STEPS.find(q => q.n > n0); G.stats.launches = next.n; run(0.1); ok('a launch step owes a choice', p.picks.length === picks + 1, p.picks.length - picks); run(0.1); ok('once', p.picks.length === picks + 1);
+    ok('gorr sends tungsten home', salvageOf('gorr')['tungsten-ore'] >= 12000 && Object.values(SALVAGE).every(o => Object.keys(o).every(it => ITEMS[it])));
+    G.play = null; ok('none of it in scored games', satLab() === 0 && salvageOf('gorr') === null && descOf('tungsten-ore') === DESC['tungsten-ore']);
+    G.play = p; G.sats = sats; G.stats.launches = n0; }
+
   // a war is not lost in one raid (people only)
   { const r = { w: 'nowhere', state: 'war', score: 0, raidFloor: -RAID.warLoss };
     for (let i = 0; i < 40; i++) warScore(r, -8); ok('one raid takes only so much', r.score === -RAID.warLoss && !G.lost, r.score);
@@ -46,7 +54,7 @@ const bad = await g.page.evaluate(() => {
 
   // pace
   G.play = newPlay('quick'); G.play.goal = G.goal; setPace();
-  ok('quick: launches', LAUNCH_STEPS.map(s => s.n).join() === '1,3,8,20,50,120'); ok('quick: parts', partsNeeded() === 40);
+  ok('quick: launches', LAUNCH_STEPS.map(s => s.n).join() === '1,3,8,14,20,36'); ok('quick: parts', partsNeeded() === 40);
   for (const [q, , hint] of FULL.goals) if (QUICK.goalText[q.id]) { const l = QUICK.goalText[q.id], names = l.filter((_, i) => i % 2 === 0); ok('the words of ' + q.id, !names.some(w => q.hint.includes(w)) || !hint, q.hint); }
   for (const [q, , text] of FULL.tech) if (QUICK.techText[q.id]) ok('the words of ' + q.id, q.text !== text);
   for (const q of TECHS) if (!q.trigger) ok('units of ' + q.id, techUnits(q) >= 1 && techUnits(q) <= Math.max(q.units, 1) * (q.repeat ? 1.5 ** techLevel(q.id) : 1));

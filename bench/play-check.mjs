@@ -5,7 +5,7 @@ const g = await Game.open(); await g.start(20261205);
 const bad = await g.page.evaluate(() => {
   const out = [], ok = (name, v, more = '') => { if (!v) out.push(`${name} ${more}`); };
   const run = s => { for (let i = 0; i < s * 60; i++) tick(); };
-  const tables = () => JSON.stringify([LAUNCH_STEPS, TECHS.map(t => [t.id, t.launches, t.text, techUnits(t)]), GOALS.map(q => [q.id, q.hint, q.check(G)]), SPHERE, GALAXY, Object.values(MEGA), partsNeeded()]);
+  const tables = () => JSON.stringify([LAUNCH_STEPS, TECHS.map(t => [t.id, t.launches, t.text, techUnits(t)]), GOALS.map(q => [q.id, q.hint, q.check(G)]), SPHERE, GALAXY, FADE, Object.values(MEGA), partsNeeded()]);
   const full = tables();
   ok('a scored run has no play state', G.play === null);
   run(5); ok('and gets none', G.play === null && !overdriven() && armRate() === 1 && fuelRate() === 1 && gridRate() === 1);
@@ -37,6 +37,12 @@ const bad = await g.page.evaluate(() => {
   for (let n = 0; n < 80; n++) { G.play.picks.push(n); const q = perkOffer(); ok('offer ' + n, q.length >= 1 && new Set(q).size === q.length && q.every(id => id === 'crate' || PERK[id]), JSON.stringify(q)); takePerk(q[0]); }
   ok('no upgrade passes its top', Object.values(G.play.perks).every(n => n <= PERK_MAX));
   for (const p of PERKS) ok('icon of ' + p.id, !!ITEMS[p.icon], p.icon);
+
+  // a war is not lost in one raid (people only)
+  { const r = { w: 'nowhere', state: 'war', score: 0, raidFloor: -RAID.warLoss };
+    for (let i = 0; i < 40; i++) warScore(r, -8); ok('one raid takes only so much', r.score === -RAID.warLoss && !G.lost, r.score);
+    r.raidFloor = r.score - RAID.warLoss; warScore(r, -80); warScore(r, 10); ok('the next raid takes more, and wins still count', r.score === -2 * RAID.warLoss + 10, r.score);
+    const p = G.play; G.play = null; r.score = 0; r.raidFloor = -RAID.warLoss; for (let i = 0; i < 5; i++) warScore(r, -8); ok('scored games keep the old rule', r.score === -40, r.score); G.play = p; }
 
   // pace
   G.play = newPlay('quick'); G.play.goal = G.goal; setPace();

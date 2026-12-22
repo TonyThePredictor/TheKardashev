@@ -89,7 +89,7 @@ const GOAL_TIP = {
   strike: () => 'Research Oil prospecting. Pump 500 crude from a well on a black seep into a tank.',
   rails: () => 'Research Railways and lay 40 rail.',
   relays: () => 'Make 30 relay boards and 20 engine units in assemblers.',
-  colony: () => 'After 4 launches, research Colonization and launch a colony pod to another planet.',
+  colony: () => 'After 4 launches, research Colonization and launch a colony pod. It takes 20 people living in homes here.',
   seed: () => 'Research Star lifting and Seed ships, build a star-lifting forge, and send a seed ship to a nearby star.',
 };
 function goalTip(g) {

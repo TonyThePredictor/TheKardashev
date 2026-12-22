@@ -48,6 +48,9 @@ const bad = await g.page.evaluate(() => {
       ok('no goods, no peace', /500/.test(rivalDo(r.w, 'peace')) && r.state === 'war'); G.inv = { 'iron-plate': 520 }; const pl = G.play; G.play = null;
       ok('a scored game cannot buy peace', !!rivalDo(r.w, 'peace') && G.inv['iron-plate'] === 520); G.play = pl;
       ok('500 plates buy peace', rivalDo(r.w, 'peace') === '' && r.state === 'peace' && G.inv['iron-plate'] === 20 && r.truce > G.time + 1000 && r.raidAt >= r.truce); for (const k in r) delete r[k]; Object.assign(r, keep); G.inv = inv; }
+    // raiders that cannot reach anything go home
+    { const P0 = G.planet, bx = P0.ents.values().next().value, u = { w: G.player.w, side: 'rival', kind: 'motor', x: bx.x + 20, y: bx.y, hp: 1e6, dmg: 0, cd: 0, id: 1 }, us = G.units, step = unitStep; G.units = [u]; unitStep = () => {};
+      const before = G.time; for (let i = 0; i < 40 * 60 && !u.home; i++) { G.time += 1 / 60; tickWar(); } unitStep = step; G.time = before; G.units = us; ok('stuck raiders turn back', u.home === true); }
     // a supply run: the colony takes what it asked for and speeds up
     { const q = PLANET.gorr && (() => { G.worlds.push({ id: 'gorr', layers: [] }); const w = supplyWant('gorr'); return w; })();
       const s = { dest: 'gorr', items: { [q.item]: q.n - 1 } }; supplyArrives(s); ok('too little is not a supply run', supplied('gorr') === 0 && s.items[q.item] === q.n - 1);

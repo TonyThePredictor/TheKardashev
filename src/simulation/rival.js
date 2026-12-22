@@ -20,6 +20,7 @@ const RIVAL = {
 // and it turns back at once if relations climb above -40 (a gift, a trade post) while it marches
 const RAID = {
   truce: 1200,           // seconds without war or raids once peace is bought
+  stuck: 30,             // seconds without getting closer before a raider turns back
   ransom: 500,           // goods that buy peace in a war a person is losing
   warLoss: 35,           // war score one raid can cost a person's game (G.play)
   warn: 90,              // seconds between turning hostile and the first raid
@@ -383,7 +384,11 @@ function tickWar() {
     if (!tgt && foe) { unitStep(u, foe.x, foe.y, P); continue; }
     if (!tgt) { if (u.side === 'rival' && r) { unitStep(u, r.hx + 2.5, r.hy + 2.5, P); if (Math.hypot(u.x - r.hx - 2.5, u.y - r.hy - 2.5) < 3) u.dead = true; } continue; }
     if (distToEnt(u.x, u.y, tgt) < 1.1) { [u.tx, u.ty] = entCenter(tgt); if (u.cd <= 0) { u.cd = 1; const [cx, cy] = entCenter(tgt); shoot(u.w, u.x, u.y, cx, cy, u.side === 'you' ? '#ffe08a' : '#d68bff'); damageEnt(P, tgt, u.dmg, u.w); } }
-    else { const [cx, cy] = entCenter(tgt); unitStep(u, cx, cy, P); }
+    else {
+      const [cx, cy] = entCenter(tgt); unitStep(u, cx, cy, P);
+      // people's games: raiders that get no closer (deep water in the way) go home instead of piling up at the shore
+      if (G.play && u.side === 'rival') { const d = Math.hypot(u.x - cx, u.y - cy); if (u.near === undefined || u.nearTo !== tgt.id || d < u.near - 0.5) { u.near = d; u.nearTo = tgt.id; u.nearAt = G.time; } else if (G.time - u.nearAt > RAID.stuck) u.home = true; }
+    }
   }
   for (const u of G.units) if (u.hp <= 0 && !u.blown) { u.blown = true; blast(u.w, u.x, u.y, u.kind === 'motor' ? 0.9 : u.kind === 'drone' ? 0.6 : 0.35); }
   if (G.units.some(u => u.dead || u.hp <= 0)) G.units = G.units.filter(u => !u.dead && u.hp > 0);

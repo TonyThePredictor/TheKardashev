@@ -88,6 +88,9 @@ function tickPlay() {
     if (od.left <= 0) od.charge = 1;
     G.events.push({ type: 'upgrade' });
   }
+  const steps = LAUNCH_STEPS.filter(s => s.n <= launches()).length;
+  if (p.steps === undefined) p.steps = steps; // a save from before launch steps paid
+  if (p.steps < steps) { while (p.steps < steps) p.picks.push(100 + p.steps++); G.events.push({ type: 'upgrade' }); } // a launch step pays a choice too
   if (((G.time * 60) | 0) % 60) return;
   const w = handwork(), did = p.work === undefined ? 0 : Math.max(0, w - p.work); p.work = w;
   if (od.left > 0 || od.charge >= 1) return;
@@ -99,6 +102,7 @@ function playBoosts(P) {
   if (!G.play) return;
   const add = {}, od = overdriven() ? OVERDRIVE.speed : 0, y = 0.04 * perk('yield');
   for (const p of PERKS) if (p.by) for (const k in p.by) add[k] = (add[k] || 0) + p.by[k] * perk(p.id);
+  add.lab = (add.lab || 0) + satLab();
   for (const e of P.ents.values()) {
     if (add[e.k] === undefined) continue;
     const s = add[e.k] + od, yy = e.k === 'lab' || e.k === 'drill' || e.k === 'silo' ? 0 : y; if (!s && !yy) continue;
@@ -106,6 +110,18 @@ function playBoosts(P) {
     b.speed = (1 + b.speed) * (1 + s) - 1; b.prod += yy;
   }
 }
+// satellites: after the first, each one in orbit makes every lab 5% faster, up to ten of them
+const SAT = { each: 0.05, most: 10 };
+const satLab = () => G.play ? SAT.each * Math.min(SAT.most, Math.max(0, (G.sats || 0) - 1)) : 0;
+// what a planet taken apart sends home, so its special ore is not gone with it
+const SALVAGE = { gorr: { 'tungsten-ore': 12000 }, nix: { ice: 4000 }, velm: { quartz: 8000 }, ashen: { 'copper-ore': 8000 } };
+const salvageOf = id => { if (!G.play || !SALVAGE[id]) return null; const k = quickPace() ? 1 : 5, o = {}; for (const it in SALVAGE[id]) o[it] = SALVAGE[id][it] * k; return o; };
+// words that are only true in people's games, or that agents' text says otherwise
+const PLAY_DESC = {
+  'tungsten-ore': 'Found on Gorr, on Cinder by the Maw, on ringworlds and around some stars. Smelts into tungsten plate.',
+  'survey-satellite': 'A rocket payload. The first maps every planet. Each one brings 1,000 orbit packs, and each after the first makes labs 5% faster, up to 50%.',
+};
+const descOf = id => (G.play && PLAY_DESC[id]) || DESC[id];
 // plain factors the simulation multiplies by; all 1 without G.play
 const moveRate = () => G.play ? (overdriven() ? OVERDRIVE.move : 1) : 1;           // belts
 const armRate = () => G.play ? moveRate() * (1 + 0.2 * perk('arm')) : 1;           // inserters
@@ -118,7 +134,8 @@ const gridRate = () => G.play ? 1 + 0.1 * perk('grid') : 1;
 // Every number the quick pace changes, and the words that name it. The full-size values are read
 // from the tables once, here, so they stay written in one place.
 const QUICK = {
-  launches: { 1: 1, 4: 3, 8: 5, 16: 8, 32: 12, 64: 20, 256: 50, 1024: 120 },
+  // each gate opens on the launches the step before it needs: satellites to 14, colonies' cargo to 20, 16 mining ships to 36
+  launches: { 1: 1, 4: 3, 8: 5, 16: 8, 32: 10, 64: 14, 256: 20, 1024: 36 },
   parts: 0.4, // of the parts a rocket takes
   sphere: { collectors: 200, belt: 1.5e5, breakTime: 300 },
   star: 80, mega: { brain: 60, ring: 60, engine: 50, lantern: 40 },
@@ -126,8 +143,8 @@ const QUICK = {
   goals: { loop: 180, loopchem: 180, looplogic: 180, rocket: 40, l16: 8, swarm: 25 },
   // research units, by the dearest pack the research takes
   units: t => t.thren ? 1 : t.cost['orbit-pack'] ? 0.2 : t.cost['purple-science'] ? 0.3 : t.cost['blue-science'] ? 0.4 : t.cost['green-science'] ? 0.55 : 0.75,
-  goalText: { loop: ['10 minutes', '3 minutes'], loopchem: ['10 minutes', '3 minutes'], looplogic: ['10 minutes', '3 minutes'], colony: ['4 launches', '3 launches'], l16: ['16 launches', '8 launches'], trade: ['64 launches', '20 launches'],
-    swarm: ['1,024', '120', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '40'] },
+  goalText: { loop: ['10 minutes', '3 minutes'], loopchem: ['10 minutes', '3 minutes'], looplogic: ['10 minutes', '3 minutes'], colony: ['4 launches', '3 launches'], l16: ['16 launches', '8 launches'], trade: ['64 launches', '14 launches'],
+    swarm: ['1,024', '36', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '40'] },
   techText: { 'rocket-silo': ['takes 100', 'takes 40'], 'reusable-rockets-1': ['50 parts', '20 parts', 'of 100', 'of 40'], 'reusable-rockets-2': ['25 parts', '10 parts'], 'reusable-rockets-3': ['10 parts', '4 parts'], 'clean-engines': ['a thousand', 'a hundred'],
     'wild-swarms': ['40 minutes', '3 minutes'], 'thinking-shells': ['400', '60'], 'ringworlds': ['600', '60'], 'black-hole-engineering': ['300', '50'], 'last-lantern': ['200', '40'] },
 };

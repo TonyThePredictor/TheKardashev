@@ -43,6 +43,17 @@ const bad = await g.page.evaluate(() => {
     G.sats = 1; ok('the first satellite only maps', satLab() === 0); G.sats = 4; ok('more make labs faster', Math.abs(satLab() - 0.15) < 1e-9, satLab()); G.sats = 99; ok('up to a top', satLab() === SAT.each * SAT.most);
     run(0.1); const picks = p.picks.length, next = LAUNCH_STEPS.find(q => q.n > n0); G.stats.launches = next.n; run(0.1); ok('a launch step owes a choice', p.picks.length === picks + 1, p.picks.length - picks); run(0.1); ok('once', p.picks.length === picks + 1);
     ok('gorr sends tungsten home', salvageOf('gorr')['tungsten-ore'] >= 12000 && Object.values(SALVAGE).every(o => Object.keys(o).every(it => ITEMS[it])));
+    // a war a person is losing can be bought off, in goods
+    { const r = Object.values(G.rivals)[0], keep = { ...r }, inv = G.inv; Object.assign(r, { contact: 1, state: 'war', score: -40, rel: -60 }); G.inv = {};
+      ok('no goods, no peace', /500/.test(rivalDo(r.w, 'peace')) && r.state === 'war'); G.inv = { 'iron-plate': 520 }; const pl = G.play; G.play = null;
+      ok('a scored game cannot buy peace', !!rivalDo(r.w, 'peace') && G.inv['iron-plate'] === 520); G.play = pl;
+      ok('500 plates buy peace', rivalDo(r.w, 'peace') === '' && r.state === 'peace' && G.inv['iron-plate'] === 20 && r.truce > G.time + 1000 && r.raidAt >= r.truce); for (const k in r) delete r[k]; Object.assign(r, keep); G.inv = inv; }
+    // a supply run: the colony takes what it asked for and speeds up
+    { const q = PLANET.gorr && (() => { G.worlds.push({ id: 'gorr', layers: [] }); const w = supplyWant('gorr'); return w; })();
+      const s = { dest: 'gorr', items: { [q.item]: q.n - 1 } }; supplyArrives(s); ok('too little is not a supply run', supplied('gorr') === 0 && s.items[q.item] === q.n - 1);
+      s.items[q.item] = q.n + 5; supplyArrives(s); ok('a supply run counts once and leaves the rest', supplied('gorr') === 1 && s.items[q.item] === 5, JSON.stringify(s.items)); ok('the next asks for more', supplyWant('gorr').n > q.n);
+      const w = supplyWant('gorr'), si = { route: 'gorr', cargo: { [w.item]: 3 } }; ok('auto-launch waits for a full supply run', supplyFilling(si)); si.cargo[w.item] = w.n; ok('and then goes', !supplyFilling(si)); p.supply.gorr = SUPPLY.most; const sj = { route: 'gorr', cargo: { coal: 1 } }; ok('auto-launch gives the hold two minutes to fill', cargoFilling(sj) && (sj.fillT -= 200, !cargoFilling(sj))); ok('and it ends', supplyWant('gorr') === null); G.worlds.pop(); p.supply = {};
+      const p2 = p.picks.length; G.stats.seeded = 2; run(0.1); ok('a settled star owes a choice', p.picks.length === p2 + 2); G.stats.seeded = 0; }
     G.play = null; ok('none of it in scored games', satLab() === 0 && salvageOf('gorr') === null && descOf('tungsten-ore') === DESC['tungsten-ore']);
     G.play = p; G.sats = sats; G.stats.launches = n0; }
 

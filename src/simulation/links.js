@@ -128,9 +128,9 @@ function tickScout(u, r) {
 }
 
 // ---- 2. gifts ----
-function giftFor(r) {
+function giftFor(r, n = LINK.giftN) {
   const list = TRIBUTE[Math.min(r.age, TRIBUTE.length - 1)].concat(['iron-plate', 'copper-plate', 'stone-brick', 'coal', 'wood']);
-  return list.filter(it => (G.inv[it] || 0) >= LINK.giftN).sort((a, b) => TRADE_VALUE(b) - TRADE_VALUE(a) || (G.inv[b] || 0) - (G.inv[a] || 0))[0] || null;
+  return list.filter(it => (G.inv[it] || 0) >= n).sort((a, b) => TRADE_VALUE(b) - TRADE_VALUE(a) || (G.inv[b] || 0) - (G.inv[a] || 0))[0] || null;
 }
 function giveGift(r) {
   if (r.state === 'war') return 'Not during a war: offer peace first.';

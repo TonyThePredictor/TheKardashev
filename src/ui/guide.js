@@ -90,6 +90,7 @@ const GOAL_TIP = {
   rails: () => 'Research Railways and lay 40 rail.',
   relays: () => 'Make 30 relay boards and 20 engine units in assemblers.',
   colony: () => 'After 4 launches, research Colonization and launch a colony pod. It takes 20 people living in homes here.',
+  trade: () => 'Reach 64 launches and research Interplanetary trade. Pick a colony as the cargo route in a silo and send what it asks for.',
   seed: () => 'Research Star lifting and Seed ships, build a star-lifting forge, and send a seed ship to a nearby star.',
 };
 function goalTip(g) {

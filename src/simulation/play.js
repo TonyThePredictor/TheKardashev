@@ -91,6 +91,9 @@ function tickPlay() {
   const steps = LAUNCH_STEPS.filter(s => s.n <= launches()).length;
   if (p.steps === undefined) p.steps = steps; // a save from before launch steps paid
   if (p.steps < steps) { while (p.steps < steps) p.picks.push(100 + p.steps++); G.events.push({ type: 'upgrade' }); } // a launch step pays a choice too
+  const stars = Math.min(STAR_PICKS, G.stats.seeded || 0);
+  if (p.stars === undefined) p.stars = stars;
+  if (p.stars < stars) { while (p.stars < stars) p.picks.push(200 + p.stars++); G.events.push({ type: 'upgrade' }); } // so does each of the first stars settled
   if (((G.time * 60) | 0) % 60) return;
   const w = handwork(), did = p.work === undefined ? 0 : Math.max(0, w - p.work); p.work = w;
   if (od.left > 0 || od.charge >= 1) return;
@@ -103,6 +106,11 @@ function playBoosts(P) {
   const add = {}, od = overdriven() ? OVERDRIVE.speed : 0, y = 0.04 * perk('yield');
   for (const p of PERKS) if (p.by) for (const k in p.by) add[k] = (add[k] || 0) + p.by[k] * perk(p.id);
   add.lab = (add.lab || 0) + satLab();
+  const runs = supplied(curWorldIdOf(P));
+  if (runs) for (const e of P.ents.values()) if (['drill', 'assembler', 'furnace', 'chem', 'lab', 'silo'].includes(e.k)) {
+    const b = e.boost || (e.boost = { speed: 0, power: 0, prod: 0 });
+    b.speed = (1 + b.speed) * (1 + SUPPLY.speed * runs) / (e.cold ? HOST.coldSpeed : 1) - 1; e.cold = false;
+  }
   for (const e of P.ents.values()) {
     if (add[e.k] === undefined) continue;
     const s = add[e.k] + od, yy = e.k === 'lab' || e.k === 'drill' || e.k === 'silo' ? 0 : y; if (!s && !yy) continue;
@@ -116,11 +124,34 @@ const satLab = () => G.play ? SAT.each * Math.min(SAT.most, Math.max(0, (G.sats 
 // what a planet taken apart sends home, so its special ore is not gone with it
 const SALVAGE = { gorr: { 'tungsten-ore': 12000 }, nix: { ice: 4000 }, velm: { quartz: 8000 }, ashen: { 'copper-ore': 8000 } };
 const salvageOf = id => { if (!G.play || !SALVAGE[id]) return null; const k = quickPace() ? 1 : 5, o = {}; for (const it in SALVAGE[id]) o[it] = SALVAGE[id][it] * k; return o; };
+// supply runs: each colony asks for one good. A cargo rocket with enough of it makes the colony's machines faster
+// for good, keeps them warm on an ice world, and adds power at its hub. Each run asks for more than the last.
+const SUPPLY = { wants: { gorr: ['steel-plate', 400], nix: ['battery', 200], velm: ['circuit', 400], ashen: ['concrete', 300] }, most: 3, speed: 0.5, power: 1e6 };
+const STAR_PICKS = 8; // stars settled that pay a choice of upgrade
+const supplied = id => (G.play && G.play.supply && G.play.supply[id]) || 0;
+function supplyWant(id) { const q = G.play && SUPPLY.wants[id], n = supplied(id); return q && worldOf(id) && n < SUPPLY.most ? { item: q[0], n: q[1] * (n + 1) } : null; }
+// a silo that launches by itself waits while the good its colony asked for is still being loaded
+function supplyFilling(e) { const q = e.route && !e.payload && e.cargo && supplyWant(e.route); return !!q && e.cargo[q.item] > 0 && e.cargo[q.item] < q.n; }
+// other cargo leaves when the hold is full, or CARGO_WAIT seconds after the rocket and the first goods are there
+const CARGO_WAIT = 120;
+function cargoFilling(e) {
+  if (!G.play || e.payload || !e.route || !e.cargo || !Object.keys(e.cargo).length || stacks(e.cargo) >= 20) { delete e.fillT; return false; }
+  if (e.fillT === undefined) e.fillT = G.time;
+  return G.time - e.fillT < CARGO_WAIT;
+}
+// a cargo rocket reached a colony: the colony takes what it asked for, the rest goes to the landing pads
+function supplyArrives(s) {
+  const q = supplyWant(s.dest); if (!q || (s.items[q.item] || 0) < q.n) return;
+  s.items[q.item] -= q.n; if (!s.items[q.item]) delete s.items[q.item];
+  (G.play.supply || (G.play.supply = {}))[s.dest] = supplied(s.dest) + 1; reboost();
+  G.events.push({ type: 'supplied', dest: s.dest, n: supplied(s.dest) });
+}
 // words that are only true in people's games, or that agents' text says otherwise
 const PLAY_DESC = {
   'tungsten-ore': 'Found on Gorr, on Cinder by the Maw, on ringworlds and around some stars. Smelts into tungsten plate.',
   'survey-satellite': 'A rocket payload. The first maps every planet. Each one brings 1,000 orbit packs, and each after the first makes labs 5% faster, up to 50%.',
 };
+PLAY_DESC['star-forge'] = 'Runs on the finished Dyson sphere of its star, so it needs no power lines. Lifts star matter off the sun. Inserters take it out.';
 const descOf = id => (G.play && PLAY_DESC[id]) || DESC[id];
 // plain factors the simulation multiplies by; all 1 without G.play
 const moveRate = () => G.play ? (overdriven() ? OVERDRIVE.move : 1) : 1;           // belts
@@ -138,17 +169,17 @@ const QUICK = {
   launches: { 1: 1, 4: 3, 8: 5, 16: 8, 32: 10, 64: 14, 256: 20, 1024: 36 },
   parts: 0.4, // of the parts a rocket takes
   sphere: { collectors: 200, belt: 1.5e5, breakTime: 300 },
-  star: 80, mega: { brain: 60, ring: 60, engine: 50, lantern: 40 },
+  star: 80, forge: 2, lyTime: 20, mega: { brain: 60, ring: 60, engine: 50, lantern: 40 },
   floor: 0.25, // the disk of the Maw never gets dimmer than this, so the Last Lantern fills in minutes, not half an hour
-  goals: { loop: 180, loopchem: 180, looplogic: 180, rocket: 40, l16: 8, swarm: 25 },
+  goals: { loop: 180, loopchem: 180, looplogic: 180, rocket: 40, l16: 8, swarm: 25, spread: 3 },
   // research units, by the dearest pack the research takes
   units: t => t.thren ? 1 : t.cost['orbit-pack'] ? 0.2 : t.cost['purple-science'] ? 0.3 : t.cost['blue-science'] ? 0.4 : t.cost['green-science'] ? 0.55 : 0.75,
   goalText: { loop: ['10 minutes', '3 minutes'], loopchem: ['10 minutes', '3 minutes'], looplogic: ['10 minutes', '3 minutes'], colony: ['4 launches', '3 launches'], l16: ['16 launches', '8 launches'], trade: ['64 launches', '14 launches'],
-    swarm: ['1,024', '36', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '40'] },
+    swarm: ['1,024', '36', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], spread: ['five', 'three'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '40'] },
   techText: { 'rocket-silo': ['takes 100', 'takes 40'], 'reusable-rockets-1': ['50 parts', '20 parts', 'of 100', 'of 40'], 'reusable-rockets-2': ['25 parts', '10 parts'], 'reusable-rockets-3': ['10 parts', '4 parts'], 'clean-engines': ['a thousand', 'a hundred'],
     'wild-swarms': ['40 minutes', '3 minutes'], 'thinking-shells': ['400', '60'], 'ringworlds': ['600', '60'], 'black-hole-engineering': ['300', '50'], 'last-lantern': ['200', '40'] },
 };
-const FULL = { steps: LAUNCH_STEPS.map(s => s.n), tech: TECHS.map(t => [t, t.launches, t.text]), goals: GOALS.map(g => [g, g.check, g.hint]), sphere: { ...SPHERE }, star: GALAXY.starSphere, floor: FADE.floor, mega: Object.fromEntries(Object.keys(MEGA).map(k => [k, MEGA[k].n])) };
+const FULL = { steps: LAUNCH_STEPS.map(s => s.n), tech: TECHS.map(t => [t, t.launches, t.text]), goals: GOALS.map(g => [g, g.check, g.hint]), sphere: { ...SPHERE }, star: GALAXY.starSphere, forge: GALAXY.forgeRate, lyTime: GALAXY.lyTime, floor: FADE.floor, mega: Object.fromEntries(Object.keys(MEGA).map(k => [k, MEGA[k].n])) };
 const reword = (s, list) => { for (let i = 0; list && i < list.length; i += 2) s = s.replaceAll(list[i], list[i + 1]); return s; };
 const quickPace = () => !!(G.play && G.play.pace === 'quick');
 const paceParts = n => quickPace() ? Math.round(n * QUICK.parts) : n;
@@ -161,7 +192,7 @@ function setPace() {
   LAUNCH_STEPS.forEach((s, i) => { s.n = q ? QUICK.launches[FULL.steps[i]] : FULL.steps[i]; });
   for (const [t, n, text] of FULL.tech) { if (n) t.launches = q ? QUICK.launches[n] : n; t.text = q ? reword(text, QUICK.techText[t.id]) : text; }
   for (const [g, check, hint] of FULL.goals) { const of = q && QUICK.goals[g.id]; g.check = of ? s => [Math.min(of, check(s)[0]), of] : check; g.hint = q ? reword(hint, QUICK.goalText[g.id]) : hint; }
-  Object.assign(SPHERE, q ? QUICK.sphere : FULL.sphere); GALAXY.starSphere = q ? QUICK.star : FULL.star; FADE.floor = q ? QUICK.floor : FULL.floor;
+  Object.assign(SPHERE, q ? QUICK.sphere : FULL.sphere); { const f = q ? QUICK : FULL; GALAXY.starSphere = f.star; GALAXY.forgeRate = f.forge; GALAXY.lyTime = f.lyTime; } FADE.floor = q ? QUICK.floor : FULL.floor;
   for (const k in MEGA) MEGA[k].n = q ? QUICK.mega[k] : FULL.mega[k];
 }
 function choosePace(pace) { if (!G.play || !['quick', 'long'].includes(pace)) return false; G.play.pace = pace; setPace(); return true; }

@@ -19,6 +19,9 @@ const RIVAL = {
 // raids short of war are punishment, not conquest: a raid razes a few buildings (budget) and goes home,
 // and it turns back at once if relations climb above -40 (a gift, a trade post) while it marches
 const RAID = {
+  truce: 1200,           // seconds without war or raids once peace is bought
+  stuck: 30,             // seconds without getting closer before a raider turns back
+  ransom: 500,           // goods that buy peace in a war a person is losing
   warLoss: 35,           // war score one raid can cost a person's game (G.play)
   warn: 90,              // seconds between turning hostile and the first raid
   budget: [3, 2, 4],     // buildings a raid razes before going home: 3 + 2 per rival age + 1 per earlier raid (up to 4 more)
@@ -183,11 +186,11 @@ function tickRivals() {
     r.border = border;
     // war: declared by them when furious (a pact holds unless relations hit the floor)
     tickAccord(r, w);
-    if (r.state !== 'war' && (r.rel <= -60 && !r.treaty || r.rel <= -90)) declareWar(r, 'them');
+    if (r.state !== 'war' && (r.rel <= -60 && !r.treaty || r.rel <= -90) && !(G.time < r.truce)) declareWar(r, 'them');
     // raids while hostile or at war
     // they strike when you are weak: a blackout or a storm brings the next raid forward
     // turning hostile: they say so first, and the first raid waits RAID.warn seconds (time to answer)
-    const hostile = r.state === 'war' || r.rel < -40;
+    const hostile = r.state === 'war' || r.rel < -40 && !(G.time < r.truce);
     if (hostile && !r.wasHostile && r.state !== 'war' && !r.surrender) { r.raidAt = Math.max(r.raidAt || 0, G.time + RAID.warn); r.warnedAt = G.time; G.events.push({ type: 'ultimatum', id, in: RAID.warn, rel: r.rel }); }
     if (!hostile && r.wasHostile && r.warnedAt && G.time < r.raidAt) G.events.push({ type: 'ultimatum-off', id });
     r.wasHostile = hostile;
@@ -202,6 +205,7 @@ function tickRivals() {
   }
 }
 // ---- diplomacy ----
+const ransomFor = r => giftFor(r, RAID.ransom);
 function rivalDo(id, act) {
   const r = rivalOf(id); if (!r || !r.contact || !rivalAlive(r)) return 'No such rival, or not met yet.';
   if (act === 'pact') { if (r.state === 'war') return 'Not during a war.'; if (r.rel < 0) return `They don't trust you enough yet (relations ${Math.round(r.rel)}, need 0).`; r.treaty = 'pact'; r.rel += 5; G.events.push({ type: 'treaty', id, kind: 'pact' }); return ''; }
@@ -218,8 +222,12 @@ function rivalDo(id, act) {
   if (act === 'war') { declareWar(r, 'you'); return ''; }
   if (act === 'peace') {
     if (r.state !== 'war') return 'You are not at war.';
-    if (r.score < -10 && r.rel < -50) return 'They are winning and see no reason to stop.';
-    r.state = 'peace'; r.treaty = null; r.rel = Math.max(r.rel, -30); r.score = 0; r.raidAt = G.time + 300;
+    if (r.score < -10 && r.rel < -50) {
+      if (!G.play) return 'They are winning and see no reason to stop.';
+      const it = ransomFor(r); if (!it) return `They want ${RAID.ransom} of one good from your pockets, such as iron plates.`; // a losing war can be bought off in people's games
+      invTake(G.inv, it, RAID.ransom); r.truce = G.time + RAID.truce;
+    }
+    r.state = 'peace'; r.treaty = null; r.rel = Math.max(r.rel, -30); r.score = 0; r.raidAt = Math.max(G.time + 300, r.truce || 0);
     for (const u of G.units) if (u.w === id) u.dead = true;
     G.events.push({ type: 'peace', id }); return '';
   }
@@ -231,7 +239,7 @@ function declareWar(r, by) {
   if (r.state === 'war') return;
   const cause = by === 'you' && G.time < (r.cause || 0); // they walked out of the climate accord: the others see why
   if (r.accord) endAccord(r, 'war');
-  r.state = 'war'; r.treaty = null; r.score = 0; r.surrender = false; r.raidAt = G.time + (by === 'you' ? 90 : 20); r.rel = Math.min(r.rel, -60);
+  delete r.truce; r.state = 'war'; r.treaty = null; r.score = 0; r.surrender = false; r.raidAt = G.time + (by === 'you' ? 90 : 20); r.rel = Math.min(r.rel, -60);
   if (by === 'you' && !cause) for (const k in G.rivals) if (k !== r.w && rivalAlive(G.rivals[k])) G.rivals[k].rel -= 15; // others take note
   try { if (!ui_isDemo()) localStorage.setItem('kardashev-save-prewar', localStorage.getItem('kardashev-save') || ''); } catch (x) {}
   G.events.push({ type: 'war', id: r.w, by, ...(cause ? { cause: true } : {}) });
@@ -376,7 +384,11 @@ function tickWar() {
     if (!tgt && foe) { unitStep(u, foe.x, foe.y, P); continue; }
     if (!tgt) { if (u.side === 'rival' && r) { unitStep(u, r.hx + 2.5, r.hy + 2.5, P); if (Math.hypot(u.x - r.hx - 2.5, u.y - r.hy - 2.5) < 3) u.dead = true; } continue; }
     if (distToEnt(u.x, u.y, tgt) < 1.1) { [u.tx, u.ty] = entCenter(tgt); if (u.cd <= 0) { u.cd = 1; const [cx, cy] = entCenter(tgt); shoot(u.w, u.x, u.y, cx, cy, u.side === 'you' ? '#ffe08a' : '#d68bff'); damageEnt(P, tgt, u.dmg, u.w); } }
-    else { const [cx, cy] = entCenter(tgt); unitStep(u, cx, cy, P); }
+    else {
+      const [cx, cy] = entCenter(tgt); unitStep(u, cx, cy, P);
+      // people's games: raiders that get no closer (deep water in the way) go home instead of piling up at the shore
+      if (G.play && u.side === 'rival') { const d = Math.hypot(u.x - cx, u.y - cy); if (u.near === undefined || u.nearTo !== tgt.id || d < u.near - 0.5) { u.near = d; u.nearTo = tgt.id; u.nearAt = G.time; } else if (G.time - u.nearAt > RAID.stuck) u.home = true; }
+    }
   }
   for (const u of G.units) if (u.hp <= 0 && !u.blown) { u.blown = true; blast(u.w, u.x, u.y, u.kind === 'motor' ? 0.9 : u.kind === 'drone' ? 0.6 : 0.35); }
   if (G.units.some(u => u.dead || u.hp <= 0)) G.units = G.units.filter(u => !u.dead && u.hp > 0);

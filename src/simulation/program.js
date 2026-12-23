@@ -54,7 +54,7 @@ function launchCargo(e) {
   if (!e.cargo || !Object.keys(e.cargo).length) return 'the cargo hold is empty';
   if (plumeBlockers(e).length) return PLUME_MSG;
   if (siloHold(e)) return HOLD_MSG;
-  const items = e.cargo; e.cargo = {}; e.parts = 0;
+  const items = e.cargo; e.cargo = {}; e.parts = 0; delete e.fillT;
   liftoff(e, null);
   G.shipments.push({ from: curWorldIdOf(G.layers[-e.z] || G.planet), dest: e.route, items, eta: G.time + (isPlat(e.route) ? 8 : 30) });
   return '';
@@ -95,6 +95,7 @@ function tickProgram() {
   for (const s of G.shipments) {
     if (G.time < s.eta) continue;
     const w = worldOf(s.dest); if (!w) { s.lost = true; continue; }
+    if (G.play) supplyArrives(s);
     const pads = [...w.layers[0].ents.values()].filter(e => e.k === 'pad' || (w.plat && e.type === 'platform-helm'));
     for (const k in s.items) for (const p of pads) { while (s.items[k] > 0 && (stacks(p.inv) < BUILD[p.type].slots || (p.inv[k] || 0) % ITEMS[k].stack)) { invAdd(p.inv, k); s.items[k]--; } if (!s.items[k]) { delete s.items[k]; break; } }
     if (!Object.keys(s.items).length) { s.done = true; bump(G.stats, 'deliveries'); G.events.push({ type: 'delivery', dest: s.dest }); }

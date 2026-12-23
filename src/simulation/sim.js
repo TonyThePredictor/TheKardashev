@@ -296,7 +296,7 @@ function tickWorld(w) {
   // power: engines supply up to 900 kW each, a boiler feeds at most 1.8 MW; solar panels and colony hubs add their own
   for (const n of NETS.values()) { n.cap = 0; n.dry = null; }
   const sun = w.plat ? platSun(w) : sunlight() * solarFactor(w) * starSun(w.id);
-  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma' || e.k === 'still') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : e.k === 'still' ? stillOut(e) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1);
+  for (const P of G.layers) for (const e of P.ents.values()) if ((e.k === 'solar' || e.k === 'hub' || e.k === 'wheel' || e.k === 'magma' || e.k === 'still') && e.net >= 0) NETS.get(e.net).cap += e.k === 'magma' ? magmaOut(e, w) : e.k === 'still' ? stillOut(e) : BUILD[e.type].out * (e.k === 'solar' ? sun : 1) + (G.play && e.k === 'hub' ? SUPPLY.power * supplied(w.id) : 0);
   for (const P of G.layers) for (const e of P.ents.values()) if (e.k === 'receiver' && e.net >= 0) { e.beam = e.type === 'hole-tap' ? holeTapW() : beamPerReceiver(); NETS.get(e.net).cap += e.beam; }
   // reactors: fission and fusion
   const reactors = [];
@@ -562,6 +562,8 @@ function tickLayer(P, sat, want) {
         e.working = false;
         if (e.parts >= partsNeeded()) {
           if (e.auto && launchHold(CLIMATE_W)) { e.status = 'weatherhold'; break; }
+          if (e.auto && supplyFilling(e)) { e.status = 'supplywait'; break; }
+          if (e.auto && cargoFilling(e)) { e.status = 'cargowait'; break; }
           if (e.auto && e.route && e.cargo && Object.keys(e.cargo).length) { launchCargo(e); break; }
           if (e.auto && payloadKind(e.payload) === 'orbit') { launchOrbit(e); break; }
           if (G.time - (e.plumeT || -9) > 1) { e.plumeT = G.time; e.plume = plumeBlockers(e).length; }

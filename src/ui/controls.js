@@ -27,9 +27,10 @@ if (window.matchMedia && matchMedia('(pointer: coarse)').matches) ctl.mode = 'to
 
 function pollPad() {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()] : [], gp = gps.find(g => g && g.connected);
-  if (!gp) { ctl.prev = []; return; }
+  if (!gp) { ctl.prev = []; ctl.seen = false; if (ctl.mode === 'pad') setMode('keys'); return; }
   ctl.pad = PS_ID.test(gp.id) ? 'ps' : 'xbox';
   const down = gp.buttons.map(b => b.pressed);
+  if (!ctl.seen) { ctl.seen = true; setMode('pad'); } // browsers show a controller once a button on it is pressed
   if (down.some(Boolean) || gp.axes.some(v => Math.abs(v) > 0.3)) setMode('pad');
   const hit = i => down[i] && !ctl.prev[i];
   if (ui.started) {

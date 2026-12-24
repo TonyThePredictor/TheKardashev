@@ -151,6 +151,7 @@ function orePatches(x0, y0, x1, y1) {
 function drawGuide(goal, mode) {
   if (!G.planet || G.flight) return;
   const S = 32 * cam.zoom, ox = CW / 2 - cam.x * S, oy = CH / 2 - cam.y * S, now = performance.now() / 1000;
+  const big = Math.min(3, Math.max(1, Math.min(CH / 800, CW / 1300))); // labels grow with a big screen
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const st = guideStep(goal), tg = st && st.s.target;
   // ore names: always for the ores the current step needs; all of them early on or while Alt is held
@@ -160,15 +161,15 @@ function drawGuide(goal, mode) {
     const x1 = Math.min(G.planet.W - 1, Math.ceil(cam.x + CW / 2 / S)), y1 = Math.min(G.planet.H - 1, Math.ceil(cam.y + CH / 2 / S));
     const key = [G.planet.id, G.planet.z, x0, y0, x1, y1].join();
     if (key !== ORE_LABEL.key || now - ORE_LABEL.t > 2) { ORE_LABEL.key = key; ORE_LABEL.t = now; ORE_LABEL.list = orePatches(x0, y0, x1, y1); }
-    ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textBaseline = 'middle';
+    ctx.font = `700 ${14 * big}px "Barlow Condensed", sans-serif`; ctx.textBaseline = 'middle';
     for (const p of ORE_LABEL.list) {
       const on = p.it === wantOre; if (!(early || mode.alt || on)) continue;
-      const label = ITEMS[p.it] ? ITEMS[p.it].name : p.it, w = ctx.measureText(label).width + 16;
-      const hid = (X, Y) => X - w / 2 < 6 || X + w / 2 > CW - 6 || Y < 16 || Y > CH - 16 || (mode.avoid || []).some(r => X + w / 2 > r.left && X - w / 2 < r.right && Y + 11 > r.top && Y - 11 < r.bottom);
+      const label = ITEMS[p.it] ? ITEMS[p.it].name : p.it, w = ctx.measureText(label).width + 16 * big, h = 11 * big;
+      const hid = (X, Y) => X - w / 2 < 6 || X + w / 2 > CW - 6 || Y < 16 || Y > CH - 16 || (mode.avoid || []).some(r => X + w / 2 > r.left && X - w / 2 < r.right && Y + h > r.top && Y - h < r.bottom);
       const pt = p.pts.find(q => !hid(ox + q[0] * S, oy + q[1] * S)); if (!pt) continue;
       const X = ox + pt[0] * S, Y = oy + pt[1] * S;
       ctx.fillStyle = 'rgba(24,19,15,.8)'; ctx.strokeStyle = on ? '#e07b39' : 'rgba(201,151,63,.55)'; ctx.lineWidth = on ? 2 : 1;
-      ctx.beginPath(); ctx.roundRect(X - w / 2, Y - 11, w, 22, 6); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(X - w / 2, Y - h, w, h * 2, 6 * big); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#f3e9d4'; ctx.textAlign = 'center'; ctx.fillText(label, X, Y + 1);
     }
   }
@@ -188,12 +189,12 @@ function drawGuide(goal, mode) {
         ctx.beginPath(); ctx.moveTo(X, ay); ctx.lineTo(X - 11, ay - 18); ctx.lineTo(X + 11, ay - 18); ctx.closePath(); ctx.fill();
       } else {
         const a = Math.atan2(Y - CH / 2, X - CW / 2), ex = Math.max(44, Math.min(CW - 44, CW / 2 + Math.cos(a) * CW)), ey = Math.max(mode.top || 100, Math.min(CH - (mode.bottom || 120), CH / 2 + Math.sin(a) * CH));
-        ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.globalAlpha = 0.65 + 0.35 * pulse; ctx.fillStyle = '#e07b39';
+        ctx.save(); ctx.translate(ex, ey); ctx.rotate(a); ctx.scale(big, big); ctx.globalAlpha = 0.65 + 0.35 * pulse; ctx.fillStyle = '#e07b39';
         ctx.beginPath(); ctx.moveTo(22, 0); ctx.lineTo(-10, -14); ctx.lineTo(-4, 0); ctx.lineTo(-10, 14); ctx.closePath(); ctx.fill(); ctx.restore();
         const dist = Math.round(Math.hypot(at[0] - G.player.x, at[1] - G.player.y));
-        ctx.font = '700 14px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#f4c49a'; ctx.globalAlpha = 1;
+        ctx.font = `700 ${14 * big}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#f4c49a'; ctx.globalAlpha = 1;
         const nm = tg.ore ? ITEMS[tg.ore].name : tg.ent ? (ITEMS[tg.ent] ? ITEMS[tg.ent].name : tg.ent) : tg.tree ? 'Trees' : 'Water';
-        ctx.fillText(`${nm} · ${dist} tiles`, Math.max(80, Math.min(CW - 80, ex - Math.cos(a) * 34)), ey - Math.sin(a) * 34 + 5);
+        ctx.fillText(`${nm} · ${dist} tiles`, Math.max(80 * big, Math.min(CW - 80 * big, ex - Math.cos(a) * 34 * big)), ey - Math.sin(a) * 34 * big + 5);
       }
     }
   }

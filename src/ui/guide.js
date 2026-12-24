@@ -22,6 +22,10 @@ const HOW = {
   stairs:{ mouse: 'Press F', touch: 'Tap Go down', pad: 'Press Y' },
   rotate:{ mouse: 'Press R', touch: 'Tap Rotate', pad: 'Pull RT' },
 };
+// controller buttons by the names printed on the pad in hand (controls.js knows which one it is)
+const PAD_WORDS = { ps: { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', RT: 'R2', Start: 'Options', Back: 'Create' }, xbox: { Start: 'Menu', Back: 'View' } };
+function padWords(t) { const c = window.KARDASHEV && window.KARDASHEV.controls, w = PAD_WORDS[c ? c.state.pad : 'xbox']; return t.replace(/\b(A|B|X|Y|LB|RB|RT|Start|Back)\b/g, b => w[b] || b); }
+for (const h of Object.values(HOW)) { const t = h.pad; Object.defineProperty(h, 'pad', { get: () => padWords(t) }); }
 
 // target: what the map marker points at. ore id (world.js ORE_ID), 'tree', 'water', or a building type
 const GUIDE = {

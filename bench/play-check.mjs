@@ -64,6 +64,8 @@ const bad = await g.page.evaluate(() => {
   { const r = { w: 'nowhere', state: 'war', score: 0, raidFloor: -RAID.warLoss };
     for (let i = 0; i < 40; i++) warScore(r, -8); ok('one raid takes only so much', r.score === -RAID.warLoss && !G.lost, r.score);
     r.raidFloor = r.score - RAID.warLoss; warScore(r, -80); warScore(r, 10); ok('the next raid takes more, and wins still count', r.score === -2 * RAID.warLoss + 10, r.score);
+    { const g = { type: 'gun-tower' }, w = { id: 'nowhere' }, old = G.rivals.nowhere, shots = age => { r.age = age; return Math.ceil(40 * raiderTough(age) / towerDmg(g, w)); }; G.rivals.nowhere = r;
+      ok('a gun tower needs as many shots against a late rival', shots(0) === shots(3) && shots(3) === 4, shots(3)); const p = G.play; G.play = null; ok('but not in scored games', towerDmg(g, w) === BUILD['gun-tower'].dmg); G.play = p; if (old) G.rivals.nowhere = old; else delete G.rivals.nowhere; }
     const p = G.play; G.play = null; r.score = 0; r.raidFloor = -RAID.warLoss; for (let i = 0; i < 5; i++) warScore(r, -8); ok('scored games keep the old rule', r.score === -40, r.score); G.play = p; }
 
   // belts and pipes (people only): a side belt fills its lane, a lost tunnel does not mix two fluids, a pump says when its pipe is wrong

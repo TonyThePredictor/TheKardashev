@@ -580,7 +580,7 @@ function tickLayer(P, sat, want) {
         if (e.prog >= DONE) { e.prog = 0; e.parts++; G.stats.rocketParts = Math.max(G.stats.rocketParts || 0, e.parts); if (e.parts >= partsNeeded() && !e.auto) G.events.push({ type: 'rocketready' }); }
         break;
       }
-      case 'pump': fluidPut(e, 'water', b.rate * TICK); flowMade('fl-water', b.rate * TICK); e.status = 'working'; break;
+      case 'pump': if (pumpBlocked(e)) { e.status = 'wrongfluid'; break; } fluidPut(e, 'water', b.rate * TICK); flowMade('fl-water', b.rate * TICK); e.status = 'working'; break;
       case 'boiler': e.water = e.pumpTouch || fluidAvail(e, 'water') > 0; e.status = !e.water ? 'nowater' : (!e.fuel && e.energy <= 0) ? 'nofuel' : !e.engines.length ? 'noengine' : 'working'; break;
       case 'engine': e.status = !e.boiler ? 'noboiler' : e.net < 0 ? 'nopole' : 'working'; break;
       case 'lift': {
@@ -793,6 +793,11 @@ function gripRoom(dst, it, max) {
 function beltEndLimit(b, n, len, entry, lane) {
   if (!n) return len - GAP;
   if (n.k === 'splitter') return splitterLaneRoom(n, lane) ? len : len - GAP;
+  if (entry && G.play) { // people's games: a side belt closes up behind the item that just joined, so it fills the whole lane
+    let ahead = Infinity;
+    for (const o of n.items) if (o.lane === lane) { if (o.pos < entry - 0.001) { if (entry - o.pos < GAP - 0.001) return len - GAP; } else if (o.pos < ahead) ahead = o.pos; }
+    return Math.min(len, len - GAP + ahead - entry);
+  }
   if (entry) return beltHasRoom(n, lane) ? len : len - GAP;
   let rear = Infinity; for (const o of n.items) if (o.lane === lane && o.pos < rear) rear = o.pos;
   return Math.min(len, len - GAP + rear);
@@ -1185,7 +1190,7 @@ function checkGoals() {
 
 // ---------- save / load (localStorage, this browser only) ----------
 G.changedFeat = new Set();
-const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank', 'smog'];
+const SAVE_KEYS = ['type', 'x', 'y', 'z', 'dir', 'energy', 'fuel', 'inp', 'out', 'prog', 'recipe', 'inv', 'recv', 'items', 'hand', 'phase', 't', 'hold', 'down', 'parts', 'payload', 'ffl', 'famt', 'fbuf', 'req', 'charge', 'bonus', 'route', 'auto', 'cargo', 'store', 'done', 'heat', 'melted', 'burn', 'hp', 'rid', 'garrison', 'cond', 'condMode', 'dial', 'dialOn', 'calc', 'sigOut', 'outCount', 'pop', 'mor', 'eat', 'rot', 'popCap', 'hn', 'stuck', 'filter', 'prio', 'extra', 'ybank', 'smog', 'end'];
 function layerDiffs(layers, fresh) {
   return layers.map((P, d) => {
     const ore = [], F = fresh[d];

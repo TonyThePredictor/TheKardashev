@@ -308,7 +308,7 @@ function raid(r) {
   // raids grow with their age and with every raid before: columns come from more than one side
   r.raids = (r.raids || 0) + 1;
   r.raidFloor = r.score - RAID.warLoss; // people's games: a war lost takes at least three raids, so there is time to answer
-  const n = Math.min(36, 4 + r.age * 3 + Math.min(5, r.raids - 1) * 2 + (r.state === 'war' ? 4 : 0)), hp = 40 * Math.pow(1 + 0.9 * r.age, 2), dmg = 5 * Math.pow(1 + r.age, 1.5);
+  const n = Math.min(36, 4 + r.age * 3 + Math.min(5, r.raids - 1) * 2 + (r.state === 'war' ? 4 : 0)), hp = 40 * raiderTough(r.age), dmg = 5 * Math.pow(1 + r.age, 1.5);
   const kind = ['spear', 'rifle', 'motor', 'drone', 'drone'][Math.min(4, r.age)];
   const a = Math.atan2(tgt.y - cy, tgt.x - cx), cols = n >= 18 ? 3 : n >= 9 ? 2 : 1;
   for (let i = 0; i < n; i++) {
@@ -415,6 +415,9 @@ function unitStepFree(u, tx, ty) {
   u.tx = tx; u.ty = ty; const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy); if (l < 0.05) return;
   const s = Math.min(l, RIVAL.unitSpeed * (u.kind === 'drone' ? 1.6 : u.kind === 'motor' ? 1.3 : 1) * TICK); u.x += dx / l * s; u.y += dy / l * s;
 }
+// raiders get tougher with every age of their rival; in people's games your towers hit harder by as much
+const raiderTough = age => Math.pow(1 + 0.9 * (age || 0), 2);
+const towerDmg = (e, w) => { const r = G.play && rivalOf(w.id); return BUILD[e.type].dmg * (r ? raiderTough(r.age) : 1); };
 // towers on both sides, every layer tick
 function tickDefences(P, w, sat, want) {
   if (!G.units) G.units = [];
@@ -430,7 +433,7 @@ function tickDefences(P, w, sat, want) {
       if (b.elec) { want(e, b.power); if (sat(e) < 0.5) { e.status = 'nopower'; continue; } }
       else if (!(e.inv && e.inv.rounds > 0)) { e.status = 'noammo'; continue; }
       e.status = 'firing'; e.aim = Math.atan2(t.y - cy, t.x - cx);
-      if (e.cd <= 0) { e.cd = b.rate; if (!b.elec) invTake(e.inv, 'rounds'); t.hp -= b.dmg; shoot(w.id, cx, cy, t.x, t.y, b.elec ? '#ff5a5a' : '#ffe08a'); if (t.hp <= 0) { t.dead = true; const r = rivalOf(w.id); if (r) warScore(r, 1); } }
+      if (e.cd <= 0) { e.cd = b.rate; if (!b.elec) invTake(e.inv, 'rounds'); t.hp -= towerDmg(e, w); shoot(w.id, cx, cy, t.x, t.y, b.elec ? '#ff5a5a' : '#ffe08a'); if (t.hp <= 0) { t.dead = true; const r = rivalOf(w.id); if (r) warScore(r, 1); } }
     } else if (e.type === 'rival-tower' && e.rid === w.id) {
       e.cd = (e.cd || 0) - TICK; if (e.cd > 0) continue;
       const r = rivalOf(w.id), [cx, cy] = entCenter(e); let t = null, td = b.range;

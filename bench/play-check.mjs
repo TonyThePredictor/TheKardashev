@@ -66,6 +66,24 @@ const bad = await g.page.evaluate(() => {
     r.raidFloor = r.score - RAID.warLoss; warScore(r, -80); warScore(r, 10); ok('the next raid takes more, and wins still count', r.score === -2 * RAID.warLoss + 10, r.score);
     const p = G.play; G.play = null; r.score = 0; r.raidFloor = -RAID.warLoss; for (let i = 0; i < 5; i++) warScore(r, -8); ok('scored games keep the old rule', r.score === -40, r.score); G.play = p; }
 
+  // belts and pipes (people only): a side belt fills its lane, a lost tunnel does not mix two fluids, a pump says when its pipe is wrong
+  { const p0 = G.play, P = worldOf('home').layers[0], X = 60, Y = 60;
+    for (let y = Y - 3; y < Y + 30; y++) for (let x = X - 3; x < X + 25; x++) { const e = P.entAt(x, y); if (e) P.remove(e); const k = P.idx(x, y); P.tile[k] = T_GRASS; P.feat[k] = 0; P.ore[k] = 0; }
+    const side = play => { G.play = play; const mine = []; const put = (t, x, y, d) => { const e = P.place(t, x, y, d); mine.push(e); return e; };
+      let last; for (let i = 0; i < 6; i++) last = put('fast-belt', X + i, Y + 5, 1); const from = []; for (let i = 0; i < 4; i++) from.push(put('fast-belt', X + 2, Y + 1 + i, 2)); rebuildAll();
+      let n = 0; for (let t = 0; t < 1200; t++) { for (const lane of [0, 1]) if (from[0].items.filter(i => i.lane === lane).length < 4) beltInsert(from[0], 'coal', 0, lane); const k = last.items.length; last.items = last.items.filter(i => i.pos < 0.7); if (t >= 600) n += k - last.items.length; tick(); }
+      for (const e of mine) P.remove(e); rebuildAll(); return n / 10; };
+    const slow = side(null), quick = side(p0); ok('a side belt fills its lane', quick > 14.5, quick); ok('and keeps its old rate in scored games', slow < 11.5, slow);
+    G.play = p0; const main = []; for (let y = 0; y < 5; y++) main.push(P.place('pipe', X + 4, Y + 12 + y, 0));
+    const near = [P.place('pipe', X + 8, Y + 14, 0), P.place('pipe', X + 9, Y + 14, 0)], a = P.place('pipe-tunnel', X + 7, Y + 14, 3); let b = P.place('pipe-tunnel', X + 3, Y + 14, 3); const far = P.place('pipe', X + 2, Y + 14, 0);
+    // the tunnel stands one tile off the main on one side and right against it on the other
+    rebuildAll(); near[0].fnet.fluid = 'tar'; near[0].fnet.amt = 300; main[0].fnet.fluid = 'water'; main[0].fnet.amt = 200;
+    ok('a tunnel passes under a pipe', main[0].fnet !== near[0].fnet && far.fnet === near[0].fnet);
+    P.remove(a); rebuildAll(); ok('its end stays shut when the partner breaks', main[0].fnet !== far.fnet && main[0].fnet.fluid === 'water', main[0].fnet.fluid);
+    P.place('pipe-tunnel', X + 7, Y + 14, 3); rebuildAll(); ok('and it is whole again after the repair', far.fnet === near[0].fnet && far.fnet.fluid === 'tar' && main[0].fnet.fluid === 'water');
+    const q = { fnets: [{ fluid: 'tar', amt: 5 }] }; ok('a pump reports a pipe with another fluid', pumpBlocked(q)); q.fnets[0].amt = 0; ok('and takes it over once it is empty', !pumpBlocked(q) && q.fnets[0].fluid === null);
+    G.play = null; q.fnets[0].fluid = 'tar'; ok('not in scored games', !pumpBlocked(q) && q.fnets[0].fluid === 'tar'); G.play = p0; }
+
   // pace
   G.play = newPlay('quick'); G.play.goal = G.goal; setPace();
   ok('quick: launches', LAUNCH_STEPS.map(s => s.n).join() === '1,3,8,14,20,36'); ok('quick: parts', partsNeeded() === 40);

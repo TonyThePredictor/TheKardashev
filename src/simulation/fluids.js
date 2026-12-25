@@ -32,6 +32,7 @@ Planet.prototype.rebuildFluids = function (ents) {
     const [dx, dy] = DIRS[t.dir];
     for (let k = 1; k <= BUILD[t.type].tunnel; k++) { const o = this.entAt(t.x + dx * k, t.y + dy * k); if (o && o.k === 'pipe' && BUILD[o.type].tunnel && o.dir === t.dir) { if (!o.mate) { t.mate = o; o.mate = t; t.tin = true; o.tin = false; } break; } }
   }
+  if (G.play) for (const t of tun) if (t.mate) t.end = t.dir * 2 + (t.tin ? 0 : 1); // which end it is, kept for when its partner is lost
   const nb = m => {
     const r = [];
     for (const [x, y] of edgeTiles(m)) { const o = this.entAt(x, y); if (isFluidMember(o) && pipeJoins(m, o)) r.push(o); }
@@ -43,6 +44,10 @@ Planet.prototype.rebuildFluids = function (ents) {
     const n = { id: nets.length, fluid: null, amt: 0, cap: 0, members: [], machines: [] };
     const q = [s]; s.fnet = n;
     while (q.length) { const m = q.pop(); n.members.push(m); for (const o of nb(m)) if (!o.fnet) { o.fnet = n; q.push(o); } }
+    if (G.play) { // people's games: when two fluids meet, the pipe keeps the one there is most of
+      const has = {}; for (const m of n.members) if (m.ffl) has[m.ffl] = (has[m.ffl] || 0) + (m.famt || 0);
+      for (const f in has) if (!n.fluid || has[f] > has[n.fluid]) n.fluid = f;
+    }
     for (const m of n.members) { n.cap += memberCap(m); if (m.ffl) { if (!n.fluid) n.fluid = m.ffl; if (m.ffl === n.fluid) n.amt += m.famt || 0; } }
     n.amt = Math.min(n.amt, n.cap);
     nets.push(n);
@@ -64,6 +69,8 @@ function pipeJoins(a, b) {
     // the way in takes from behind, the way out gives in front
     if (p.tin && !(dx === -ax && dy === -ay)) return false;
     if (p.tin === false && !(dx === ax && dy === ay)) return false;
+    // people's games: a tunnel whose partner broke stays shut underground, so two fluids do not run together
+    if (G.play && p.tin === undefined && p.end !== undefined && p.end >> 1 === p.dir && !(p.end & 1) !== (dx === -ax && dy === -ay)) return false;
   }
   return true;
 }
@@ -121,4 +128,11 @@ function fluidPut(e, f, amt) {
 }
 // a network keeps its fluid until it is flushed (from any pipe's panel)
 function tickFluids(P) { for (const n of P.fnets || []) if (n.amt < 0.001) n.amt = 0; }
+// a pump for people: an empty pipe left with the name of another fluid takes water again, and a pipe that still
+// holds another fluid is reported instead of passing for a working pump
+function pumpBlocked(e) {
+  const nets = e.fnets || []; if (!G.play || !nets.length) return false;
+  for (const n of nets) if (n.fluid && n.fluid !== 'water' && !(n.amt > 0)) n.fluid = null;
+  return nets.every(n => n.fluid && n.fluid !== 'water');
+}
 function flushNet(n) { n.amt = 0; n.fluid = null; }

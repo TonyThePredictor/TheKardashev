@@ -169,21 +169,23 @@ const QUICK = {
   launches: { 1: 1, 4: 3, 8: 5, 16: 8, 32: 10, 64: 14, 256: 20, 1024: 36 },
   parts: 0.4, // of the parts a rocket takes
   sphere: { collectors: 200, belt: 1.5e5, breakTime: 300 },
-  star: 80, forge: 2, lyTime: 20, mega: { brain: 60, ring: 60, engine: 50, lantern: 40 },
+  star: 80, forge: 2, lyTime: 20, mega: { brain: 60, ring: 60, engine: 50, lantern: 20 },
   floor: 0.25, // the disk of the Maw never gets dimmer than this, so the Last Lantern fills in minutes, not half an hour
   goals: { loop: 180, loopchem: 180, looplogic: 180, rocket: 40, l16: 8, swarm: 25, spread: 3 },
   // research units, by the dearest pack the research takes
   units: t => t.thren ? 1 : t.cost['orbit-pack'] ? 0.2 : t.cost['purple-science'] ? 0.3 : t.cost['blue-science'] ? 0.4 : t.cost['green-science'] ? 0.55 : 0.75,
+  // the long line of research between the first colonies and cargo flights
+  tech: { 'drones': 80, 'reusable-rockets-2': 100, 'orbital-yard': 40, 'reusable-rockets-3': 100, 'interplanetary-trade': 60 },
   goalText: { loop: ['10 minutes', '3 minutes'], loopchem: ['10 minutes', '3 minutes'], looplogic: ['10 minutes', '3 minutes'], colony: ['4 launches', '3 launches'], l16: ['16 launches', '8 launches'], trade: ['64 launches', '14 launches'],
-    swarm: ['1,024', '36', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], spread: ['five', 'three'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '40'] },
+    swarm: ['1,024', '36', '100 collectors', '25 collectors'], starsphere: ['1,000', '80'], spread: ['five', 'three'], brain: ['400', '60'], ring: ['600', '60'], engine: ['300', '50'], lantern: ['200', '20'] },
   techText: { 'rocket-silo': ['takes 100', 'takes 40'], 'reusable-rockets-1': ['50 parts', '20 parts', 'of 100', 'of 40'], 'reusable-rockets-2': ['25 parts', '10 parts'], 'reusable-rockets-3': ['10 parts', '4 parts'], 'clean-engines': ['a thousand', 'a hundred'],
-    'wild-swarms': ['40 minutes', '3 minutes'], 'thinking-shells': ['400', '60'], 'ringworlds': ['600', '60'], 'black-hole-engineering': ['300', '50'], 'last-lantern': ['200', '40'] },
+    'wild-swarms': ['40 minutes', '3 minutes'], 'thinking-shells': ['400', '60'], 'ringworlds': ['600', '60'], 'black-hole-engineering': ['300', '50'], 'last-lantern': ['200', '20'] },
 };
 const FULL = { steps: LAUNCH_STEPS.map(s => s.n), tech: TECHS.map(t => [t, t.launches, t.text]), goals: GOALS.map(g => [g, g.check, g.hint]), sphere: { ...SPHERE }, star: GALAXY.starSphere, forge: GALAXY.forgeRate, lyTime: GALAXY.lyTime, floor: FADE.floor, mega: Object.fromEntries(Object.keys(MEGA).map(k => [k, MEGA[k].n])) };
 const reword = (s, list) => { for (let i = 0; list && i < list.length; i += 2) s = s.replaceAll(list[i], list[i + 1]); return s; };
 const quickPace = () => !!(G.play && G.play.pace === 'quick');
 const paceParts = n => quickPace() ? Math.round(n * QUICK.parts) : n;
-const paceUnits = t => quickPace() ? Math.max(Math.min(t.units, 5), Math.round(t.units * QUICK.units(t))) : t.units;
+const paceUnits = t => quickPace() ? QUICK.tech[t.id] || Math.max(Math.min(t.units, 5), Math.round(t.units * QUICK.units(t))) : t.units;
 const paceText = (goalId, s) => quickPace() ? reword(s, QUICK.goalText[goalId]) : s;
 let _pace = false;
 // called on every new game and load: the tables follow the game that is open

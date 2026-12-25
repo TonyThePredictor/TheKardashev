@@ -507,7 +507,7 @@ function renderHotbar(force) {
       const line = dragLine(B);
       if (G.stats.built && G.stats.built[ui.cursor]) h.hidden = true;
       else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${ui.pad ? 'A places it' : line ? 'Drag to lay a line' : 'Tap twice to place'}`;
-    } else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}${ui.pad ? ' <span class="hh">B puts it away</span>' : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
+    } else h.innerHTML = `<b>${esc(name(ui.cursor))}</b>${esc(handHint(ui.cursor))}${ui.pad ? ` <span class="hh">${padWords('B')} puts it away</span>` : two ? ' <span class="hh">Tap twice to place</span>' : touch ? '' : ' <span class="hh">Right click puts it away</span>'}`; }
   const holding = !!(ui.cursor || ui.bp);
   // picking up a building on a phone clears the news off the map; it stays in Messages
   if (holding && !document.body.classList.contains('holding') && document.body.classList.contains('lean')) $('toasts').querySelectorAll('.toast.news').forEach(t => t.remove());

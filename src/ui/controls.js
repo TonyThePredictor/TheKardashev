@@ -27,9 +27,10 @@ if (window.matchMedia && matchMedia('(pointer: coarse)').matches) ctl.mode = 'to
 
 function pollPad() {
   const gps = navigator.getGamepads ? [...navigator.getGamepads()] : [], gp = gps.find(g => g && g.connected);
-  if (!gp) { ctl.prev = []; return; }
+  if (!gp) { ctl.prev = []; ctl.seen = false; if (ctl.mode === 'pad') setMode('keys'); return; }
   ctl.pad = PS_ID.test(gp.id) ? 'ps' : 'xbox';
   const down = gp.buttons.map(b => b.pressed);
+  if (!ctl.seen) { ctl.seen = true; setMode('pad'); } // browsers show a controller once a button on it is pressed
   if (down.some(Boolean) || gp.axes.some(v => Math.abs(v) > 0.3)) setMode('pad');
   const hit = i => down[i] && !ctl.prev[i];
   if (ui.started) {
@@ -211,13 +212,44 @@ PLUG.acts.push(act => {
 });
 PLUG.menu.push(() => '<button class="btn" data-act="ctl:open">Controls</button>');
 PLUG.acts.push(act => { if (act !== 'ctl:open') return false; K.openWin('controls'); return true; });
+let zoomed = false;
 PLUG.frame.push(() => {
-  pollPad();
+  // the first look at the map is as close on a big screen as on a small one
+  if (!zoomed && ui.started) { zoomed = true; if (K.cam.zoom === 1.15) K.cam.zoom *= Math.min(1.5, parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1); }
+  pollPad(); showStrip();
   if (ui.win !== 'controls') { ctl.pick = null; return; }
   if (!ctl.pick && ctl.shown !== ctl.mode + ctl.pad) K.renderWin(true);
 });
 // pollPad also runs before the game starts, so the first screen knows the input
-(function early() { if (!ui.started) { pollPad(); requestAnimationFrame(early); } })();
+requestAnimationFrame(function early() { if (!ui.started) { pollPad(); showStrip(); requestAnimationFrame(early); } });
+
+// ---------- the strip of buttons along the bottom, while a controller is in use ----------
+const strip = document.createElement('div'); strip.id = 'padstrip'; document.body.appendChild(strip);
+let stripKey = '';
+function stripRows() {
+  const p = PAD[ctl.pad], b = document.body;
+  if (ctl.mode !== 'pad' || b.classList.contains('demo')) return [];
+  if (!ui.started) return [[[p.A], $('bCont').hidden ? 'Play' : 'Continue']];
+  if (ui.system) return [[[p.B], 'Close the map']];
+  if (ui.win) return [[['D-pad'], 'Choose'], [[p.A], 'Press'], ...(ui.win === 'inv' ? [[[p.X], 'Craft five']] : ui.win === 'tech' ? [[[p.X], 'Add to queue']] : []), [[p.B], 'Close']];
+  const rest = [[[p.LB, p.RB], 'Hotbar'], [[p.Start], 'Craft'], [[p.Back], 'Research'], [['R3'], 'All buttons']];
+  return ui.cursor || ui.bp ? [[['Left stick'], 'Walk'], [['Right stick'], 'Aim'], [[p.A], 'Place'], [[p.RT], 'Rotate'], [[p.B], 'Put away'], ...rest]
+    : [[['Left stick'], 'Walk'], [['Right stick'], 'Aim'], [[p.A], 'Open'], [[p.X], 'Hold to mine'], ...rest];
+}
+function showStrip() {
+  const rows = stripRows(), key = ctl.pad + rows.map(r => r[0] + r[1]).join();
+  if (key === stripKey) return;
+  stripKey = key;
+  strip.innerHTML = rows.map(([ks, what]) => `<span>${ks.map(t => glyph(t, 'pad', ctl.pad)).join('')}${K.esc(what)}</span>`).join('');
+  document.body.classList.toggle('padstrip', !!rows.length);
+}
+
+// ---------- big screens: the panels were drawn for a small window, so they grow with it ----------
+function grow() {
+  const touch = document.body.classList.contains('touch');
+  document.documentElement.style.setProperty('--ui', touch ? 1 : Math.min(3, Math.max(1, Math.min(innerHeight / 800, innerWidth / 1300))).toFixed(3));
+}
+window.addEventListener('resize', grow); grow();
 
 // the "?" button by the menu
 const q = document.createElement('button');
@@ -233,6 +265,12 @@ css.textContent = `.ctabs .btn{flex:1 1 auto}.ctls h4{margin:14px 0 6px}
 .ck.cf{border-radius:50%;width:26px;height:26px;min-width:0;padding:0;color:#fff;box-shadow:0 2px 0 rgba(0,0,0,.45);font-size:14px}
 .cor{font-size:12px;color:var(--mute)}
 #bKeys{min-width:40px;font-weight:700}
+#tl,#tr,#hotbar,#menu,#queue,#hand,#stairs,#toasts,#moment,#cap,#win,#intro .card{zoom:var(--ui,1)}
+#win{width:min(860px,calc(100vw/var(--ui,1) - 24px));max-height:calc(100vh/var(--ui,1) - 150px)}#hotbar,#hand{max-width:calc(100vw/var(--ui,1) - 24px)}
+#tip{font-size:calc(13px*var(--ui,1));max-width:calc(280px*var(--ui,1))}#tip b{font-size:1.23em}#tip .desc{font-size:1em}
+#padstrip{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:11;display:none;gap:6px 18px;align-items:center;padding:5px 12px;border-radius:9px;background:rgba(20,15,11,.82);font:600 15px/1.2 Barlow,sans-serif;color:var(--ink);white-space:nowrap;pointer-events:none;zoom:var(--ui,1)}
+body.padstrip #padstrip{display:flex}body.demo #padstrip{display:none}#padstrip span{display:inline-flex;gap:6px;align-items:center}
+body.padstrip #hotbar{bottom:56px}body.padstrip #hand{bottom:140px}body.padstrip #stairs{bottom:130px}body.padstrip #queue{bottom:56px}body.padstrip #menu{bottom:128px}
 @media (max-width:700px){.cdl{grid-template-columns:1fr;gap:2px 0}.cdl dd{margin-bottom:6px}}`;
 document.head.appendChild(css);
 K.controls = { state: ctl, toggle };

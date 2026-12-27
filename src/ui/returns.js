@@ -209,12 +209,12 @@ if (acts && !/bench|gym|replay/.test(location.hash)) {
   const b = document.createElement('button'); b.className = 'btn'; b.id = 'bWeek'; b.textContent = 'Weekly map'; b.title = `Map ${WEEK.id}: the same for every player this week. Your best times are kept.`;
   acts.appendChild(b);
   const ask = document.createElement('div'); ask.id = 'weekAsk'; ask.hidden = true; ask.className = 'confirm'; ask.style.marginTop = '10px'; acts.after(ask);
-  b.onclick = () => {
-    const start = () => { K.sfx('place'); K.startGame(false, WEEK.seed); K.toast(`<b>Weekly map ${esc(WEEK.id)}</b> Same map for everyone until Monday.`, 6000); };
+  // a new map takes the place of the autosave: with a saved game, ask first and offer to keep it in a slot
+  const askFirst = (what, start) => {
     if (!get('kardashev-save')) return start();
     ask.hidden = false;
     const free = SLOTS.find(i => !get(slotKey(i)));
-    ask.innerHTML = `<span id="wkSay">The weekly map replaces your autosave.${free ? '' : ' All three save slots are full. To keep this game, continue it and clear a slot first.'}</span>${free ? '<button class="btn primary" id="wkSlot">Keep my game in a free slot, then start</button>' : ''}<button class="btn" id="wkGo">Start anyway</button><button class="btn" id="wkNo">Cancel</button>`;
+    ask.innerHTML = `<span id="wkSay">${what} replaces your saved game.${free ? '' : ' All three save slots are full. To keep this game, continue it and clear a slot first.'}</span>${free ? '<button class="btn primary" id="wkSlot">Keep my game in a free slot, then start</button>' : ''}<button class="btn" id="wkGo">Start anyway</button><button class="btn" id="wkNo">Cancel</button>`;
     $('wkNo').onclick = () => { ask.hidden = true; };
     $('wkGo').onclick = start;
     if (free) $('wkSlot').onclick = () => {
@@ -222,5 +222,7 @@ if (acts && !/bench|gym|replay/.test(location.hash)) {
       if (d && putSlot(free, d)) start(); else $('wkSay').textContent = 'Your game could not be copied to a slot, so nothing was started.';
     };
   };
+  b.onclick = () => askFirst('The weekly map', () => { K.sfx('place'); K.startGame(false, WEEK.seed); K.toast(`<b>Weekly map ${esc(WEEK.id)}</b> Same map for everyone until Monday.`, 6000); });
+  $('bStart').onclick = () => askFirst('A new game', () => { K.sfx('place'); K.startGame(false); });
 }
 }

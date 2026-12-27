@@ -94,5 +94,12 @@ await noRoom(false); await page.click('#wkSlot'); await wait(300);
 const week = await ev(() => ({ seeds: [1, 2, 3].map(i => JSON.parse(unpackSave(localStorage.getItem('kardashev-slot-' + i))).d.seed), on: KARDASHEV.ui.started && G.seed === KARDASHEV.week.seed }));
 ok('a free slot takes the game and the others stay', week.on && week.seeds.join() === '1,20261205,3', week);
 
+// ---------- New game on the title screen ----------
+await open(); const kept = await ev(() => localStorage.getItem('kardashev-save')); await page.click('#bStart');
+ok('New game asks first when there is a saved game', await ev(() => !KARDASHEV.ui.started && !document.getElementById('weekAsk').hidden && /A new game replaces your saved game/.test(document.getElementById('weekAsk').textContent)));
+await page.click('#wkNo'); ok('Cancel keeps it', await ev(k => !KARDASHEV.ui.started && localStorage.getItem('kardashev-save') === k, kept));
+await page.click('#bStart'); await page.click('#wkGo'); ok('Start anyway starts', await ev(() => KARDASHEV.ui.started && G.seed !== KARDASHEV.week.seed && G.time < 5));
+await ev(() => localStorage.clear()); await open(); await ev(() => localStorage.clear()); await page.click('#bStart'); ok('with no saved game it starts at once', await ev(() => KARDASHEV.ui.started));
+
 ok('no script errors', !errors.length, errors);
 await browser.close(); console.log(fails ? `${fails} failed` : 'all passed'); process.exit(fails ? 1 : 0);

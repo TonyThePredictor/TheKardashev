@@ -128,10 +128,16 @@ PLUG.start.push(loaded => {
 const SLOTS = [1, 2, 3], slotKey = i => 'kardashev-slot-' + i;
 const AGE_NAME = a => (AGES[a] || AGES[0]).name;
 function meta(d) { const g = d.goalId === 'done' ? GOALS.length : Math.max(0, GOALS.findIndex(x => x.id === d.goalId)); return `${AGE_NAME(d.age || 0)} · milestone ${g + 1} of ${GOALS.length} · ${fmtDur(d.time || 0)} played`; }
-function slotInfo(i) { try { const s = JSON.parse(get(slotKey(i)) || 'null'); return s ? { at: s.at, d: s.d } : null; } catch (e) { return null; } }
+const slotData = raw => { try { return JSON.parse(unpackSave(raw) || 'null'); } catch (e) { return null; } };
+// a slot's line in the window: {at, text}, read again only when the slot has changed
+const slotSeen = {};
+function slotInfo(i) { const raw = get(slotKey(i)); if (!raw) return null;
+  if (!slotSeen[i] || slotSeen[i].raw !== raw) { const s = slotData(raw); slotSeen[i] = { raw, info: s && s.d ? { at: s.at, text: meta(s.d) } : null }; }
+  return slotSeen[i].info; }
+const putSlot = (i, d) => put(slotKey(i), packSave(JSON.stringify({ at: Date.now(), d })));
 function loadData(d, msg) {
   if (!d || ![1, 2, 3].includes(d.v)) { setMsg(msg || 'That is not a save of this game.'); return false; }
-  if (!put('kardashev-save', JSON.stringify(d))) { setMsg('This browser would not store it.'); return false; }
+  if (!put('kardashev-save', packSave(JSON.stringify(d)))) { setMsg('This browser would not store it.'); return false; }
   put('kardashev-crate', null); put('kardashev-save-at', String(Date.now()));
   K.closeWin(); K.startGame(true); K.toast('<b>Save loaded</b>', 2500); return true;
 }
@@ -159,7 +165,7 @@ async function fromCode(str) {
 PLUG.menu.push(() => { const n = plain() ? crateN(crate()) : 0; return `<button class="btn" data-act="saves">Saves</button>${n ? `<button class="btn" data-act="crate">Shift crate (${n.toLocaleString()})</button>` : ''}`; });
 PLUG.wins.saves = () => {
   const rows = SLOTS.map(i => { const s = slotInfo(i);
-    return `<div class="bprow"><div class="bpinfo"><b>Slot ${i}</b><span>${s ? esc(meta(s.d)) + ' · saved ' + esc(new Date(s.at).toLocaleString()) : 'Empty'}</span></div><div class="bpbtns"><button class="btn" data-act="sv:save:${i}">Save here</button>${s ? `<button class="btn primary" data-act="sv:load:${i}">Load</button><button class="btn" data-act="sv:del:${i}">Clear</button>` : ''}</div></div>`; }).join('');
+    return `<div class="bprow"><div class="bpinfo"><b>Slot ${i}</b><span>${s ? esc(s.text) + ' · saved ' + esc(new Date(s.at).toLocaleString()) : 'Empty'}</span></div><div class="bpbtns"><button class="btn" data-act="sv:save:${i}">Save here</button>${s ? `<button class="btn primary" data-act="sv:load:${i}">Load</button><button class="btn" data-act="sv:del:${i}">Clear</button>` : ''}</div></div>`; }).join('');
   return { title: 'Saves', html: `<p class="dtl" style="margin:0 0 10px;color:#d4c6aa">The game autosaves every 20 seconds. Slots keep other moments to go back to. A save code or file moves a factory to another browser or device.</p>${rows}
     <h4 style="margin-top:14px">Move a save</h4><div class="confirm"><button class="btn" data-act="sv:code">Copy save code</button><button class="btn" data-act="sv:file">Download save file</button><label class="btn" style="cursor:pointer">Open save file<input id="svFile" type="file" accept=".json,.txt,application/json" hidden></label></div>
     ${code ? `<textarea id="svOut" class="bpstr" rows="2" readonly>${esc(code)}</textarea>` : ''}
@@ -173,8 +179,8 @@ PLUG.acts.push(a => {
   if (a === 'crate') { K.openWin('crate'); return true; }
   if (!a.startsWith('sv:')) return false;
   const [, act, i] = a.split(':');
-  if (act === 'save') { saveGame(); const d = saveData(); setMsg(put(slotKey(i), JSON.stringify({ at: Date.now(), d })) ? `Saved to slot ${i}.` : 'This browser would not store it: it may be full.'); K.sfx('place'); }
-  else if (act === 'load') { const s = slotInfo(i); if (s) loadData(s.d); return true; }
+  if (act === 'save') { saveGame(); setMsg(putSlot(i, saveData()) ? `Saved to slot ${i}.` : 'This browser would not store it: it may be full.'); K.sfx('place'); }
+  else if (act === 'load') { const s = slotData(get(slotKey(i))); if (s) loadData(s.d); return true; }
   else if (act === 'del') { put(slotKey(i), null); setMsg(`Slot ${i} cleared.`); }
   else if (act === 'take') { const r = takeCrate(); K.toast(`<b>Shift crate</b> ${crateLine(r)}`, 4000); K.sfx('pick'); }
   else if (act === 'code') { saveGame(); toCode(saveData()).then(s => { code = s; let ok = false; try { if (navigator.clipboard) { navigator.clipboard.writeText(s).catch(() => {}); ok = true; } } catch (e) {} lastMsg = ok ? `Copied: ${Math.round(s.length / 1024)} KB of text. Paste it into "Load a save code" on another device.` : 'Select the code below and copy it.'; K.renderWin(true); const o = $('svOut'); if (o) { o.focus(); o.select(); } }); return true; }
@@ -207,10 +213,14 @@ if (acts && !/bench|gym|replay/.test(location.hash)) {
     const start = () => { K.sfx('place'); K.startGame(false, WEEK.seed); K.toast(`<b>Weekly map ${esc(WEEK.id)}</b> Same map for everyone until Monday.`, 6000); };
     if (!get('kardashev-save')) return start();
     ask.hidden = false;
-    ask.innerHTML = `<span>The weekly map replaces your autosave.</span><button class="btn primary" id="wkSlot">Keep my game in a free slot, then start</button><button class="btn" id="wkGo">Start anyway</button><button class="btn" id="wkNo">Cancel</button>`;
+    const free = SLOTS.find(i => !get(slotKey(i)));
+    ask.innerHTML = `<span id="wkSay">The weekly map replaces your autosave.${free ? '' : ' All three save slots are full. To keep this game, continue it and clear a slot first.'}</span>${free ? '<button class="btn primary" id="wkSlot">Keep my game in a free slot, then start</button>' : ''}<button class="btn" id="wkGo">Start anyway</button><button class="btn" id="wkNo">Cancel</button>`;
     $('wkNo').onclick = () => { ask.hidden = true; };
     $('wkGo').onclick = start;
-    $('wkSlot').onclick = () => { const free = SLOTS.find(i => !slotInfo(i)) || SLOTS[SLOTS.length - 1]; try { put(slotKey(free), JSON.stringify({ at: Date.now(), d: JSON.parse(get('kardashev-save')) })); } catch (e) {} start(); };
+    if (free) $('wkSlot').onclick = () => {
+      let d = null; try { d = JSON.parse(unpackSave(get('kardashev-save'))); } catch (e) { /* damaged */ }
+      if (d && putSlot(free, d)) start(); else $('wkSay').textContent = 'Your game could not be copied to a slot, so nothing was started.';
+    };
   };
 }
 }

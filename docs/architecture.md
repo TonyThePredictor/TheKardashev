@@ -19,45 +19,46 @@ The order in `index.html` is part of the program. A file may only use, at load t
 11. `src/simulation/rival.js`
 12. `src/simulation/galaxy.js`
 13. `src/simulation/platform.js`
-14. `src/simulation/sim.js`
-15. `src/simulation/supply-graph.js`
-16. `src/simulation/planets.js`
-17. `src/simulation/people.js`
-18. `src/simulation/links.js`
-19. `src/simulation/megaprojects.js`
-20. `src/simulation/ruins.js`
-21. `src/simulation/stats.js`
-22. `src/simulation/farworlds.js`
-23. `src/simulation/play.js`
-24. `src/view/render.js`
-25. `src/view/machines.js`
-26. `src/view/diorama.js`
-27. `src/ui/guide.js`
-28. `src/ui/ui.js`
-29. `src/ui/space.js`
-30. `src/ui/manual.js`
-31. `src/ui/systems-guide.js`
-32. `src/modes/api.js`
-33. `src/modes/supply.js`
-34. `src/modes/disclosure.js`
-35. `src/modes/demo.js`
-36. `src/ui/share.js`
-37. `src/ui/sound.js`
-38. `src/ui/flowtrace.js`
-39. `src/ui/returns.js`
-40. `src/ui/controls.js`
-41. `src/ui/splits-ai.js`
-42. `src/ui/splits.js`
-43. `src/ui/watch.js`
-44. `src/ui/perf.js`
-45. `src/ui/helpers.js`
-46. `src/ui/overdrive.js`
-47. `src/modes/replay-snap.js`
-48. `src/modes/report.js`
-49. `src/modes/gym.js`
-50. `src/modes/bench-mode.js`
-51. `src/modes/replay.js`
-52. `src/ui/update.js`
+14. `src/simulation/savepack.js`
+15. `src/simulation/sim.js`
+16. `src/simulation/supply-graph.js`
+17. `src/simulation/planets.js`
+18. `src/simulation/people.js`
+19. `src/simulation/links.js`
+20. `src/simulation/megaprojects.js`
+21. `src/simulation/ruins.js`
+22. `src/simulation/stats.js`
+23. `src/simulation/farworlds.js`
+24. `src/simulation/play.js`
+25. `src/view/render.js`
+26. `src/view/machines.js`
+27. `src/view/diorama.js`
+28. `src/ui/guide.js`
+29. `src/ui/ui.js`
+30. `src/ui/space.js`
+31. `src/ui/manual.js`
+32. `src/ui/systems-guide.js`
+33. `src/modes/api.js`
+34. `src/modes/supply.js`
+35. `src/modes/disclosure.js`
+36. `src/modes/demo.js`
+37. `src/ui/share.js`
+38. `src/ui/sound.js`
+39. `src/ui/flowtrace.js`
+40. `src/ui/returns.js`
+41. `src/ui/controls.js`
+42. `src/ui/splits-ai.js`
+43. `src/ui/splits.js`
+44. `src/ui/watch.js`
+45. `src/ui/perf.js`
+46. `src/ui/helpers.js`
+47. `src/ui/overdrive.js`
+48. `src/modes/replay-snap.js`
+49. `src/modes/report.js`
+50. `src/modes/gym.js`
+51. `src/modes/bench-mode.js`
+52. `src/modes/replay.js`
+53. `src/ui/update.js`
 
 ## Layers
 
@@ -109,6 +110,7 @@ The simulation layer must never read the view, the UI or the wall clock: that is
 | `perf.js` | `#perf` readout for real devices: frames a second, slowest frame, load and Play-to-world times. |
 | `helpers.js` | Helpers (Menu > Helpers): far hand, walk there, look around, tap to mine, Gather button, tap to top up, long lines, Map button. Switches, on by default, people only. |
 | `overdrive.js` | The buttons and windows for `play.js`: Overdrive (X), Upgrade (U), Menu > Pace, the glow over working machines, and the camera on the pad for launches that open something. |
+| `savepack.js` | Packs a large save to about a tenth of its size for the browser's storage (autosave, save slots, the copy from before a war) and unpacks it; small and older saves are plain JSON. |
 | `sim.js` | 60 tick/s simulation of every colonized planet: drills, furnaces, belts, inserters, assemblers, labs, steam and solar power, rocket silos, flights and colonies, crafting, goals, save/load. |
 | `render.js` | 2D top-down canvas renderer and procedural sprites, including the liftoff and the landing pod. The look: blended ground with crisp shores, a lit building layer (sun rim, shade, outline), night lights, soft smoke. `#gfx1` in the address gives the old flat look; slow devices switch to a lighter mode on their own (`#lite` forces it). |
 | `space.js` | The 3D system view (perspective canvas): rocket and shuttle flights, and a look-around view to travel between colonies. Planets have turning surfaces with day and night sides. |

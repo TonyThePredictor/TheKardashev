@@ -552,7 +552,7 @@ function leanTrim(root) {
     const sp = document.createElement('span'); sp.className = 'dtl'; sp.appendChild(r.extractContents()); p.appendChild(sp);
   }
 }
-const DTL = '.dtl,p[style*="--mute"]:not(.keep),.desc,.tc p,.ladder span,.fact small,.why';
+const DTL = '.dtl,p[style*="--mute"]:not(.keep),.desc,.tc p,.ladder span,.fact small:not(.keep),.why';
 function detailsBtn() { const b = $('wi'), on = document.body.classList.contains('details'); b.hidden = !document.body.classList.contains('lean') || !$('wb').querySelector(DTL); b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', on ? 'Hide details' : 'Show details'); }
 $('wi').onclick = () => { const on = document.body.classList.toggle('details'); try { localStorage.setItem('kardashev-details', on ? '1' : '0'); } catch (e) { /* private mode */ } detailsBtn(); };
 $('bInv').onclick = () => toggleWin('inv'); $('bTech').onclick = () => toggleWin('tech');
@@ -561,7 +561,7 @@ $('bMenu').onclick = () => toggleWin('menu');
 $('bMore').onclick = () => { const m = $('menu'), o = !m.classList.contains('open'); m.classList.toggle('open', o); $('bMore').setAttribute('aria-expanded', o); };
 for (const id of ['bTech', 'bBp', 'bStat', 'bRiv', 'bRuin', 'bLog', 'bSys', 'bGal', 'bMenu']) $(id).addEventListener('click', () => { $('menu').classList.remove('open'); $('bMore').setAttribute('aria-expanded', false); });
 $('overNew').onclick = () => { try { localStorage.removeItem('kardashev-save'); } catch (x) {} $('over').classList.remove('open'); startGame(false); };
-$('overBack').onclick = () => { let ok = false; try { const s = localStorage.getItem('kardashev-save-prewar'); if (s) { localStorage.setItem('kardashev-save', s); ok = true; } } catch (x) {} $('over').classList.remove('open'); if (ok) { G.lost = null; startGame(true); } else startGame(false); };
+$('overBack').onclick = () => { const d = prewarData(); if (!d) return; $('over').classList.remove('open'); startGame(true, undefined, d); keepSave(); };
 $('ppl').parentNode.style.cursor = 'pointer'; $('ppl').parentNode.title = 'Homes, food and morale'; $('ppl').parentNode.onclick = () => toggleWin('people');
 $('clim').parentNode.style.cursor = 'pointer'; $('clim').parentNode.title = 'Climate and shortcuts'; $('clim').parentNode.onclick = () => toggleWin('climate');
 $('pulse').onclick = ev => { ev.stopPropagation(); toggleWin('stats'); };
@@ -1169,7 +1169,7 @@ function worldTip() {
   if (ui.overUI || performance.now() < (ui.tipUntil || 0)) return;
   if (document.body.classList.contains('touch') && !ui.pad) { if (!ui.win) tip.style.display = 'none'; return; }
   if (ui.win && $('tip').matches(':hover')) return;
-  if (ui.win || !ui.hover || (ui.cursor && !ui.over) || ui.bp || !ui.started) { if (!ui.win) tip.style.display = 'none'; worldTipKey = ''; return; }
+  if (ui.win || ui.system || !ui.hover || (ui.cursor && !ui.over) || ui.bp || !ui.started) { if (!ui.win) tip.style.display = 'none'; worldTipKey = ''; return; }
   const P = G.planet, { x, y } = ui.hover; if (!P.inb(x, y)) { tip.style.display = 'none'; return; }
   const e = P.entAt(x, y), k = P.idx(x, y);
   let h = '';
@@ -1289,7 +1289,7 @@ function renderHUD() {
     $('bRiv').classList.toggle('locked', !met);
     $('rivRow').hidden = !(r && r.contact && rivalAlive(r));
     if (r && r.contact && rivalAlive(r)) { $('rivName').textContent = r.name.replace(/^the /, 'The '); $('riv').textContent = r.state === 'war' ? `at war · ${r.score > 0 ? '+' : ''}${Math.round(r.score)}` : (r.treaty === 'alliance' ? 'allied' : r.treaty === 'pact' ? 'pact · ' : '') + (r.treaty === 'alliance' ? '' : REL_TEXT(r.rel)); $('riv').style.color = r.state === 'war' || r.rel < -40 ? 'var(--bad)' : r.rel < -20 ? 'var(--copper)' : ''; $('riv').parentNode.classList.toggle('dep', r.state === 'war' || r.rel < -40); }
-    if (G.lost && !ui.demo && !$('over').classList.contains('open')) { $('overTxt').textContent = `${G.lost.name.replace(/^the /, 'The ')} broke through and absorbed your civilization on ${PLANET[G.lost.by].name}. Their factories run yours now.`; $('over').classList.add('open'); }
+    if (G.lost && !ui.demo && !$('over').classList.contains('open')) { $('overTxt').textContent = `${G.lost.name.replace(/^the /, 'The ')} broke through and absorbed your civilization on ${PLANET[G.lost.by].name}. Their factories run yours now.${prewarData() ? '' : ' There is no save from before the war in this browser.'}`; $('overBack').hidden = !prewarData(); $('over').classList.add('open'); }
   }
   $('aiRow').hidden = !G.tech.done['machine-learning'];
   if (G.tech.done['machine-learning']) { const gap = aiGap(); $('aim').textContent = aiStatusText(); $('aim').style.color = gap > 0 ? 'var(--bad)' : gap > -2 ? 'var(--copper)' : ''; $('aim').parentNode.classList.toggle('dep', gap > -2); }
@@ -1313,7 +1313,7 @@ function renderHUD() {
     $('gbar').style.width = Math.min(100, c / t * 100) + '%';
     const rk = Object.keys(g.reward);
     $('grew').innerHTML = (g.fmt === 'power' ? `${fmtW(c)} of ${fmtW(t)}` : g.fmt === 'time' ? `${Math.floor(c / 60)} of ${Math.round(t / 60)} min` : `${Math.floor(c)} of ${t}`) + (rk.length ? ' · reward ' + rk.map(it => img(it, 22) + '×' + g.reward[it]).join(' ') : '');
-  } else { renderGuide(null); $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Two worlds are yours'; $('ghint').textContent = 'Build up your colony, or launch more pods. The Solar System Age is the next build of this prototype.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
+  } else { renderGuide(null); $('gnum').textContent = 'All milestones'; $('gname').textContent = 'Every milestone is done'; $('ghint').textContent = 'You can keep building.'; $('gbar').style.width = '100%'; $('grew').textContent = ''; }
   const tc = G.tech.cur && TECH[G.tech.cur];
   $('rname').textContent = tc ? tc.name : (TECHS.some(techAvailable) ? 'None selected' : 'All done');
   $('rbar').style.width = tc ? Math.min(100, (G.tech.prog[tc.id] || 0) / techUnits(tc) * 100) + '%' : '0';
@@ -1473,7 +1473,9 @@ function pollPad(dt) {
     // right stick aims a cursor around the engineer
     pad.cx += ax(2) * dt * 14; pad.cy += ax(3) * dt * 14;
     const l = Math.hypot(pad.cx, pad.cy), m = HAND.build - 1; if (l > m) { pad.cx *= m / l; pad.cy *= m / l; }
-    if (ui.pad) { const S = 32 * cam.zoom; aimAt(...dioProject((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2)); }
+    const S = 32 * cam.zoom, ox = cam.x - G.player.x, oy = cam.y - G.player.y, hw = Math.max(1, CW / 2 / S - 0.5), hh = Math.max(1, CH / 2 / S - 0.5); // and on the screen, however far the hands reach
+    pad.cx = Math.max(ox - hw, Math.min(ox + hw, pad.cx)); pad.cy = Math.max(oy - hh, Math.min(oy + hh, pad.cy));
+    if (ui.pad) { aimAt(...dioProject((G.player.x + pad.cx - cam.x) * S + CW / 2, (G.player.y + pad.cy - cam.y) * S + CH / 2)); }
     if (hit(0)) primaryDown(ui.mouse.x, ui.mouse.y); if (rel(0)) primaryUp();
     if (hit(2)) secondaryDown(ui.mouse.x, ui.mouse.y); if (rel(2)) secondaryUp();
     if (hit(1)) { if (ui.bp) handAction(); else setCursor(null); }
@@ -1506,7 +1508,7 @@ function frame(now) {
     drainEvents();
     spawnParticles(dt);
     uiT += dt; if (uiT > 0.2) { uiT = 0; renderHUD(); renderWin(false); }
-    saveT += dt; if (saveT > 20 && !ui.demo) { saveT = 0; saveGame(); }
+    saveT += dt; if (saveT > 20 && !ui.demo) { saveT = 0; keepSave(); }
     for (let i = 0; i < (ui.warp || 0); i++) tick();
     if (ui.mouse.r && G.player.mining && !inReach(G.player.mining.x, G.player.mining.y, HAND.mine)) G.player.mining = null; // walked away while holding
     if (ui.mouse.r && !G.player.mining && ui.hover && ui.hover.mineReach) G.player.mining = { x: ui.hover.x, y: ui.hover.y, p: 0, noEnt: !!ui.mineGround };
@@ -1575,8 +1577,21 @@ function stairsHint() {
 }
 $('stairs').addEventListener('pointerdown', e => { e.preventDefault(); if (useStairs()) sfx('place'); });
 // seed: a chosen map for a new game (the weekly map); otherwise a random one
-function startGame(cont, seed) {
-  const loaded = !!(cont && loadGame());
+// save, and say so while it does not work: a card, back every 10 minutes (now: at once, for someone who asked)
+let saveCardAt = -Infinity;
+function keepSave(now) {
+  const old = $('nosave');
+  if (saveGame()) { if (old) old.remove(); saveCardAt = -Infinity; return true; }
+  if (old || !now && performance.now() - saveCardAt < 600000) return false;
+  saveCardAt = performance.now();
+  const d = document.createElement('div'); d.id = 'nosave'; d.className = 'card';
+  d.innerHTML = '<div><b>Your game is not being saved</b>This browser would not store it. Download a save file or clear a slot.</div><button class="btn primary">Saves</button>';
+  d.querySelector('.btn').onclick = () => { d.remove(); openWin('saves'); }; d.appendChild(closeX(() => d.remove()));
+  document.body.appendChild(d); return false;
+}
+// data: a save to play instead of the stored one
+function startGame(cont, seed, data) {
+  const loaded = !!(cont && loadGame(data));
   if (!loaded) newGame(seed || ((Math.random() * 1e9) | 0));
   for (const w of G.worlds) for (const L of w.layers) L.col = null; rebuildAll();
   cam.x = G.player.x; cam.y = G.player.y; ui.pan = null; ui.panBack = 0;
@@ -1597,8 +1612,8 @@ if (hasSave) { $('bCont').hidden = false; $('bStart').textContent = 'New game'; 
 $('bBots').onclick = () => { sfx('place'); location.hash = 'bench'; location.reload(); };
 $('bStart').onclick = () => { sfx('place'); startGame(false); };
 $('bCont').onclick = () => { sfx('place'); startGame(true); };
-document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) saveGame(); });
-window.KARDASHEV = { HAND, tileAt, inReach, G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx, audio, moment, renderWin, worksCentre, PLUG, esc, img, name, fmtW,
+document.addEventListener('visibilitychange', () => { if (document.hidden && ui.started && !ui.demo) keepSave(); });
+window.KARDASHEV = { keepSave, HAND, tileAt, inReach, G, ui, startGame, cam, aimAt, primaryDown, primaryUp, secondaryDown, secondaryUp, openWin, closeWin, openEntity, setCursor, toast, sfx, audio, moment, renderWin, worksCentre, PLUG, esc, img, name, fmtW,
   statusText: s => ((STATUS[s] || [])[0] || '') }; // the words a building's panel shows for its status (api.js)
 requestAnimationFrame(frame);
 }

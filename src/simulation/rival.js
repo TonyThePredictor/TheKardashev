@@ -241,8 +241,19 @@ function declareWar(r, by) {
   if (r.accord) endAccord(r, 'war');
   delete r.truce; r.state = 'war'; r.treaty = null; r.score = 0; r.surrender = false; r.raidAt = G.time + (by === 'you' ? 90 : 20); r.rel = Math.min(r.rel, -60);
   if (by === 'you' && !cause) for (const k in G.rivals) if (k !== r.w && rivalAlive(G.rivals[k])) G.rivals[k].rel -= 15; // others take note
-  try { if (!ui_isDemo()) localStorage.setItem('kardashev-save-prewar', localStorage.getItem('kardashev-save') || ''); } catch (x) {}
+  if (!ui_isDemo()) keepPrewar();
   G.events.push({ type: 'war', id: r.w, by, ...(cause ? { cause: true } : {}) });
+}
+// the last autosave before the war, to go back to if it is lost; kept in memory too, for a browser with no room left
+let prewarCopy = null;
+function keepPrewar() {
+  try { prewarCopy = localStorage.getItem('kardashev-save'); if (prewarCopy) localStorage.setItem('kardashev-save-prewar', prewarCopy); } catch (x) { /* the copy in memory is left */ }
+}
+// that copy as save data, or null when there is none of this game
+function prewarData() {
+  let stored = null; try { stored = localStorage.getItem('kardashev-save-prewar'); } catch (x) { /* no storage */ }
+  for (const s of [prewarCopy, stored]) try { const d = s && JSON.parse(unpackSave(s)); if (d && d.seed === G.seed && !d.lost) return d; } catch (x) { /* a damaged copy: try the other */ }
+  return null;
 }
 const ui_isDemo = () => !!(window.KARDASHEV && window.KARDASHEV.ui && window.KARDASHEV.ui.demo);
 function warScore(r, n) {

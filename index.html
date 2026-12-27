@@ -124,7 +124,7 @@ body.demo #moment{display:none!important}
 #win .x{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--ink);font-size:20px;cursor:pointer}
 #win #wi{margin-left:auto;margin-right:8px;font:italic 700 19px Georgia,serif;color:var(--mute)}body.details #win #wi{color:var(--brass2);border-color:var(--brass)}
 /* phones (body.lean): windows hide the explaining text until the i button is on; news toasts show their headline */
-body.lean:not(.details) #wb .dtl,body.lean:not(.details) #wb p[style*="--mute"]:not(.keep),body.lean:not(.details) #wb .desc,body.lean:not(.details) .tc p,body.lean:not(.details) .ladder span,body.lean:not(.details) .fact small,body.lean:not(.details) #wb .why{display:none}
+body.lean:not(.details) #wb .dtl,body.lean:not(.details) #wb p[style*="--mute"]:not(.keep),body.lean:not(.details) #wb .desc,body.lean:not(.details) .tc p,body.lean:not(.details) .ladder span,body.lean:not(.details) .fact small:not(.keep),body.lean:not(.details) #wb .why{display:none}
 body.lean #tr .why,body.lean #hotbar .grp>i{display:none}body.lean #hotbar .grp{padding-top:0}
 body.lean.holding #hand:not([hidden])~#toasts,body.lean.holding #toasts{bottom:250px}
 .toast.cut{pointer-events:auto;cursor:pointer}.toast.cut::after{content:' …';color:var(--mute)}
@@ -204,6 +204,9 @@ body.demo #cap b{font-size:16px!important}
 body.demo #cap{z-index:12}
 body.demo #tip,body.demo #tr{display:none!important}
 body.demo #toasts .toast:not(:last-child){display:none}
+#nosave{position:fixed;z-index:30;left:50%;top:64px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:10px 40px 10px 14px;display:flex;gap:14px;align-items:center;font:500 15px/1.35 Barlow,sans-serif;border:1px solid var(--bad)}
+#nosave .btn.primary{flex:none}body.lean #nosave{top:170px;width:auto;left:12px;right:12px;transform:none}
+#nosave b{display:block;font:700 18px/1.2 var(--fc);color:var(--bad)}
 body.demo .toast{font-size:13px;padding:5px 10px}
 body.demo #cap{left:0!important;right:0;margin:0 auto;transform:none!important;width:fit-content}
 body.demo #toasts{top:64px!important;bottom:auto!important}
@@ -221,7 +224,7 @@ body.demo #toasts{top:64px!important;bottom:auto!important}
 #menu .btn{padding:6px 10px;min-height:36px;font-size:13px}#bMore{display:none}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 @media(max-width:700px){#tl{width:190px;padding:8px 10px}#tl .k b{font-size:26px}#tl .row{font-size:12px;margin-top:3px}#menu{top:12px;bottom:auto;flex-direction:column;align-items:stretch}#menu .btn{min-height:40px}#hotbar{left:8px;right:8px;transform:none;bottom:8px}.slot{width:46px;height:46px}#intro dl{font-size:13px}}
-#menu{bottom:84px}
+#menu{bottom:106px}
 body.touch #menu{top:12px;bottom:auto;right:324px;display:grid;grid-template-columns:1fr 1fr}
 body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{display:none}body.touch #intro dl.touchkeys{display:grid}
 /* phones and small tablets, portrait and landscape */
@@ -265,7 +268,7 @@ body.touch .kh,body.touch #intro dl.keys{display:none}#intro dl.touchkeys{displa
 }
 /* phones: a calm screen. One status card, Craft plus a ☰ for the rest, pinch to zoom */
 @media (max-width:700px),(max-height:500px){
-  #tl{width:auto;max-width:220px;padding:6px 10px;background:rgba(28,22,16,.78)}
+  #tl{width:auto;max-width:min(220px,calc(100vw - 166px));padding:6px 10px;background:rgba(28,22,16,.78)}
   #tl .age{display:inline;font-size:15px}#tl .k{display:inline;margin-left:6px}#tl .k b{font-size:15px}#tl #planetName{display:none}
   #tl .bar{margin-top:4px;height:4px}
   #tl .row.dep.surf,#tl #caveRow .row.zero{display:none!important}
@@ -531,6 +534,7 @@ canvas#world{will-change:transform}
 <script src="src/simulation/rival.js"></script>
 <script src="src/simulation/galaxy.js"></script>
 <script src="src/simulation/platform.js"></script>
+<script src="src/simulation/savepack.js"></script>
 <script src="src/simulation/sim.js"></script>
 <script src="src/simulation/supply-graph.js"></script>
 <script src="src/simulation/planets.js"></script>

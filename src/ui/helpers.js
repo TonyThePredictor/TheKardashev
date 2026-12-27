@@ -176,10 +176,12 @@ function beam(ax, ay, bx, by, now, a = 1) {
 function inView(e) { const [x, y, S] = scr(e.x + e.w / 2, e.y + e.h / 2); return x > -S && y > -S && x < innerWidth + S && y < innerHeight + S; }
 const handy = e => FAR_HAND || (() => { const p = G.player, dx = Math.max(e.x - p.x, 0, p.x - (e.x + e.w)), dy = Math.max(e.y - p.y, 0, p.y - (e.y + e.h)); return Math.hypot(dx, dy) <= NEAR.build; })();
 // one machine: take what it made, then fuel a burner up to 10 with what it burns, else coal, else wood
-function serve(e, got, fed) {
+// machines an inserter empties: their goods are already on the way somewhere, so Gather and a tap leave them alone
+function fedOn() { const P = G.planet, out = new Set(); for (const i of P.ents.values()) if (i.k === 'inserter') { const n = inserterEnds(i), e = P.entAt(n.sx, n.sy); if (e) out.add(e); } return out; }
+function serve(e, got, fed, busy = fedOn()) {
   let did = false; if (!handy(e)) return false;
   const flash = () => { did = true; if (FAR_HAND) beams.push({ x: e.x + e.w / 2, y: e.y + e.h / 2, t: performance.now() }); };
-  if (e.k !== 'chest' && e.k !== 'hub' && e.out && e.out.n >= 1) {
+  if (e.k !== 'chest' && e.k !== 'hub' && e.out && e.out.n >= 1 && !busy.has(e)) {
     const r = K.api.take(e.x, e.y);
     if (r.ok && r.took) for (const k in r.took) { got[k] = (got[k] || 0) + r.took[k]; flash(); }
   }
@@ -198,7 +200,7 @@ function say(got, fed) {
 function gather() {
   const got = {}, fed = {}; let any = false;
   const mine = [...G.planet.ents.values()].filter(e => e.k !== 'rival' && (FAR_HAND ? inView(e) : handy(e)));
-  for (const e of mine) any = serve(e, got, fed) || any;
+  const busy = fedOn(); for (const e of mine) any = serve(e, got, fed, busy) || any;
   if (!any) { K.toast(mine.length ? 'Nothing to take yet.' : FAR_HAND ? 'No machines in view.' : 'No machines close by.', 1500); K.sfx('deny'); return; }
   K.sfx('craft'); say(got, fed);
 }
@@ -258,7 +260,8 @@ const css = document.createElement('style');
 css.textContent = `#tGather{grid-column:1/-1;border-color:#55c8e0;color:#aeeaf6}
 #tGather[hidden],#tMap[hidden]{display:none}
 #tMap{border-color:#55c8e0;color:#aeeaf6}\nbody.touch #tbtns .ease{font-size:13px;padding:6px 2px}
-body:not(.touch) #tbtns{display:flex;position:fixed;right:14px;bottom:150px;gap:8px;z-index:5}
+body:not(.touch) #tbtns{display:flex;position:fixed;right:14px;bottom:calc(150px*var(--ui,1));gap:8px;z-index:3}
+body.padstrip:not(.touch) #tbtns{bottom:calc(194px*var(--ui,1))}
 body:not(.touch) #tbtns>:not(.ease){display:none}
 #easeMap{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45)}
 #easeMap[hidden]{display:none}

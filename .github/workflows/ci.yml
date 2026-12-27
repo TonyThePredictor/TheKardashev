@@ -11,7 +11,7 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,14 +28,28 @@ jobs:
         run: cd bench && npx playwright install --with-deps chromium
       - name: Lint and layer check
         run: npm run lint
+      - name: Starts on small islands
+        run: npm run test:islands
       - name: llms.txt and manual.js agree
         run: npm run test:manual
+      - name: What agents are shown
+        run: npm run test:present
+      - name: Things told only once met
+        run: npm run test:disclosure
       - name: Same actions, same seed, same end state
         run: npm run test:replay
       - name: Machine windows
         run: npm run test:windows
       - name: Overdrive, upgrades and pace
         run: npm run test:play
+      - name: What a person can lose (saves, war, weekly map, Gather, controller)
+        run: npm run test:person
+      - name: Bug reports
+        run: npm run test:report
+      - name: Inserters
+        run: npm run test:inserters
+      - name: Supply graph
+        run: npm run test:supply
       - name: Parity tests (every system works from the agent tools)
         run: npm run test:parity
       - name: Systems checks (every system and how they meet, saves, tools, windows, soak)

@@ -41,7 +41,7 @@ export const WAIT_TOOL = {
 
 // Finds a browser to run the game in: CHROMIUM_PATH, then Playwright's own
 // Chromium, then an installed Chrome or Edge, so most machines need no download.
-async function launchBrowser(headless) {
+export async function launchBrowser(headless) {
   if (process.env.CHROMIUM_PATH) return chromium.launch({ headless, executablePath: process.env.CHROMIUM_PATH });
   const tried = [];
   for (const opt of [{}, { channel: 'chrome' }, { channel: 'msedge' }, { channel: 'chromium' }]) {

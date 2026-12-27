@@ -111,7 +111,7 @@ function card(id) {
 }
 PLUG.wins.upgrade = () => {
   const o = live() ? perkOffer() : null, have = PERKS.filter(p => perk(p.id));
-  const owned = have.map(p => `<div class="fact">${img(p.icon, 36)}<div><b>${esc(p.name)}</b><small>${esc(p.text)}, ${perk(p.id)} of ${PERK_MAX}</small></div></div>`).join('');
+  const owned = have.map(p => `<div class="fact">${img(p.icon, 36)}<div><b>${esc(p.name)}</b><small class="keep">${esc(p.text)}, ${perk(p.id)} of ${PERK_MAX}</small></div></div>`).join('');
   if (!o) return { title: 'Upgrades', html: owned || '<p class="keep">Every milestone lets you pick one.</p>' };
   const n = G.play.picks.length;
   return { title: n > 1 ? `Pick an upgrade (${n} left)` : 'Pick an upgrade', html: `<div class="ups">${o.map(card).join('')}</div>` };

@@ -20,6 +20,7 @@ If Playwright has no browser yet: `cd bench && npx playwright install chromium`.
 | `npm run test:manual` | `src/ui/manual.js` matches `manual-tips.txt` (rebuild with `node bench/build-manual.mjs`). |
 | `npm run test:replay` | The same actions on the same seed end in exactly the same state. |
 | `npm run test:parity` | Every game system can be built from the agent tools alone. |
+| `npm run test:person` | What a person can lose: packed saves, a full browser, a lost war, the weekly map, Gather, a controller. |
 | `npm run test:gym` | Every building, tool and game file belongs to a gym system; each gym scenario can be passed. |
 | `npm run test:mcp` | The MCP server starts, plays, and its log replays. |
 | `npm run test:emails` | Every commit on your branch uses a noreply address (also its own CI check). |

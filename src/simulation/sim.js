@@ -1240,11 +1240,11 @@ function saveData() {
   }
 }
 function saveGame() {
-  try { localStorage.setItem('kardashev-save', JSON.stringify(saveData())); return true; } catch (err) { return false; }
+  try { localStorage.setItem('kardashev-save', packSave(JSON.stringify(saveData()))); return true; } catch (err) { return false; }
 }
 // data: a saveData() object to load instead of the stored save (a replay snapshot)
 function loadGame(data) {
-  let d = data; if (!d) try { d = JSON.parse(localStorage.getItem('kardashev-save')); } catch (e) { return false; }
+  let d = data; if (!d) try { d = JSON.parse(unpackSave(localStorage.getItem('kardashev-save'))); } catch (e) { return false; }
   if (!d || ![1, 2, 3].includes(d.v)) return false;
   newGame(d.seed);
   Object.assign(G.player, d.player); G.player.mining = null; G.player.z = G.player.z || 0; G.player.w = G.player.w || 'home';

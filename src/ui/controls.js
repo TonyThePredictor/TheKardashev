@@ -17,7 +17,8 @@ const K = window.KARDASHEV, PLUG = K.PLUG, ui = K.ui, $ = id => document.getElem
 
 // ---------- which input is in use ----------
 const ctl = { mode: 'keys', pad: 'xbox', pick: null, shown: null, prev: [] };
-const PS_ID = /054c|playstation|dualshock|dualsense|wireless controller/i;
+// a PlayStation pad can call itself just "Wireless Controller"; an Xbox one says "Xbox Wireless Controller"
+const PS_ID = /054c|playstation|dualshock|dualsense|^wireless controller/i;
 const setMode = m => { ctl.mode = m; };
 window.addEventListener('keydown', e => { if (!e.repeat) setMode('keys'); }, true);
 window.addEventListener('pointerdown', e => e.isTrusted && setMode(e.pointerType === 'touch' ? 'touch' : 'keys'), true);
@@ -270,7 +271,7 @@ css.textContent = `.ctabs .btn{flex:1 1 auto}.ctls h4{margin:14px 0 6px}
 #tip{font-size:calc(13px*var(--ui,1));max-width:calc(280px*var(--ui,1))}#tip b{font-size:1.23em}#tip .desc{font-size:1em}
 #padstrip{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:11;display:none;gap:6px 18px;align-items:center;padding:5px 12px;border-radius:9px;background:rgba(20,15,11,.82);font:600 15px/1.2 Barlow,sans-serif;color:var(--ink);white-space:nowrap;pointer-events:none;zoom:var(--ui,1)}
 body.padstrip #padstrip{display:flex}body.demo #padstrip{display:none}#padstrip span{display:inline-flex;gap:6px;align-items:center}
-body.padstrip #hotbar{bottom:56px}body.padstrip #hand{bottom:140px}body.padstrip #stairs{bottom:130px}body.padstrip #queue{bottom:56px}body.padstrip #menu{bottom:128px}
+body.padstrip #hotbar{bottom:56px}body.padstrip #hand{bottom:140px}body.padstrip #stairs{bottom:130px}body.padstrip #queue{bottom:56px}body.padstrip:not(.touch) #menu{bottom:150px}
 @media (max-width:700px){.cdl{grid-template-columns:1fr;gap:2px 0}.cdl dd{margin-bottom:6px}}`;
 document.head.appendChild(css);
 K.controls = { state: ctl, toggle };
